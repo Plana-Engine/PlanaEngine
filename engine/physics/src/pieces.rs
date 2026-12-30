@@ -11,20 +11,30 @@ use rapier3d_f64::prelude::{Real, SharedShape, Vector};
 use crate::convert::vector;
 use crate::shapes::PreparedShape;
 
+/// Pieces fit so closely that they would wedge each other in.
+const FALLING_HULL: f32 = 0.92;
+
 /// The hulls of a model with one stretch, whatever its size, so that stones of many sizes share them.
 pub(crate) struct Pieces {
     pub fracture: Arc<Fracture>,
-    hulls: Vec<SharedShape>,
+    standing_hulls: Vec<SharedShape>,
+    falling_hulls: Vec<SharedShape>,
 }
 
 impl Pieces {
     /// From the center of the piece.
-    pub fn hull(&self, piece: u32, size: f32) -> SharedShape {
-        let hull = &self.hulls[piece as usize];
-        let resized = hull.as_convex_polyhedron().filter(|_| size != 1.0);
-        let resized = resized.and_then(|it| it.clone().scaled(Vector::splat(Real::from(size))));
-        resized.map_or_else(|| hull.clone(), SharedShape::new)
+    pub fn standing_hull(&self, piece: u32, size: f32) -> SharedShape {
+        resized(&self.standing_hulls[piece as usize], size)
     }
+    pub fn falling_hull(&self, piece: u32, size: f32) -> SharedShape {
+        resized(&self.falling_hulls[piece as usize], size)
+    }
+}
+
+fn resized(hull: &SharedShape, size: f32) -> SharedShape {
+    let other_size = hull.as_convex_polyhedron().filter(|_| size != 1.0);
+    let made = other_size.and_then(|it| it.clone().scaled(Vector::splat(Real::from(size))));
+    made.map_or_else(|| hull.clone(), SharedShape::new)
 }
 
 /// How large a scale makes a thing, and how it stretches it besides.
@@ -66,7 +76,8 @@ impl PreparedPieces {
             let pieces = lease.get().map(|fracture| {
                 Arc::new(Pieces {
                     fracture: fracture.clone(),
-                    hulls: hulls_of(fracture, self.stretch),
+                    standing_hulls: hulls_of(fracture, self.stretch),
+                    falling_hulls: hulls_of(fracture, self.stretch * FALLING_HULL),
                 })
             });
             (lease, pieces)

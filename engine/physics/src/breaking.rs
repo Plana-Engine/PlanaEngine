@@ -32,8 +32,6 @@ const MOST_NEW_BODIES_PER_TICK: usize = 96;
 const MOST_FALLING: usize = 600;
 /// Smaller parts are rubble: characters walk through it, and it does not collide with other rubble.
 const RUBBLE_M3: f32 = 0.06;
-/// Pieces fit so closely that they would wedge each other in.
-const FALLING_HULL: f32 = 0.92;
 const FASTEST_PIECE_MPS: f32 = 16.0;
 
 /// Where something hit and how hard.
@@ -120,12 +118,8 @@ impl Broken {
         let center = Vec3::from(self.pieces.fracture.piece(piece as usize).center_m);
         vector(center * self.scale)
     }
-    fn hull(&self, piece: u32) -> SharedShape {
-        self.pieces.hull(piece, size_and_stretch(self.scale).0)
-    }
-    fn falling_hull(&self, piece: u32) -> SharedShape {
-        let (size, _) = size_and_stretch(self.scale);
-        self.pieces.hull(piece, size * FALLING_HULL)
+    fn size(&self) -> f32 {
+        size_and_stretch(self.scale).0
     }
     fn volume_m3(&self, piece: u32) -> f32 {
         let scale = self.scale.element_product().abs();
@@ -288,7 +282,7 @@ impl Simulation {
         for piece in 0..broken.pieces.fracture.piece_count() as u32 {
             let at = broken.center_of(piece);
             let groups = broken.wanted.groups;
-            let hull = broken.hull(piece);
+            let hull = broken.pieces.standing_hull(piece, broken.size());
             let collider = self.add_piece(&broken, (piece, hull), (ground, at), groups);
             broken.standing.insert(piece, collider);
         }
@@ -525,7 +519,7 @@ impl Simulation {
             let pieces = (group.iter())
                 .map(|&piece| {
                     let at = broken.center_of(piece) - center;
-                    let hull = broken.falling_hull(piece);
+                    let hull = broken.pieces.falling_hull(piece, broken.size());
                     (
                         piece,
                         self.add_piece(broken, (piece, hull), (body, at), groups),
