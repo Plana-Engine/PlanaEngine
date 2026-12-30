@@ -21,9 +21,9 @@ LEVELS=(levels::)
 EFFECTS=(levels::effects::)
 RUNTIME=(plana_runtime plana_agent)
 SAMPLES=(first_person_sample template_3d third_person_sample)
-# The tests of the Editor build the cooker when it is not there yet.
-PROGRAMS=(plana plana_editor plana_cooker "${SAMPLES[@]}")
-# The crates that need the runtime or the engine library, which take long to build.
+PROGRAMS=(plana plana_editor "${SAMPLES[@]}")
+# The crates that need the runtime or the engine library, which take long to build. The tests of the Editor need the
+# cooker's program.
 TOOLS=("${RUNTIME[@]}" plana plana_editor plana_cooker plana_dylib plana_launch)
 # The crates whose tests play whole games.
 GAMES=("${LOOKS[@]}" "${SAMPLES[@]}")
@@ -83,7 +83,7 @@ if [ -n "$report" ]; then
     source <(cargo llvm-cov show-env --sh)
     if [ "$part" = looks ] || [ "$part" = levels ] || [ "$part" = effects ]; then
         # These cook whole games, which takes five times as long while the lines of the cooker are counted. Its own tests
-        # are in `programs`.
+        # are in `rest`.
         crates="${__CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES:?cargo-llvm-cov names the crates that it counts elsewhere}"
         crates="$(tr , '\n' <<< "$crates" | grep --invert-match --line-regexp plana_cooker | paste --serial --delimiters=,)"
         export __CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES="$crates"
