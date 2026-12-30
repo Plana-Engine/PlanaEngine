@@ -361,6 +361,7 @@ struct PreviousFoot {
     shown: WorldPosition,
     shown_velocity_mps: Vec3,
     animated: WorldPosition,
+    posed: WorldPosition,
     height_m: f32,
 }
 
@@ -851,6 +852,8 @@ struct AnimatedFoot {
     /// The ball of the foot, or the ankle of a foot without toes.
     support: Vec3,
     position: WorldPosition,
+    /// The support before the ground tilts the foot: rough ground must not make a standing foot look fast.
+    posed: WorldPosition,
     floor_y: f64,
     height_m: f32,
     speed_mps: f32,
@@ -872,9 +875,10 @@ impl AnimatedFoot {
             });
         let support = ankle + ankle_to_ball(leg, rotation, pose);
         let position = frame.world_position(support);
+        let posed = frame.world_position(pose.model_position(leg.toes.unwrap_or(leg.foot)));
         let speed_mps = match &foot.previous {
             Some(previous) if frame.time_passes() => {
-                level_offset(position, previous.animated).length() / frame.delta_sec
+                level_offset(posed, previous.posed).length() / frame.delta_sec
             }
             _ => f32::INFINITY,
         };
@@ -888,6 +892,7 @@ impl AnimatedFoot {
             rotation,
             support,
             position,
+            posed,
             floor_y: frame.entity_position.y + f64::from(floor_m * frame.entity_scale.y),
             height_m: support.y - floor_m,
             speed_mps,
@@ -1136,6 +1141,7 @@ impl FootStep<'_> {
                 level_offset(shown, previous.shown) / delta_sec
             }),
             animated: animated.position,
+            posed: animated.posed,
             height_m: animated.height_m,
         });
         let goal = f32::from(foot.is_locked() && animated.body_standing && animated.has_ball);

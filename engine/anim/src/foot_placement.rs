@@ -93,6 +93,8 @@ pub fn update_foot_placement(
         return;
     }
 
+    // Rough ground tilts the foot softly.
+    const TILT_PER_SEC: f32 = 15.0;
     let scale_y = character.transform.scale.y.abs().max(0.01);
     let [left, right] = grounds.map(Option::unwrap_or_default);
     let lowest_m = left.height_m.min(right.height_m).min(0.0);
@@ -103,8 +105,16 @@ pub fn update_foot_placement(
         |foot: Vec3, ground: FootGround| Vec3::new(foot.x, ground.height_m / scale_y, foot.z);
     run.left_foot_ground_model_m = on_ground(feet[0], left);
     run.right_foot_ground_model_m = on_ground(feet[1], right);
-    run.left_foot_model_normal = left.normal;
-    run.right_foot_model_normal = right.normal;
+    let tilt_share = if run.active {
+        smoothing_blend(TILT_PER_SEC, delta_sec)
+    } else {
+        1.0
+    };
+    let tilted = |from: Vec3, ground: FootGround| {
+        safe_normalize(from.lerp(ground.normal, tilt_share), Vec3::Y)
+    };
+    run.left_foot_model_normal = tilted(run.left_foot_model_normal, left);
+    run.right_foot_model_normal = tilted(run.right_foot_model_normal, right);
     run.active = true;
     run.weight = run.weight.lerp(1.0, alpha);
 }

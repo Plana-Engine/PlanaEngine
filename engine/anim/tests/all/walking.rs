@@ -552,3 +552,41 @@ fn on_a_slope_the_foot_that_stands_keeps_its_place_and_does_not_sink_in() {
         assert!(locked_ticks > 60, "{slope_deg} deg: {locked_ticks}");
     }
 }
+
+/// How often a foot is put down in two seconds of walking, when the ground under it leans sideways by so much.
+fn feet_put_down(lean_of: impl Fn(u32) -> f32) -> u32 {
+    let mut mannequin = Mannequin::new();
+    let mut stood = [false; 2];
+    let mut put_down = 0;
+    for tick in 0..120 {
+        mannequin.walk_on(WALK_MPS);
+        mannequin
+            .stage
+            .place(mannequin.entity, mannequin.position, 0.0);
+        if tick > 0 {
+            let normal = Vec3::new(lean_of(tick), 1.0, 0.0).normalize();
+            let feet = FootPlacementRuntime {
+                active: true,
+                weight: 1.0,
+                left_foot_ground_model_m: mannequin.bone(BoneId::LeftFoot).with_y(0.0),
+                right_foot_ground_model_m: mannequin.bone(BoneId::RightFoot).with_y(0.0),
+                left_foot_model_normal: normal,
+                right_foot_model_normal: normal,
+                ..FootPlacementRuntime::default()
+            };
+            place_feet(&mut mannequin, feet);
+        }
+        mannequin.stage.ticks(1);
+        for (stood, foot) in stood.iter_mut().zip(&mannequin.run().locomotion.feet) {
+            put_down += u32::from(foot.is_locked() && !*stood);
+            *stood = foot.is_locked();
+        }
+    }
+    put_down
+}
+
+#[test]
+fn rough_ground_does_not_shake_a_standing_foot_loose() {
+    let rough = |tick: u32| if tick / 3 % 2 == 0 { 0.2 } else { -0.2 };
+    assert_eq!(feet_put_down(rough), feet_put_down(|_| 0.0));
+}
