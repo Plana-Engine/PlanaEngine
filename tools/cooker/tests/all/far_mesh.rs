@@ -164,6 +164,23 @@ fn an_order_survives_its_json_and_old_meshes_of_the_level_leave_the_manifest() {
     assert!(is_listed(&next) && !is_listed(KEY));
 }
 
+fn cook_alone(mesh: &RawMesh, allowed_error_m: f32) -> std::sync::Arc<Mesh> {
+    const MODEL: &str = "game://models/house.mesh";
+    let folder = ContentFolder::new();
+    let file = folder.cooked().join("house.mesh");
+    std::fs::create_dir_all(folder.cooked()).unwrap();
+    std::fs::write(&file, cook_mesh(mesh).0).unwrap();
+    let mut order = order(FarMeshDescription {
+        allowed_error_m,
+        meshes: vec![MODEL.to_owned()],
+        materials: Vec::new(),
+        parts: vec![part(0, Mat4::IDENTITY)],
+    });
+    order.cooked_files = vec![(MODEL.to_owned(), file.to_str().unwrap().to_owned())];
+    cook_far_meshes(&order, &folder.cooked()).unwrap();
+    folder.load::<Mesh>(KEY)
+}
+
 /// A wall of `count` x `count` windows of 1 m, each a hole `depth_m` deep, whose sides have normals and textures of
 /// their own.
 fn wall_with_windows(count: u32, depth_m: f32) -> RawMesh {
@@ -211,22 +228,9 @@ fn wall_with_windows(count: u32, depth_m: f32) -> RawMesh {
 
 #[test]
 fn a_wall_whose_windows_have_sides_of_their_own_gets_coarse_from_afar() {
-    const WALL: &str = "game://models/wall.mesh";
+    let wall = wall_with_windows(6, 0.25);
     let count_at = |allowed_error_m| {
-        let folder = ContentFolder::new();
-        let file = folder.cooked().join("wall.mesh");
-        std::fs::create_dir_all(folder.cooked()).unwrap();
-        std::fs::write(&file, cook_mesh(&wall_with_windows(6, 0.25)).0).unwrap();
-        let mut order = order(FarMeshDescription {
-            allowed_error_m,
-            meshes: vec![WALL.to_owned()],
-            materials: Vec::new(),
-            parts: vec![part(0, Mat4::IDENTITY)],
-        });
-        let file = file.to_str().unwrap().to_owned();
-        order.cooked_files = vec![(WALL.to_owned(), file)];
-        cook_far_meshes(&order, &folder.cooked()).unwrap();
-        let mesh = folder.load::<Mesh>(KEY);
+        let mesh = cook_alone(&wall, allowed_error_m);
         let triangles = triangles(&mesh, 0);
         for corners in &triangles {
             let [a, b, c] = corners.map(|corner| Vec3::from(mesh.vertices[corner].position));
@@ -240,4 +244,100 @@ fn a_wall_whose_windows_have_sides_of_their_own_gets_coarse_from_afar() {
     };
     let [near, far] = [0.1, 1.0].map(count_at);
     assert!(4 * far < near, "{near}, {far}");
+}
+
+const BAY_M: Vec2 = Vec2::new(3.2, 3.6);
+const PICTURE_M: f32 = 13.0;
+
+fn quad(mesh: &mut RawMesh, to_side: Mat4, corners: [Vec3; 4], uv_size_m: f32) {
+    let base = mesh.vertices.len() as u32;
+    let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
+    let normal = to_side.transform_vector3(normal).normalize();
+    mesh.vertices.extend(corners.map(|corner| RawVertex {
+        position: to_side.transform_point3(corner).to_array(),
+        normal: normal.to_array(),
+        uv0: (corner.truncate() / uv_size_m).to_array(),
+        ..RawVertex::default()
+    }));
+    mesh.indices
+        .extend([0, 1, 2, 0, 2, 3].map(|corner| base + corner));
+}
+
+/// Four walls of so many windows between a foundation and the edge of a roof, which have a picture of their own.
+fn house(bays: u32, floors: u32) -> RawMesh {
+    let mut house = RawMesh::default();
+    let size = Vec2::new(bays as f32, floors as f32) * BAY_M;
+    for side in 0..4 {
+        let turn = Mat4::from_rotation_y(side as f32 * std::f32::consts::FRAC_PI_2);
+        let to_side = turn * Mat4::from_translation(Vec3::new(-0.5 * size.x, 0.0, 0.5 * size.x));
+        for bay in 0..bays * floors {
+            let start = Vec2::new((bay % bays) as f32, (bay / bays) as f32);
+            let at = |x: f32, y: f32, z: f32| ((start + Vec2::new(x, y)) * BAY_M).extend(z);
+            let ring = |[x0, x1, y0, y1]: [f32; 4], z: f32| {
+                [at(x0, y0, z), at(x1, y0, z), at(x1, y1, z), at(x0, y1, z)]
+            };
+            let window = [0.18, 0.82, 0.25, 0.85];
+            let rings = [
+                ring([0.0, 1.0, 0.0, 1.0], 0.0),
+                ring(window, 0.0),
+                ring(window, -0.25),
+            ];
+            for [outer, inner] in rings.array_windows() {
+                for (from, to) in (0..4).map(|corner| (corner, (corner + 1) % 4)) {
+                    let corners = [outer[from], outer[to], inner[to], inner[from]];
+                    quad(&mut house, to_side, corners, PICTURE_M);
+                }
+            }
+            quad(&mut house, to_side, rings[2], PICTURE_M);
+        }
+        for (low, high) in [(-4.0, 0.0), (size.y - 0.3, size.y)] {
+            let corners = [(0.0, low), (size.x, low), (size.x, high), (0.0, high)];
+            quad(
+                &mut house,
+                to_side,
+                corners.map(|(x, y)| Vec3::new(x, y, 0.0)),
+                1.0,
+            );
+        }
+    }
+    for (high, turn) in [
+        (-4.0, 1.0),
+        (0.0, -1.0),
+        (size.y - 0.3, 1.0),
+        (size.y, -1.0),
+    ] {
+        let turn = Mat4::from_rotation_x(turn * std::f32::consts::FRAC_PI_2);
+        let to_slab = Mat4::from_translation(Vec3::Y * high) * turn;
+        let half = 0.5 * size.x;
+        let corners = [(-half, -half), (half, -half), (half, half), (-half, half)];
+        let corners = corners.map(|(x, y)| Vec3::new(x, y, 0.0));
+        quad(&mut house, to_slab, corners, 1.0);
+    }
+    house
+}
+
+#[test]
+fn a_far_wall_keeps_its_windows_where_other_sides_share_its_corners() {
+    let house = house(6, 8);
+    for allowed_error_m in [0.4, 0.8, 1.6] {
+        let mesh = cook_alone(&house, allowed_error_m);
+        for corners in triangles(&mesh, 0) {
+            let corners = corners.map(|corner| &mesh.vertices[corner]);
+            let [a, b, c] = corners.map(|corner| Vec3::from(corner.position));
+            let out = (b - a).cross(c - a).normalize_or_zero();
+            let along = Vec3::Y.cross(out.round());
+            let is_flat = out.x.abs().max(out.z.abs()) > 0.99;
+            let low = a.min(b).min(c).y;
+            let is_window_wall = (-0.01..8.0 * BAY_M.y - 0.31).contains(&low);
+            if !is_flat || !is_window_wall {
+                continue;
+            }
+            for corner in corners {
+                let position = Vec3::from(corner.position);
+                let on_wall = Vec2::new(position.dot(along) + 3.0 * BAY_M.x, position.y);
+                let uv = PICTURE_M * Vec2::from(corner.uv0);
+                assert!(uv.distance(on_wall) < 1.0, "{uv} at {on_wall}");
+            }
+        }
+    }
 }

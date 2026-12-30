@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::before_simplified::BeforeSimplified;
 use crate::format::{
     self, AssetKind, Chunk, CollisionHeader, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS,
     MAX_MORPH_TARGETS, MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, OctahedralNormal,
@@ -658,6 +659,7 @@ pub fn simplify_to_error(
         [u, v, r, g, b, a]
     });
     let attributes: Vec<f32> = attributes.collect();
+    let before = BeforeSimplified::new(indices, vertices);
     let mut left = indices.to_vec();
     // A pass stops at edges that only the next one can collapse. Each keeps the error to what the one before left.
     loop {
@@ -681,35 +683,14 @@ pub fn simplify_to_error(
         )
         .map_err(not_optimized)?;
         simplified.truncate(count);
+        before.continue_picture(&mut simplified);
         let is_done = 10 * count >= 9 * left.len();
         left = simplified;
         if is_done {
             break;
         }
     }
-    face_like_their_triangles(&mut left, vertices);
     Ok(left)
-}
-
-/// Where several vertices are at one place, each triangle takes the one that faces as it does.
-fn face_like_their_triangles(indices: &mut [u32], vertices: &[RawVertex]) {
-    let key = |index: u32| vertices[index as usize].position.map(f32::to_bits);
-    let mut at_place: HashMap<_, Vec<u32>> = HashMap::new();
-    for index in 0..vertices.len() as u32 {
-        at_place.entry(key(index)).or_default().push(index);
-    }
-    for corners in indices.as_chunks_mut::<3>().0 {
-        let [a, b, c] = corners.map(|index| Vec3::from(vertices[index as usize].position));
-        let face = (b - a).cross(c - a).normalize_or_zero();
-        let fit = |index: u32| face.dot(vertices[index as usize].normal.into());
-        for corner in corners {
-            for &other in &at_place[&key(*corner)] {
-                if fit(other) > fit(*corner) + 0.01 {
-                    *corner = other;
-                }
-            }
-        }
-    }
 }
 
 /// The rough shape in at most so many triangles, whatever that costs.

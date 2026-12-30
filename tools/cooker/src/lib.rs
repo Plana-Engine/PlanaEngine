@@ -3,6 +3,7 @@ pub mod app;
 pub mod asset_follower;
 pub mod audio;
 pub mod axes;
+mod before_simplified;
 pub mod body_shapes;
 pub mod capsule_fit;
 pub mod cloth_folds;

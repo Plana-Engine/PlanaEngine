@@ -15,6 +15,7 @@ use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::read_file;
 use rayon::prelude::*;
 
+use crate::before_simplified::face_of;
 use crate::files::{
     cooked_path_of, load_manifest, manifest_asset_entry, manifest_path_in, update_manifest,
     write_cooked_file,
@@ -115,10 +116,7 @@ struct Simplified {
     /// A corner takes the direction of its triangle where its own normal is of another side, which has collapsed.
     turns_normals: bool,
 }
-fn face_of(corners: [Vec3; 3]) -> Vec3 {
-    let [a, b, c] = corners;
-    (b - a).cross(c - a).normalize_or_zero()
-}
+
 /// Whether the light falls on it as on the side of a triangle that faces there.
 fn is_lit_as(normal: Vec3, face: Vec3) -> bool {
     const COS_60_DEG: f32 = 0.5;
