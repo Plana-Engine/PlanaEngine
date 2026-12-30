@@ -23,6 +23,7 @@ use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
 use crate::light_buffers::LightBuffers;
 use crate::pass_set::WorldPasses;
 use crate::passes::culling::Culling;
+use crate::passes::probe_gi::ProbesFirst;
 use crate::passes::surfaces::SurfaceDraws;
 use crate::passes::ui_overlay::UiOverlay;
 use crate::scene::RenderScene;
@@ -135,8 +136,9 @@ impl Frame<'_> {
         {
             // The picture must not depend on where the probes were before, nor on what they saw there.
             rays.probe_gi.forget();
+            let first = ProbesFirst::ReadBy(&content.instances.boxes);
             rays.probe_gi
-                .place(self.gpu, &mut self.encoder, self.scene, None);
+                .place(self.gpu, &mut self.encoder, self.scene, first);
         }
         let mut shared = self.share(&content)?;
         self.lap("sky light");

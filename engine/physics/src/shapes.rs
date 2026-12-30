@@ -1,6 +1,7 @@
 //! The shape that Rapier gets for a `Collider`.
 
 use std::collections::{BTreeSet, HashMap};
+use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use log::warn;
@@ -25,8 +26,9 @@ const MAX_HALF_SIZE_M: f32 = 1.0e6;
 /// The collision of a mesh as Rapier wants it: the hulls that the cooker made. Things with the same mesh and size share
 /// it, and a thread in the background can make it before a body needs it.
 pub struct MeshShape {
-    key: ShapeKey,
+    path: String,
     scale: Vec3,
+    stands: bool,
     made: OnceLock<MadeShape>,
 }
 
@@ -45,9 +47,9 @@ impl MeshShape {
 
     fn made(&self, assets: Option<&AssetManager>) -> &MadeShape {
         self.made.get_or_init(|| {
-            let geometry = MeshGeometry::load(assets, &self.key.path);
+            let geometry = MeshGeometry::load(assets, &self.path);
             let mut problem = None;
-            let shapes = mesh_shapes(&geometry, self.scale, self.key.stands, &mut problem);
+            let shapes = mesh_shapes(&geometry, self.scale, self.stands, &mut problem);
             MadeShape {
                 shapes,
                 problem,
@@ -61,38 +63,62 @@ impl MeshShape {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct ShapeKey {
-    path: String,
-    scale_bits: [u32; 3],
-    /// Only what stands still can have the triangles of a landscape.
-    stands: bool,
+/// A shape of a mesh that things of the same scale share, and that is slow to make.
+pub(crate) trait PreparedShape {
+    /// What else tells the shapes of a mesh apart.
+    type Variant: Copy + Eq + Hash;
+    /// Not made yet.
+    fn new(path: &str, scale: Vec3, variant: Self::Variant) -> Self;
+    /// Its asset changed on disk since it was made.
+    fn is_outdated(&self) -> bool;
 }
 
-/// The `MeshShape`s that something uses.
-#[derive(Clone, Default)]
-pub(crate) struct ShapeLibrary(Arc<Mutex<HashMap<ShapeKey, Weak<MeshShape>>>>);
+impl PreparedShape for MeshShape {
+    /// Whether it stands still: only then it can have the triangles of a landscape.
+    type Variant = bool;
+    fn new(path: &str, scale: Vec3, stands: bool) -> Self {
+        Self {
+            path: path.to_owned(),
+            scale,
+            stands,
+            made: OnceLock::new(),
+        }
+    }
+    fn is_outdated(&self) -> bool {
+        is_any_unloaded(self.meshes())
+    }
+}
 
-impl ShapeLibrary {
-    pub fn find(&self, path: String, scale: Vec3, motion: BodyMotionKind) -> Arc<MeshShape> {
-        let key = ShapeKey {
-            path,
-            scale_bits: scale.to_array().map(f32::to_bits),
-            stands: motion == BodyMotionKind::Static,
-        };
+type ShapeKey<T> = (String, [u32; 3], <T as PreparedShape>::Variant);
+
+/// The shapes of one type that something uses.
+pub(crate) struct ShapeLibrary<T: PreparedShape>(Arc<Mutex<HashMap<ShapeKey<T>, Weak<T>>>>);
+
+impl<T: PreparedShape> Clone for ShapeLibrary<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T: PreparedShape> Default for ShapeLibrary<T> {
+    fn default() -> Self {
+        Self(Arc::default())
+    }
+}
+
+impl<T: PreparedShape> ShapeLibrary<T> {
+    pub fn find(&self, path: &str, scale: Vec3, variant: T::Variant) -> Arc<T> {
+        let scale_bits = scale.to_array().map(f32::to_bits);
+        let key = (path.to_owned(), scale_bits, variant);
         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let shape = known.get(&key).and_then(Weak::upgrade);
-        if let Some(shape) = shape.filter(|shape| !is_any_unloaded(shape.meshes())) {
+        if let Some(shape) = shape.filter(|shape| !shape.is_outdated()) {
             return shape;
         }
         if known.len() == known.capacity() {
             known.retain(|_, shape| shape.strong_count() > 0);
         }
-        let shape = Arc::new(MeshShape {
-            key: key.clone(),
-            scale,
-            made: OnceLock::new(),
-        });
+        let shape = Arc::new(T::new(path, scale, variant));
         known.insert(key, Arc::downgrade(&shape));
         shape
     }
@@ -124,7 +150,7 @@ pub(crate) struct ColliderShape {
 impl ColliderShape {
     /// Its asset changed on disk since.
     pub fn is_outdated(&self) -> bool {
-        (self.meshes.iter()).any(|shape| is_any_unloaded(shape.meshes()))
+        self.meshes.iter().any(|shape| shape.is_outdated())
     }
 
     /// The meshes that it was made of.
@@ -172,7 +198,7 @@ pub(crate) struct ShapeBuilder<'a> {
     pub assets: Option<&'a AssetManager>,
     /// The meshes that a warning named already.
     pub warned: &'a mut BTreeSet<String>,
-    pub library: &'a ShapeLibrary,
+    pub library: &'a ShapeLibrary<MeshShape>,
     pub surfaces: &'a SurfaceMaterialsParams,
 }
 
@@ -230,10 +256,12 @@ impl ShapeBuilder<'_> {
             )),
             ColliderShapeKind::Mesh => {
                 for (path, surface) in collider_mesh_paths(self.assets, path) {
-                    let mesh = self.library.find(path, scale, motion);
+                    let mesh = self
+                        .library
+                        .find(&path, scale, motion == BodyMotionKind::Static);
                     let made = mesh.made(self.assets);
                     if let Some(problem) = &made.problem {
-                        self.warn_once(&mesh.key.path, problem);
+                        self.warn_once(&mesh.path, problem);
                     }
                     let shapes = made.shapes.iter().cloned();
                     parts.extend(shapes.map(|shape| ShapePart { shape, surface }));

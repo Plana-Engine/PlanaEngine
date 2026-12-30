@@ -1,8 +1,8 @@
 //! The systems' part of breaking: what the components say into the simulation, and what broke back.
 
 use log::warn;
-use plana_asset::fracture::{Fracture, fracture_key};
 use plana_core::asset_path::MeshPath;
+use plana_core::math::Vec3;
 use plana_world::SystemParam;
 use plana_world::components::{Mesh, Transform};
 use plana_world::entity::EntityId;
@@ -17,6 +17,7 @@ use crate::breakable::{BreakRequest, BreakableRuntime, BrokenMessage};
 use crate::breaking::{BreakHit, Loosened};
 use crate::components::PhysicsKey;
 use crate::physics_world::PhysicsWorld;
+use crate::pieces::{Pieces, PreparedPieces, size_and_stretch};
 use crate::tag::Tag;
 
 /// What the components say of one entity that breaks.
@@ -40,20 +41,40 @@ pub struct Breaks<'w> {
 }
 
 impl PhysicsWorld {
-    fn fracture_of(&mut self, mesh: Option<&MeshPath>) -> Option<Arc<Fracture>> {
+    fn find_pieces(&self, mesh: &MeshPath, scale: Vec3) -> Arc<PreparedPieces> {
+        let (_, stretch) = size_and_stretch(scale);
+        self.piece_library.find(mesh.as_str(), stretch, ())
+    }
+
+    /// Makes the pieces in the background, so that the tick of the first hit finds them ready.
+    pub(crate) fn prepare_to_break(&mut self, entity: EntityId, mesh: &Mesh, scale: Vec3) {
+        let (Some(mesh), Some(assets)) = (&mesh.mesh_asset_path, self.assets.clone()) else {
+            return;
+        };
+        let pieces = self.find_pieces(mesh, scale);
+        let is_new = Arc::strong_count(&pieces) == 1;
+        let Some(body) = self.simulation.bodies.get_mut(&entity) else {
+            return;
+        };
+        body.pieces = Some(pieces.clone());
+        if is_new {
+            rayon::spawn(move || {
+                pieces.make(&assets);
+            });
+        }
+    }
+
+    fn pieces_of(&mut self, mesh: Option<&MeshPath>, scale: Vec3) -> Option<Arc<Pieces>> {
         let path = mesh?.as_str();
-        let lease = self
-            .assets
-            .as_ref()?
-            .load_now::<Fracture>(&fracture_key(path));
-        let fracture = lease.get().cloned();
-        if fracture.is_none() && self.warned_meshes.insert(path.to_owned()) {
+        let prepared = self.find_pieces(mesh?, scale);
+        let pieces = prepared.make(self.assets.as_ref()?).cloned();
+        if pieces.is_none() && self.warned_meshes.insert(path.to_owned()) {
             warn!(
                 "'{path}' cannot break: give its cook sidecar a fracture, such as {{\"fracture\": {{\"material\": \
                  \"Stone\"}}}}"
             );
         }
-        fracture
+        pieces
     }
 
     /// Those that nothing asks for any more are whole again.
@@ -85,13 +106,13 @@ impl PhysicsWorld {
         // What was broken before it came here has no pieces left that fall.
         let is_seen = goes_on || known.is_none() && self.simulation.bodies.contains_key(&entity);
         if !goes_on {
-            let fracture = self.fracture_of(mesh)?;
+            let pieces = self.pieces_of(mesh, transform.scale)?;
             let place = Transform {
                 rotation: transform.rotation.normalize(),
                 ..transform.clone()
             };
             self.simulation
-                .start_breaking(entity, fracture, (tag, wanted), &place);
+                .start_breaking(entity, pieces, (tag, wanted), &place);
         }
         let hit = is_seen.then_some(BreakHit {
             position: runtime.last_hit_position,
@@ -145,11 +166,11 @@ impl PhysicsWorld {
                     .meshes
                     .get(entity)
                     .and_then(|mesh| mesh.mesh_asset_path.as_ref());
-                let Some(fracture) = self.fracture_of(mesh) else {
+                let Some(pieces) = self.pieces_of(mesh, place.scale) else {
                     continue;
                 };
                 self.simulation
-                    .start_breaking(entity, fracture, (tag, wanted), &place);
+                    .start_breaking(entity, pieces, (tag, wanted), &place);
             }
             loosened.extend(self.simulation.hit_parts(entity, &hit, &self.layers));
             let Some(loose) = self.simulation.pieces_loose_after(entity, &hit) else {

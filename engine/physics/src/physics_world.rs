@@ -28,6 +28,7 @@ use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
 use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
+use crate::pieces::PreparedPieces;
 pub use crate::shapes::MeshShape;
 use crate::shapes::{ShapeBuilder, ShapeLibrary, collider_mesh_paths, scale_of_shape};
 use crate::surface::SurfaceMaterialsParams;
@@ -62,7 +63,8 @@ pub struct PhysicsWorld {
     shared_inputs: SharedInputs,
     pub(crate) layers: Layers,
     pub(crate) warned_meshes: BTreeSet<String>,
-    shape_library: ShapeLibrary,
+    shape_library: ShapeLibrary<MeshShape>,
+    pub(crate) piece_library: ShapeLibrary<PreparedPieces>,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
     /// Characters with a `Collider` that is no `Sensor`.
     pub(crate) warned_second_shapes: BTreeSet<EntityId>,
@@ -81,6 +83,7 @@ impl PhysicsWorld {
             shared_inputs: SharedInputs::default(),
             warned_meshes: BTreeSet::new(),
             shape_library: ShapeLibrary::default(),
+            piece_library: ShapeLibrary::default(),
             warned_moved_by_others: BTreeSet::new(),
             warned_second_shapes: BTreeSet::new(),
             last_step: Duration::ZERO,
@@ -172,7 +175,10 @@ impl PhysicsWorld {
         let paths = collider_mesh_paths(Some(assets), path).into_iter();
         let scale = scale_of_shape(scale);
         paths
-            .map(|(path, _)| self.shape_library.find(path, scale, motion))
+            .map(|(path, _)| {
+                self.shape_library
+                    .find(&path, scale, motion == BodyMotionKind::Static)
+            })
             .collect()
     }
 

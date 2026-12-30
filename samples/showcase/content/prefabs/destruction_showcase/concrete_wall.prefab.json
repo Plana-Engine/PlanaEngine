@@ -9,8 +9,9 @@
         "Breakable": {},
         "Transform": {},
         "Collider": {
-          "mesh_asset_path": "game://models/destruction_showcase/concrete_wall.gltf/mesh_concrete_wall",
-          "shape": "Mesh",
+          "half_extents_m": [2.4, 1.35, 0.14],
+          "local_offset_m": [0, 1.35, 0],
+          "shape": "Box",
           "surface": "Concrete"
         },
         "Mesh": {

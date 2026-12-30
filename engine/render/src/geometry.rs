@@ -99,6 +99,8 @@ pub struct MeshPart {
     /// Around the vertices, in the space of the mesh.
     pub center: Vec3,
     pub radius_m: f32,
+    /// Of the box around the same center.
+    pub half_sides: Vec3,
     /// How many meters a texture reaches from one edge to the other. `None` when that is not known.
     pub meters_per_uv: Option<f32>,
 }
@@ -186,6 +188,10 @@ impl Geometry {
                 material_index: BuiltinMaterial::Checker as u32,
                 center: Vec3::ZERO,
                 radius_m: RADII_M[kind],
+                half_sides: mesh
+                    .vertices
+                    .iter()
+                    .fold(Vec3::ZERO, |sides, vertex| sides.max(vertex.position.abs())),
                 meters_per_uv: meters_per_uv(mesh.indices.as_chunks::<3>().0.iter().map(
                     |corners| {
                         corners.map(|index| {
@@ -282,6 +288,7 @@ impl Geometry {
             material_index: BuiltinMaterial::Solid as u32,
             center: Vec3::ZERO,
             radius_m: 0.0,
+            half_sides: Vec3::ZERO,
             meters_per_uv: None,
         })
     }

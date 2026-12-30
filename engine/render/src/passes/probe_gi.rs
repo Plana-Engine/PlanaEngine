@@ -11,6 +11,7 @@ use plana_rhi::{
     TargetTexture,
 };
 
+use super::fog::Fog;
 use super::taa::halton;
 use super::{SharedGroups, dispatch_with, draw_fullscreen, draw_fullscreen_with};
 use crate::frustum::Frustum;
@@ -20,7 +21,7 @@ use crate::gpu_types::{
     GiLookupPushConstants, GiPushConstants, GpuGiGrid, GpuGiProbeUpdate,
 };
 use crate::probe_grids::{
-    DueProbe, ProbeGrid, ProbeSchedule, count_settle_frames, history_weight_of_update,
+    AxisBox, DueProbe, ProbeGrid, ProbeSchedule, count_settle_frames, history_weight_of_update,
     round_rays_per_probe,
 };
 use crate::reflection_probes::GiAround;
@@ -62,8 +63,19 @@ struct Probes {
     frame: u64,
     atlases: Atlases,
     constants: GiPushConstants,
+    /// Over how many probes the turns go until a still picture has all light.
+    settling_count: u32,
     /// The rays read the light of earlier bounces from the atlas, which holds it for the exposure of its last frame.
     exposure_changed: bool,
+}
+
+/// Which probes gather light first.
+#[derive(Clone, Copy)]
+pub enum ProbesFirst<'a> {
+    /// In a running game, those in view.
+    InView(&'a Frustum),
+    /// For a still picture none but those that anything in these boxes reads.
+    ReadBy(&'a [AxisBox]),
 }
 
 pub struct ProbeGi {
@@ -160,6 +172,29 @@ fn probes_in_view(grids: &[ProbeGrid], scene: &RenderScene, view: &Frustum) -> V
     grids.iter().map(of_grid).collect()
 }
 
+/// Probes that something in these boxes reads, counted over all grids.
+fn probes_read_by(grids: &[ProbeGrid], scene: &RenderScene, boxes: &[AxisBox]) -> Vec<u32> {
+    // The fog and particles read them in the air.
+    let reads_air = Fog::is_wanted(scene) || !scene.particle_emitters.is_empty();
+    /// `GiLookupPoint` adds 0.3 of it along the normal and 0.8 toward the viewer.
+    const BIAS_SHARE: f32 = 1.1;
+    let bias = BIAS_SHARE * scene.post_process.advanced.gi_surface_bias_fraction;
+    let mut read = Vec::new();
+    let mut first = 0;
+    for grid in grids {
+        let mut is_read = vec![reads_air; grid.probe_count() as usize];
+        if !reads_air {
+            for of in boxes {
+                grid.mark_read(scene.camera.world_origin, of, bias, &mut is_read);
+            }
+        }
+        let probes = (first..).zip(&is_read).filter(|(_, is_read)| **is_read);
+        read.extend(probes.map(|(probe, _)| probe));
+        first += grid.probe_count();
+    }
+    read
+}
+
 impl ProbeGi {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let update = |entry| gpu.compute_pipeline(&ShaderEntry::new("ProbeGiUpdate", entry));
@@ -197,14 +232,13 @@ impl ProbeGi {
         self.probes = None;
     }
 
-    /// Places the probes. Those in the view come first, or without one all take equal turns. Returns how many grids
-    /// there are.
+    /// Returns how many grids there are.
     pub fn place(
         &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         scene: &RenderScene,
-        view: Option<&Frustum>,
+        first: ProbesFirst<'_>,
     ) -> u32 {
         let grids = ProbeGrid::of_scene(scene);
         let is_same = |(a, b): (&ProbeGrid, &ProbeGrid)| {
@@ -213,24 +247,46 @@ impl ProbeGi {
         let known = self.probes.take().filter(|probes| {
             probes.grids.len() == grids.len() && probes.grids.iter().zip(&grids).all(is_same)
         });
-        let (frame, atlases, last_exposure, mut schedule, entered) = if let Some(known) = known {
-            let entered = entered_probes(&known.grids, &grids);
-            let (atlases, exposure) = (known.atlases, known.constants.exposure);
-            (known.frame + 1, atlases, exposure, known.schedule, entered)
-        } else {
-            let total = grids.iter().map(ProbeGrid::probe_count).sum();
-            let schedule = ProbeSchedule::new(total);
-            let texels = |per_side: u32| (total * per_side * per_side) as usize;
-            self.irradiance.reserve(gpu, texels(GI_IRRADIANCE_TEXELS));
-            self.distance.reserve(gpu, texels(GI_DISTANCE_TEXELS));
-            self.states.reserve(gpu, total as usize);
-            // Nobody reads the light of a probe whose state is 0.
-            encoder.clear_buffer(&self.states.buffer, 0, None);
-            let atlases = Atlases::new(gpu, rows_of_atlas(total));
-            (0, atlases, 0.0, schedule, (0..total).collect())
-        };
-        let in_view = view.map_or_else(Vec::new, |view| probes_in_view(&grids, scene, view));
-        schedule.next_frame(&entered, &in_view, scene.post_process.gi.probes_per_frame);
+        let (frame, atlases, last_exposure, mut schedule, mut settling_count, mut entered) =
+            if let Some(known) = known {
+                let entered = entered_probes(&known.grids, &grids);
+                let (atlases, exposure) = (known.atlases, known.constants.exposure);
+                let settling_count = known.settling_count;
+                (
+                    known.frame + 1,
+                    atlases,
+                    exposure,
+                    known.schedule,
+                    settling_count,
+                    entered,
+                )
+            } else {
+                let total = grids.iter().map(ProbeGrid::probe_count).sum();
+                let schedule = ProbeSchedule::new(total);
+                let texels = |per_side: u32| (total * per_side * per_side) as usize;
+                self.irradiance.reserve(gpu, texels(GI_IRRADIANCE_TEXELS));
+                self.distance.reserve(gpu, texels(GI_DISTANCE_TEXELS));
+                self.states.reserve(gpu, total as usize);
+                // Nobody reads the light of a probe whose state is 0.
+                encoder.clear_buffer(&self.states.buffer, 0, None);
+                let atlases = Atlases::new(gpu, rows_of_atlas(total));
+                (0, atlases, 0.0, schedule, total, Vec::new())
+            };
+        let probes_per_frame = scene.post_process.gi.probes_per_frame;
+        match first {
+            ProbesFirst::InView(view) => {
+                entered.extend(schedule.list_unlit());
+                let in_view = probes_in_view(&grids, scene, view);
+                schedule.next_frame(&entered, &in_view, probes_per_frame);
+            }
+            ProbesFirst::ReadBy(boxes) => {
+                let read = probes_read_by(&grids, scene, boxes);
+                settling_count = read.len() as u32;
+                let is_unlit = |probe: &u32| schedule.is_unlit(*probe);
+                entered.extend(read.iter().copied().filter(is_unlit));
+                schedule.next_settling_frame(&entered, &read, probes_per_frame);
+            }
+        }
 
         let rows = rows_of_atlas(schedule.probe_count());
         let mut first_probe = 0;
@@ -260,6 +316,7 @@ impl ProbeGi {
         self.probes = Some(Probes {
             grids,
             schedule,
+            settling_count,
             frame,
             atlases,
             exposure_changed: constants.exposure != last_exposure,
@@ -393,10 +450,7 @@ impl ProbeGi {
         Some(GiAround {
             starts_over: probes.frame == 0,
             is_settled,
-            frames_per_update: probes
-                .schedule
-                .probe_count()
-                .div_ceil(probes_per_frame.max(1)),
+            frames_per_update: probes.settling_count.div_ceil(probes_per_frame.max(1)),
         })
     }
 
@@ -405,7 +459,7 @@ impl ProbeGi {
         let probes_per_frame = scene.post_process.gi.probes_per_frame;
         let probes = self.probes.as_ref().filter(|_| Self::is_wanted(scene));
         probes.map_or(0, |probes| {
-            count_settle_frames(probes.schedule.probe_count(), probes_per_frame)
+            count_settle_frames(probes.settling_count, probes_per_frame)
         })
     }
 }
