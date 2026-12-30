@@ -7,7 +7,8 @@ use rapier3d_f64::parry::query::PersistentQueryDispatcher;
 use rapier3d_f64::parry::{self, bounding_volume::BoundingVolume};
 use rapier3d_f64::prelude::{
     Capsule, Collider, ColliderBuilder, ColliderHandle, Group, InteractionGroups, Pose,
-    QueryFilterFlags, QueryPipeline, Ray, Real, RigidBodyBuilder, RigidBodyHandle, Vector,
+    QueryFilterFlags, QueryPipeline, Ray, Real, RigidBody, RigidBodyBuilder, RigidBodyHandle,
+    Vector,
 };
 
 use crate::bodies::{Simulation, groups_of};
@@ -559,7 +560,7 @@ impl Simulation {
             .parent()
             .and_then(|body| self.rapier.bodies.get(body));
         let is_wall =
-            -hit.normal.dot(ahead) > MAX_SLANT_COS && body.is_none_or(|body| body.is_fixed());
+            -hit.normal.dot(ahead) > MAX_SLANT_COS && body.is_none_or(RigidBody::is_fixed);
         is_wall.then(|| (hit.time_of_impact - radius_m).max(0.0) as f32)
     }
 
