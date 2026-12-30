@@ -11,7 +11,7 @@ use plana_world::changes::{EntityBlock, SeenChanges};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
-use rapier3d_f64::prelude::{
+use rapier3d_f64::prelude::{Real, 
     ActiveEvents, CCDSolver, CoefficientCombineRule, ColliderBuilder, ColliderHandle,
     CollisionPipeline, Group, InteractionGroups, InteractionTestMode, PhysicsPipeline,
     PhysicsWorld as RapierWorld, Pose, QueryFilter, RigidBodyActivation, RigidBodyBuilder,
@@ -268,6 +268,15 @@ fn slide_and_bounce(
 }
 
 /// A capsule, box and so on that belongs to an entity.
+/// Rapier works out the mass of a shape from all its triangles, which takes long for a ground. Nothing asks for that of
+/// what stands.
+fn mass_kg(body: &RigidBody) -> Real {
+    match body.motion_kind {
+        BodyMotionKind::Static => 0.0,
+        BodyMotionKind::Kinematic | BodyMotionKind::Dynamic => body.mass_kg.into(),
+    }
+}
+
 pub(crate) fn collider_for(
     shape: &SharedShape,
     pose: Pose,
@@ -351,9 +360,11 @@ impl Simulation {
             collider_for(&part.shape, shape.pose, tag, material, wanted.groups)
                 .sensor(wanted.is_sensor)
         };
-        let first = make(&shape.parts[0]).mass(body.mass_kg.into());
+        let first = make(&shape.parts[0]).mass(mass_kg(body));
         let (handle, collider) = self.rapier.insert(builder, first);
         let more = shape.parts[1..].iter().map(make);
+        // Only a ground, which stands, is made of several.
+        let more = more.map(|part| part.density(0.0));
         let more_colliders = more
             .map(|more| self.rapier.insert_collider(more, Some(handle)))
             .collect();
@@ -523,7 +534,8 @@ impl Simulation {
             } else {
                 let settings = &wanted.settings;
                 let material = (settings.friction, settings.restitution);
-                let more = collider_for(&part.shape, shape.pose, tag, material, wanted.groups);
+                let more = collider_for(&part.shape, shape.pose, tag, material, wanted.groups)
+                    .density(0.0);
                 let more = more.sensor(wanted.is_sensor);
                 self.rapier.insert_collider(more, Some(handle))
             };
@@ -587,7 +599,7 @@ impl Simulation {
         let (wanted, last) = (&settings.body, &body.wanted.settings);
         let collider = &mut self.rapier.colliders[body.collider];
         if wanted.mass_kg != last.body.mass_kg {
-            collider.set_mass(wanted.mass_kg.into());
+            collider.set_mass(mass_kg(wanted));
         }
         let moved = &mut self.rapier.bodies[body.handle];
         moved.set_gravity_scale(wanted.gravity_scale.into(), false);
