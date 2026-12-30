@@ -190,7 +190,12 @@ fn a_light_shines_through_its_source_and_sets_how_bright_it_glows() {
         json_object! { "intensity_lm": square_lumens(), "range_m": 50.0, "cast_shadows": true };
     let light = json_object! { "PointLight": light, "Transform": at([0.0, 0.2, -0.3]) };
     room.scene.add("Light", &light);
+    // The square glows by itself, and its glow must not hide what of the light comes past it.
+    room.scene
+        .change_rendering(&json_object! { "gi.enabled": false });
     let [_, blocked] = room.floor_luma();
+    room.scene
+        .change_rendering(&json_object! { "gi.enabled": true });
     let set_light = |room: &mut DarkRoom, source: Option<&str>, lumens: f64| {
         let light =
             json_object! { "source_mesh": link(&room.scene, source), "intensity_lm": lumens };

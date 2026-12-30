@@ -31,7 +31,7 @@ float4 LoadRay(uint Slot, uint RayIndex) {
 void LoadSharedRays(uint Slot, uint ThreadIndex, uint ThreadCount) {
     for (uint RayIndex = ThreadIndex; RayIndex < Push.RaysPerProbe; RayIndex += ThreadCount) {
         SharedRays[RayIndex] = LoadRay(Slot, RayIndex);
-        SharedDirections[RayIndex] = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
+        SharedDirections[RayIndex] = GiRayDirection(RayIndex, Push.RaysPerProbe, Pass.Update[Slot].RayRotation);
     }
     GroupMemoryBarrierWithGroupSync();
 }
@@ -58,7 +58,7 @@ struct RecentLight {
 
     [mutating]
     void Add(float Brightness) {
-        const float MeanWeight = 0.15;
+        const float MeanWeight = 0.2;
         const float VarianceWeight = 0.03;
         const float Before = Brightness - Mean;
         Mean += Before * MeanWeight;
@@ -182,7 +182,7 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
     float3 ClosestFrontDirection = float3(0.0, 0.0, 0.0);
     for (uint RayIndex = 0u; RayIndex < Push.RaysPerProbe; ++RayIndex) {
         float Distance = LoadRay(Slot, RayIndex).w;
-        float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
+        float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Update.RayRotation);
         if (Distance < 0.0) {
             ++BackFaceCount;
             float BackDistance = -Distance;

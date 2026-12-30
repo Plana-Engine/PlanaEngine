@@ -583,13 +583,16 @@ struct GpuGiGrid {
 
 // A probe that gathers light in this frame.
 struct GpuGiProbeUpdate {
+    // Another one for each probe: a pattern that all share misses the same small light everywhere at once.
+    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     u32 Probe = 0;
     // The share of its old light that it keeps; below 0 for one that just came in, whose memory is of another place.
     f32 HistoryWeight = 0.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
 };
 
 struct GiPushConstants {
-    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     u32 TotalProbes = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;

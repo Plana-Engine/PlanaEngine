@@ -36,7 +36,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
     float4 Result = float4(0.0, 0.0, 0.0, GiMissDistance);
     if (FindGiProbe(Globals, Probe, Grid, Place)) {
         float3 Origin = GiProbePosition(Grid, Place, GiProbeStateBefore(Globals, Update));
-        float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
+        float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Update.RayRotation);
 
         RayQuery<RAY_FLAG_NONE> Query;
         RayDesc Ray;

@@ -2,6 +2,7 @@
 //! reads the probes near it.
 
 use std::f32::consts::TAU;
+use std::sync::LazyLock;
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;
@@ -19,7 +20,8 @@ use crate::gpu_types::{
     GiLookupPushConstants, GiPushConstants, GpuGiGrid, GpuGiProbeUpdate,
 };
 use crate::probe_grids::{
-    ProbeGrid, ProbeSchedule, count_settle_frames, history_weight_of_update, round_rays_per_probe,
+    DueProbe, ProbeGrid, ProbeSchedule, count_settle_frames, history_weight_of_update,
+    round_rays_per_probe,
 };
 use crate::reflection_probes::GiAround;
 use crate::scene::RenderScene;
@@ -93,21 +95,30 @@ fn atlas_pipeline(
     })
 }
 
-/// A random turn of the ray directions, different in each frame.
-fn ray_rotation(frame: u64) -> [f32; 4] {
-    let index = (frame % 4096) as u32 + 1;
-    let [share, first, second] = [2, 3, 5].map(|base| halton(index, base));
-    let (outer, inner) = ((1.0 - share).sqrt(), share.sqrt());
-    let (first, second) = (TAU * first, TAU * second);
-    [
-        outer * first.sin(),
-        outer * first.cos(),
-        inner * second.sin(),
-        inner * second.cos(),
-    ]
+/// Random turns of the ray directions, evenly spread also over a few that follow each other.
+static RAY_ROTATIONS: LazyLock<Vec<[f32; 4]>> = LazyLock::new(|| {
+    let rotation = |index| {
+        let [share, first, second] = [2, 3, 5].map(|base| halton(index, base));
+        let (outer, inner) = ((1.0 - share).sqrt(), share.sqrt());
+        let (first, second) = (TAU * first, TAU * second);
+        [
+            outer * first.sin(),
+            outer * first.cos(),
+            inner * second.sin(),
+            inner * second.cos(),
+        ]
+    };
+    (1..=4096).map(rotation).collect()
+});
+
+/// Each probe begins at another one and takes the next with each update.
+fn ray_rotation(due: &DueProbe) -> [f32; 4] {
+    let start = due.probe.wrapping_mul(0x9E37_79B9) >> 20;
+    let index = start.wrapping_add(due.updates_before);
+    RAY_ROTATIONS[index as usize % RAY_ROTATIONS.len()]
 }
 
-fn constants_of(scene: &RenderScene, schedule: &ProbeSchedule, frame: u64) -> GiPushConstants {
+fn constants_of(scene: &RenderScene, schedule: &ProbeSchedule) -> GiPushConstants {
     let post = &scene.post_process;
     let probe_count = schedule.due().len() as u32;
     // When many probes come in at once, as at the start, they share the rays of a usual frame.
@@ -118,7 +129,6 @@ fn constants_of(scene: &RenderScene, schedule: &ProbeSchedule, frame: u64) -> Gi
         probe_count,
         rays_per_probe: round_rays_per_probe(rays),
         fast_history_weight: post.advanced.gi_fast_history_weight,
-        ray_rotation: ray_rotation(frame),
         exposure: (-post.camera_exposure_ev100).exp2(),
         ..GiPushConstants::default()
     }
@@ -245,7 +255,7 @@ impl ProbeGi {
             .collect();
         self.gpu_grids.write(gpu, &gpu_grids);
 
-        let constants = constants_of(scene, &schedule, frame);
+        let constants = constants_of(scene, &schedule);
         let ray_count = constants.probe_count * constants.rays_per_probe;
         self.rays.reserve(gpu, ray_count as usize);
         self.probes = Some(Probes {
@@ -265,12 +275,14 @@ impl ProbeGi {
         let settled_weight = scene.post_process.gi.history_weight;
         let updates: Vec<_> = due
             .map(|due| GpuGiProbeUpdate {
+                ray_rotation: ray_rotation(due),
                 probe: due.probe,
                 history_weight: if due.is_new {
                     -1.0
                 } else {
                     history_weight_of_update(u64::from(due.updates_before), settled_weight)
                 },
+                ..GpuGiProbeUpdate::default()
             })
             .collect();
         self.updates.write(gpu, &updates);
@@ -281,7 +293,7 @@ impl ProbeGi {
         if let Some(probes) = &mut self.probes {
             probes.frame = 0;
             probes.schedule.gather_anew();
-            probes.constants = constants_of(scene, &probes.schedule, 0);
+            probes.constants = constants_of(scene, &probes.schedule);
         }
         self.write_updates(gpu, scene);
     }
