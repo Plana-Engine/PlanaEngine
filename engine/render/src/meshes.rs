@@ -1,9 +1,12 @@
 //! The cooked meshes that the GPU has.
 
+use std::cmp::Reverse;
 use std::ops::Range;
 use std::sync::Arc;
 
-use plana_asset::format::{MAX_MESH_LODS, SubmeshRecord, vertex_flag};
+use plana_asset::format::{
+    ExtraVertex, MAX_MESH_LODS, MorphDelta, SkinnedVertex, StaticVertex, SubmeshRecord, vertex_flag,
+};
 use plana_asset::mesh::Mesh;
 use plana_core::error::Result;
 use plana_core::math::Vec3;
@@ -53,6 +56,19 @@ impl MeshPlaces {
         geometry.extra_vertices.free(self.extra_vertices);
         geometry.skin_vertices.free(self.skin_vertices);
         geometry.morph_deltas.free(self.morph_deltas);
+    }
+
+    fn bytes(&self) -> u64 {
+        let lists = [
+            (&self.vertices, size_of::<StaticVertex>()),
+            (&self.indices, size_of::<u32>()),
+            (&self.reversed_indices, size_of::<u32>()),
+            (&self.extra_vertices, size_of::<ExtraVertex>()),
+            (&self.skin_vertices, size_of::<SkinnedVertex>()),
+            (&self.morph_deltas, size_of::<MorphDelta>()),
+        ];
+        let bytes = lists.map(|(places, element_bytes)| places.len() * element_bytes);
+        bytes.iter().sum::<usize>() as u64
     }
 
     fn part(&self, mesh: &Mesh, submesh_index: usize) -> MeshPart {
@@ -145,6 +161,17 @@ impl DrawnMesh {
     }
 }
 
+/// What a mesh takes on the GPU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeshSize {
+    pub path: StringId,
+    pub vertices: u32,
+    /// Of its finest level of detail.
+    pub triangles: u32,
+    /// With all its levels of detail.
+    pub bytes: u64,
+}
+
 #[derive(Default)]
 pub struct MeshCache {
     meshes: FxHashMap<StringId, CachedMesh>,
@@ -160,6 +187,27 @@ pub struct MeshTargets<'a> {
 impl MeshCache {
     pub fn count(&self) -> usize {
         self.meshes.len()
+    }
+
+    /// Those that take the most memory, the largest first.
+    pub fn largest(&self, most: usize) -> Vec<MeshSize> {
+        let uploaded = self.meshes.iter();
+        let uploaded =
+            uploaded.filter_map(|(path, cached)| Some((path, cached.uploaded.as_ref()?)));
+        let mut sizes: Vec<_> = uploaded
+            .map(|(&path, uploaded)| {
+                let finest = uploaded.parts.iter().map(|part| part.lods[0].index_count);
+                MeshSize {
+                    path,
+                    vertices: uploaded.places.vertices.len() as u32,
+                    triangles: finest.sum::<u32>() / 3,
+                    bytes: uploaded.places.bytes(),
+                }
+            })
+            .collect();
+        sizes.sort_unstable_by_key(|size| (Reverse(size.bytes), size.path.text()));
+        sizes.truncate(most);
+        sizes
     }
 
     /// None while nothing of the mesh is on the GPU. A mesh whose file changed is drawn as it was until the new one is

@@ -302,6 +302,7 @@ impl LocalLights<'_, '_, '_> {
             volumetric_scale: light.volumetric_scale,
             source_area_m2: glow.area_m2,
             entity_id: entity.to_bits(),
+            effect_key: None,
             shape: light.shape,
         });
     }

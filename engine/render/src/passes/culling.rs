@@ -94,7 +94,10 @@ impl Culling {
             ("Indirect", BindResource::Buffer(&self.draws)),
         ];
         let own = self.pipeline.bind(gpu, &own)?;
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some(&self.pipeline.label),
+            ..Default::default()
+        });
         shared.set_for_computing(&mut pass, &self.pipeline);
         pass.set_bind_group(OWN_GROUP, &own, &[]);
         let constants = CullPushConstants {

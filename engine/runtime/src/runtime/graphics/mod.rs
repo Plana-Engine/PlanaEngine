@@ -1,6 +1,7 @@
 //! Draws the world: into the window every frame, and into pictures that tools ask for.
 
 mod captures;
+mod drawing_costs;
 mod render_thread;
 mod ui_textures;
 
@@ -33,6 +34,7 @@ use crate::config::{GraphicsMode, RuntimeConfig};
 
 pub(super) use self::captures::RunningRecording;
 pub use self::captures::{FrameRecording, PictureSink};
+pub use self::drawing_costs::{DrawingCost, DrawingCosts, DrawnKind, DrawnThing, GroupCost};
 pub(super) use self::ui_textures::{LETTERS, UiTextures};
 pub use self::ui_textures::{TOOL_LETTERS, UiImages};
 
@@ -211,9 +213,14 @@ impl Runtime {
         state
     }
 
+    /// `None` without a renderer. It is not drawing meanwhile.
+    pub fn renderer(&self) -> Option<&Renderer> {
+        Some(self.graphics.as_ref()?.thread.renderer())
+    }
+
     /// `None` without a renderer.
     pub(super) fn gpu(&self) -> Option<&Gpu> {
-        Some(self.graphics.as_ref()?.thread.renderer().gpu())
+        Some(self.renderer()?.gpu())
     }
 
     /// Width and height in pixels. Both are 0 while the window is minimized.

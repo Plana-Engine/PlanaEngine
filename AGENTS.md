@@ -83,7 +83,7 @@ Hold every change against these; cite rules by slug.
 
 - Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets (`#[named_enum(snake_case)]` for those that commands take), `#[derive(Component)]` for components.
   A JSON key is the field name, `half_extents_m`; names of types and enum values stay as in code, `Transform`, `Capsule` (`json-keys-from-names`).
-  Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
+  Default values are left out; a rename or removal adds a step to `tools/cli/src/old_content.rs`, which converts the files of games made before it (`old-content-converted`).
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
   Follow [the doors example](samples/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
   [The showcase README](samples/showcase/README.md) lists which level's code shows which feature.

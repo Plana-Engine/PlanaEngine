@@ -74,11 +74,18 @@ impl ParticleSlots {
         }
     }
 
-    /// Gives slots to new emitters and takes those of gone ones. Returns the ranges that must be cleared.
-    pub fn lay_out(&mut self, gpu: &Gpu, emitters: &[ParticleEmitter]) -> Result<Vec<Range<u32>>> {
+    /// Gives slots to new emitters and takes those of gone ones, which are neither drawn nor `left_out`. Returns the
+    /// ranges that must be cleared.
+    pub fn lay_out(
+        &mut self,
+        gpu: &Gpu,
+        emitters: &[ParticleEmitter],
+        left_out: &[ParticleEmitter],
+    ) -> Result<Vec<Range<u32>>> {
         self.states.begin_frame(gpu);
         let wanted: HashMap<u64, u32> = emitters
             .iter()
+            .chain(left_out)
             .map(|emitter| (emitter.key, emitter.max_particles.max(1)))
             .collect();
         let needed: u64 = wanted.values().map(|&count| u64::from(count)).sum();

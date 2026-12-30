@@ -1,5 +1,6 @@
 //! Pictures of the world for tools: one at a time, or every frame of a recording.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_core::error::{Error, ErrorCode, Result};
@@ -7,6 +8,7 @@ use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
 use plana_render::{Picture, Room};
 use plana_render_extract::{HistoryUse, RenderExtractor, ViewerCamera};
+use plana_rhi::renderdoc;
 use plana_world::components::{Projection, ProjectionKind, Transform};
 use plana_world::system::SystemStage;
 use plana_world::time::{FixedTime, FrameTime, TimePause};
@@ -28,6 +30,12 @@ pub struct FrameRecording {
     /// Films from here instead of from the camera of the game.
     pub view: Option<Transform>,
     pub sink: PictureSink,
+}
+
+pub struct RenderdocCapture {
+    pub file: PathBuf,
+    /// RenderDoc takes ray tracing away from cards whose driver cannot repeat it in a capture.
+    pub traces_rays: bool,
 }
 
 pub(in super::super) struct RunningRecording {
@@ -64,6 +72,18 @@ impl Runtime {
         self.update_ui(0.0);
         self.draw_alone(scene)?;
         self.read_picture()
+    }
+
+    /// The same picture as a capture that RenderDoc opens. `file` has no ending.
+    pub fn capture_for_renderdoc(&mut self, file: &Path) -> Result<RenderdocCapture> {
+        self.require_graphics()?;
+        self.finish_picture()?;
+        let file = renderdoc::capture(file, || self.draw_picture(false).map(drop))?;
+        let graphics = self.graphics.as_ref().ok_or_else(no_renderer)?;
+        Ok(RenderdocCapture {
+            file,
+            traces_rays: graphics.thread.renderer().traces_rays(),
+        })
     }
 
     /// Depends on the world alone, not on the frames before: everything is loaded, and what builds up over several
@@ -127,7 +147,7 @@ impl Runtime {
     }
 
     /// Poses follow what tools have changed since the last tick.
-    fn prepare_capture(&mut self, wait_for_assets: bool) -> Result<()> {
+    pub(super) fn prepare_capture(&mut self, wait_for_assets: bool) -> Result<()> {
         self.require_graphics()?;
         if self.is_minimized() {
             let message = "the window is minimized, so nothing is drawn";
@@ -188,7 +208,11 @@ impl Runtime {
     }
 
     /// The scene of the last tick.
-    fn extract_now(&mut self, wait_for_assets: bool, history: HistoryUse) -> Result<RenderScene> {
+    pub(super) fn extract_now(
+        &mut self,
+        wait_for_assets: bool,
+        history: HistoryUse,
+    ) -> Result<RenderScene> {
         self.world.sync_transforms();
         self.world.update_active_camera();
         let shown = self

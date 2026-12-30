@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use plana_asset::builtin_primitives::{CHECKER_MATERIAL_PATH, GRID_MATERIAL_PATH};
@@ -10,7 +11,7 @@ use crate::gpu_types::{
     GpuMaterialData, INVALID_BINDLESS_INDEX, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
     MATERIAL_FLAG_DOUBLE_SIDED, MATERIAL_FLAG_WORLD_GRID,
 };
-use crate::scene::MaterialOverrides;
+use crate::scene::{MaterialOverrides, RenderScene};
 use crate::textures::{BuiltinTexture, TextureDetail, TextureTable};
 use crate::uploads::{AssetInUse, LookedUp, Uploads};
 
@@ -52,6 +53,8 @@ pub struct MaterialTable {
     pub revision: u64,
     uploaded_revision: u64,
     overrides: Arc<MaterialOverrides>,
+    /// The paths of those that look like `BuiltinMaterial::Solid` in this frame.
+    left_out: BTreeSet<String>,
     frame: u64,
     use_mark: u64,
 }
@@ -87,14 +90,17 @@ impl MaterialTable {
             revision: 1,
             uploaded_revision: 0,
             overrides: Arc::default(),
+            left_out: BTreeSet::new(),
             frame: 0,
             use_mark: 0,
         }
     }
 
-    pub fn begin_frame(&mut self, frame: u64, overrides: &Arc<MaterialOverrides>) {
+    pub fn begin_frame(&mut self, frame: u64, scene: &RenderScene) {
         self.frame = frame;
-        self.overrides = Arc::clone(overrides);
+        self.overrides = Arc::clone(&scene.material_overrides);
+        let left_out = scene.left_out.as_ref();
+        self.left_out = left_out.map_or_else(BTreeSet::new, |it| it.materials.clone());
         for entry in &mut self.entries {
             entry.pixels_per_uv = 0.0;
         }
@@ -127,6 +133,13 @@ impl MaterialTable {
                 need_textures(textures, &layer.data, f32::INFINITY);
             }
         }
+    }
+
+    /// The paths of those that an object of this frame has.
+    pub fn drawn_paths(&self) -> impl Iterator<Item = &str> {
+        let entries = self.entries.iter();
+        let drawn = entries.filter(|entry| entry.pixels_per_uv > 0.0);
+        drawn.filter_map(|entry| entry.path.as_deref())
     }
 
     pub fn mark_all_unused(&mut self) {
@@ -198,6 +211,11 @@ impl MaterialTable {
             return index;
         };
         cached.made_from = Some(Arc::clone(&material));
+        if self.left_out.contains(path) {
+            let data = self.entries[BuiltinMaterial::Solid as usize].data;
+            self.change(index, &data, None, None);
+            return index;
+        }
 
         let overrides = Arc::clone(&self.overrides);
         let record = overrides
@@ -213,14 +231,29 @@ impl MaterialTable {
                 *layer = self.find_or_load(uploads, textures, path);
             }
         }
+        let (shader, folds) = (&material.custom_shader, &material.cloth_folds);
+        self.change(index, &data, shader.as_ref(), folds.as_ref());
+        index
+    }
+
+    fn change(
+        &mut self,
+        index: u32,
+        data: &GpuMaterialData,
+        custom_shader: Option<&String>,
+        cloth_folds: Option<&String>,
+    ) {
         let entry = &mut self.entries[index as usize];
-        entry.custom_shader.clone_from(&material.custom_shader);
-        entry.cloth_folds.clone_from(&material.cloth_folds);
-        if entry.data != data {
-            entry.data = data;
+        if entry.custom_shader.as_ref() != custom_shader {
+            entry.custom_shader = custom_shader.cloned();
+        }
+        if entry.cloth_folds.as_ref() != cloth_folds {
+            entry.cloth_folds = cloth_folds.cloned();
+        }
+        if entry.data != *data {
+            entry.data = *data;
             self.revision += 1;
         }
-        index
     }
 
     /// Does for an index from an earlier frame what `find_or_load` does for its path. The index is good until

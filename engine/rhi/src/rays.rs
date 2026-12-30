@@ -270,7 +270,8 @@ impl RayScene {
         self.instance_count = instances.len() as u32;
         if self.instance_count > self.capacity {
             self.capacity = self.instance_count.next_power_of_two();
-            self.structure = scene_structure(gpu, self.capacity);
+            let larger = scene_structure(gpu, self.capacity);
+            gpu.release_after_use(std::mem::replace(&mut self.structure, larger));
             self.scratch_bytes = vulkan::scratch_bytes_of_scene(&gpu.device, self.capacity);
         }
         self.instances.write(gpu, instances);
