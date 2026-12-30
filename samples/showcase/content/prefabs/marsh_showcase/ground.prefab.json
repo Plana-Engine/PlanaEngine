@@ -9,7 +9,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://terrains/marsh.terrain.json",
-          "shape": "StaticTriangleMesh",
+          "shape": "Mesh",
           "surface": "Dirt"
         },
         "Mesh": {

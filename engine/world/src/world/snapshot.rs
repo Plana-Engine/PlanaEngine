@@ -1,20 +1,20 @@
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 
 use super::World;
-use super::entities::Entities;
+use super::entities::SavedEntities;
 use super::events::AnyQueue;
 use super::resources::AnyResource;
 use crate::pool::AnyPool;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
-use plana_core::reflect::FieldFilter;
+use plana_core::reflect::{FieldFilter, TypeInfo};
 
 /// A copy of the entities (ids, generations, UUIDs, the free list), every component pool, every resource and every
 /// request and message queue. Not in it: the seed, the scene name, the services.
-/// Entities and UUIDs spawned after a restore come out the same again.
+/// Entities and UUIDs spawned after a restore come out the same again. Snapshots share what did not change between them.
 pub struct Snapshot {
-    entities: Entities,
-    pools: Vec<Box<dyn AnyPool>>,
+    entities: SavedEntities,
+    pools: Vec<(&'static TypeInfo, Box<dyn Any>)>,
     resources: Vec<(TypeId, Box<dyn AnyResource>)>,
     events: Vec<(TypeId, Box<dyn AnyQueue>)>,
 }
@@ -26,11 +26,12 @@ impl World {
                 "the World has commands waiting; capture between ticks",
             ));
         }
+        let save = |pool: &dyn AnyPool| (pool.info(), pool.save());
         let resource = |(id, _)| Some((id, self.resources.get(id)?.copy()?));
         let queue = |(id, _)| Some((id, self.events.get(id)?.clone_box()));
         Ok(Snapshot {
-            entities: self.entities.clone(),
-            pools: self.pools.iter().map(AnyPool::clone_full).collect(),
+            entities: self.entities.save(),
+            pools: self.pools.iter().map(save).collect(),
             resources: self.resources.ids().filter_map(resource).collect(),
             events: self.events.ids().filter_map(queue).collect(),
         })
@@ -49,7 +50,7 @@ impl World {
             .pools
             .iter()
             .zip(&saved.pools)
-            .any(|(pool, saved)| !std::ptr::eq(pool.info(), saved.info()))
+            .any(|(pool, (info, _))| !std::ptr::eq(pool.info(), *info))
         {
             return Err(Error::refused(
                 "the snapshot's component pools are in another order",
@@ -64,8 +65,8 @@ impl World {
                 .collect()
         };
         let tunings_before = all_tunings(self);
-        for (pool, saved) in self.pools.iter_mut().zip(&saved.pools) {
-            pool.restore_from(&**saved);
+        for (pool, (_, saved)) in self.pools.iter_mut().zip(&saved.pools) {
+            pool.restore(&**saved);
         }
         // The seed and the machine stay as they are now, and the visited count goes on.
         self.entities.restore(&saved.entities);

@@ -13,7 +13,7 @@ use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{
     ActiveEvents, CCDSolver, CoefficientCombineRule, ColliderBuilder, ColliderHandle,
     CollisionPipeline, Group, InteractionGroups, InteractionTestMode, PhysicsPipeline,
-    PhysicsWorld as RapierWorld, Pose, QueryFilter, RigidBodyActivation, RigidBodyBuilder,
+    PhysicsWorld as RapierWorld, Pose, QueryFilter, Real, RigidBodyActivation, RigidBodyBuilder,
     RigidBodyHandle, SharedShape, Vector,
 };
 
@@ -53,7 +53,7 @@ pub(crate) struct WantedBody {
 pub(crate) struct Body {
     pub handle: RigidBodyHandle,
     pub collider: ColliderHandle,
-    /// The other meshes of a terrain.
+    /// Those of the other parts of its shape.
     more_colliders: Vec<ColliderHandle>,
     pub wanted: WantedBody,
     pub shape: ColliderShape,
@@ -115,15 +115,25 @@ pub struct Simulation {
 impl Clone for Simulation {
     fn clone(&self) -> Self {
         let from = &self.rapier;
+        // The large ones, side by side.
+        let ((bodies, colliders), (own_bodies, (broad_phase, narrow_phase))) = rayon::join(
+            || rayon::join(|| from.bodies.clone(), || from.colliders.clone()),
+            || {
+                rayon::join(
+                    || self.bodies.clone(),
+                    || (from.broad_phase.clone(), from.narrow_phase.clone()),
+                )
+            },
+        );
         // Names every field, so that a new one of Rapier does not compile until it is here.
         let rapier = RapierWorld {
             gravity: from.gravity,
             integration_parameters: from.integration_parameters,
             islands: from.islands.clone(),
-            broad_phase: from.broad_phase.clone(),
-            narrow_phase: from.narrow_phase.clone(),
-            bodies: from.bodies.clone(),
-            colliders: from.colliders.clone(),
+            broad_phase,
+            narrow_phase,
+            bodies,
+            colliders,
             impulse_joints: from.impulse_joints.clone(),
             multibody_joints: from.multibody_joints.clone(),
             soft_bodies: from.soft_bodies.clone(),
@@ -134,7 +144,7 @@ impl Clone for Simulation {
         };
         Self {
             rapier,
-            bodies: self.bodies.clone(),
+            bodies: own_bodies,
             moving: self.moving.clone(),
             muddy: self.muddy.clone(),
             seen: self.seen.clone(),
@@ -322,19 +332,21 @@ impl Simulation {
             runtime.had_body = true;
         }
         let shape = shapes.build(component, transform.scale, body.motion_kind);
-        let make = |part: &ShapePart| {
+        let shares = shape.shares_of_mass();
+        let make = |(part, share): (&ShapePart, &Real)| {
             let tag = Tag {
                 entity,
                 surface: part.surface.unwrap_or(component.surface),
             };
             let material = slide_and_bounce(part, component, &wanted.settings, shapes.surfaces);
-            collider_for(&part.shape, shape.pose, tag, material, wanted.groups)
+            collider_for(&part.shape, part.pose, tag, material, wanted.groups)
                 .sensor(wanted.is_sensor)
+                .mass(Real::from(body.mass_kg) * share)
         };
-        let first = make(&shape.parts[0]).mass(body.mass_kg.into());
+        let mut parts = shape.parts.iter().zip(&shares).map(make);
+        let first = parts.next().expect("a shape has a part");
         let (handle, collider) = self.rapier.insert(builder, first);
-        let more = shape.parts[1..].iter().map(make);
-        let more_colliders = more
+        let more_colliders = parts
             .map(|more| self.rapier.insert_collider(more, Some(handle)))
             .collect();
         stop_along_locked_axes(&mut self.rapier.bodies[handle]);
@@ -491,20 +503,22 @@ impl Simulation {
         for &collider in &before {
             self.wake_touching(collider);
         }
-        for (index, part) in shape.parts.iter().enumerate() {
+        let mass_kg = Real::from(wanted.settings.body.mass_kg);
+        for (index, (part, share)) in shape.parts.iter().zip(shape.shares_of_mass()).enumerate() {
             let surface = part.surface.unwrap_or(component.surface);
             let tag = Tag { entity, surface };
             let collider = if let Some(&collider) = before.get(index) {
                 let changed = &mut self.rapier.colliders[collider];
                 changed.set_shape(part.shape.clone());
-                changed.set_position_wrt_parent(shape.pose);
+                changed.set_mass(mass_kg * share);
+                changed.set_position_wrt_parent(part.pose);
                 changed.user_data = tag.to_bits();
                 collider
             } else {
                 let settings = &wanted.settings;
                 let material = (settings.friction, settings.restitution);
-                let more = collider_for(&part.shape, shape.pose, tag, material, wanted.groups);
-                let more = more.sensor(wanted.is_sensor);
+                let more = collider_for(&part.shape, part.pose, tag, material, wanted.groups);
+                let more = more.sensor(wanted.is_sensor).mass(mass_kg * share);
                 self.rapier.insert_collider(more, Some(handle))
             };
             colliders.push(collider);
@@ -565,9 +579,11 @@ impl Simulation {
         };
         let settings = &wanted_body.settings;
         let (wanted, last) = (&settings.body, &body.wanted.settings);
-        let collider = &mut self.rapier.colliders[body.collider];
         if wanted.mass_kg != last.body.mass_kg {
-            collider.set_mass(wanted.mass_kg.into());
+            for (collider, share) in body.colliders().zip(body.shape.shares_of_mass()) {
+                let mass_kg = Real::from(wanted.mass_kg) * share;
+                self.rapier.colliders[collider].set_mass(mass_kg);
+            }
         }
         let moved = &mut self.rapier.bodies[body.handle];
         moved.set_gravity_scale(wanted.gravity_scale.into(), false);

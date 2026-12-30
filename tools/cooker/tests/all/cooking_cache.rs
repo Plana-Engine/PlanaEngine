@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use plana_asset::format::{PixelFormat, content_hash};
-use plana_cooker::compression_cache::CompressionCache;
+use plana_cooker::cooking_cache::CookingCache;
 use plana_cooker::texture::{EncodedMip, Size, compress_mips};
 
 fn image(width: u32, height: u32, seed: u8) -> EncodedMip {
@@ -22,7 +22,7 @@ fn files_in(folder: &Path) -> Vec<PathBuf> {
 #[test]
 fn a_texture_from_the_cache_is_the_same_as_one_compressed_anew() {
     let folder = tempfile::tempdir().unwrap();
-    let cache = CompressionCache::new(folder.path().join("compressed"));
+    let cache = CookingCache::new(folder.path().join("compressed"));
     let folder = folder.path().join("compressed");
     let mips = [image(16, 8, 7), image(8, 4, 5), image(4, 2, 3)];
     for (count, format) in [(1, PixelFormat::Bc7Srgb), (2, PixelFormat::Bc5Unorm)] {
@@ -55,7 +55,7 @@ fn a_texture_from_the_cache_is_the_same_as_one_compressed_anew() {
 #[test]
 fn the_cache_keeps_what_was_needed_last() {
     let folder = tempfile::tempdir().unwrap();
-    let cache = CompressionCache::new(folder.path().to_owned());
+    let cache = CookingCache::new(folder.path().to_owned());
     let inputs = [0_u8, 1, 2].map(|index| content_hash(&[index]));
     for (age, input) in (1..).zip(inputs) {
         cache.keep(input, &[0; 1000]).unwrap();

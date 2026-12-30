@@ -9,7 +9,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb",
-          "shape": "ConvexHull",
+          "shape": "Mesh",
           "surface": "Metal"
         },
         "Mesh": {

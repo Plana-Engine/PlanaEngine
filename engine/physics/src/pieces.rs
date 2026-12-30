@@ -55,7 +55,8 @@ pub(crate) struct PreparedPieces {
 }
 
 impl PreparedShape for PreparedPieces {
-    fn new(mesh: &str, stretch: Vec3) -> Self {
+    type Variant = ();
+    fn new(mesh: &str, stretch: Vec3, (): ()) -> Self {
         Self {
             mesh: mesh.to_owned(),
             stretch,

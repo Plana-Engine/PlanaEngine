@@ -10,7 +10,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/destruction_showcase/concrete_column.gltf/mesh_concrete_column",
-          "shape": "StaticTriangleMesh",
+          "shape": "Mesh",
           "surface": "Concrete"
         },
         "Mesh": {

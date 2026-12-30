@@ -89,6 +89,8 @@ struct KnownTerrain {
     path: String,
     terrain: Terrain,
     place: GlobalTransform,
+    /// How many of its meshes `Grounds::pieces` has.
+    shown_count: usize,
 }
 
 /// Follows the meshes of the world that are ground.
@@ -108,16 +110,26 @@ impl Grounds {
             &world.places as _,
             &world.visibilities as _,
         ];
-        for block in self.seen.take_changed(sources) {
+        let changed = self.seen.take_changed(sources);
+        let mut is_same = changed.is_empty();
+        for block in changed {
             self.follow_block(world, assets, block);
         }
-        let mut pieces = Vec::new();
-        for (entity, known) in &mut self.known {
+        for known in self.known.values_mut() {
             let is_unloaded =
                 |mesh: &plana_asset::lease::Lease<MeshAsset>| mesh.state() == LoadState::Unloaded;
             if known.terrain.meshes.iter().any(is_unloaded) {
                 known.terrain = load(assets, &known.path);
+                is_same = false;
             }
+            let loaded_count = known.terrain.loaded().count();
+            is_same &= std::mem::replace(&mut known.shown_count, loaded_count) == loaded_count;
+        }
+        if is_same {
+            return;
+        }
+        let mut pieces = Vec::new();
+        for (entity, known) in &self.known {
             let loaded = known.terrain.loaded().cloned();
             pieces.extend(loaded.map(|mesh| GroundPiece::new(*entity, mesh, known.place.clone())));
         }
@@ -149,6 +161,7 @@ impl Grounds {
                 path: path.to_owned(),
                 terrain,
                 place: place.clone(),
+                shown_count: 0,
             };
             self.known.insert(entity, known);
         }

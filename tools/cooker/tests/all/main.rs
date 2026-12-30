@@ -2,12 +2,13 @@
 
 mod body_shapes;
 mod cloth_folds;
+mod collision;
 mod command_line;
-mod compression_cache;
 mod content;
 mod conventions;
 mod cook_record;
 mod cooked_files;
+mod cooking_cache;
 mod drawn_maps;
 mod engine_code_assets;
 mod errors;

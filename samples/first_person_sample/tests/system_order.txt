@@ -6,6 +6,8 @@ Input gameplay.end_player_joins
     <- first_person_sample.spawn_players (before in first_person_sample.spawn_players)
 PrePhysics first_person_sample.fire_projectiles
     <- gameplay.step_kinematic_movers (reads Transform)
+PrePhysics first_person_sample.flash_muzzles
+    <- first_person_sample.fire_projectiles (reads ShotMessage)
 PrePhysics first_person_sample.hide_own_body
     <- gameplay.step_kinematic_movers (reads Transform)
 PrePhysics first_person_sample.launch_projectiles

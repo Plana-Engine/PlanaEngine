@@ -33,3 +33,28 @@ fn the_sun_throws_traced_shadows() {
     }
     assert_no_complaints();
 }
+
+#[test]
+fn what_rays_hit_looks_the_same_once_it_moved_into_no_more_memory_than_it_needs() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut scene = sunlit_shapes();
+    scene.post_process.ray_traced_shadows = true;
+    let mut draw = || {
+        renderer.forget_last_frame();
+        renderer.draw(&scene, &assets, (320, 180)).unwrap();
+        let picture = renderer.read_picture().unwrap();
+        let memory = renderer.gpu().memory().unwrap();
+        (picture, memory.used_bytes)
+    };
+    let (built, bytes_when_built) = draw();
+    let (picture, bytes) = (0..6).map(|_| draw()).last().unwrap();
+    assert!(
+        bytes <= bytes_when_built,
+        "{bytes_when_built} to {bytes} bytes"
+    );
+    assert_eq!(picture, built);
+    assert_no_complaints();
+}

@@ -1067,35 +1067,30 @@ fn a_system_of_the_game_hears_of_an_interaction_on_the_same_tick() {
 
 #[test]
 fn the_reach_to_a_mesh_is_measured_to_the_mesh_and_not_to_a_box_around_its_origin() {
-    for shape in [
-        ColliderShapeKind::ConvexHull,
-        ColliderShapeKind::StaticTriangleMesh,
-    ] {
-        let mut room = Room::new();
-        // A capsule that lies toward the character: its near end is 2 m from its origin.
-        let door = room.door;
-        room.session.edit_place(door, |place| {
-            place.rotation = Quat::from_axis_angle(Vec3::X, 90.0_f32.to_radians());
-            place.scale = Vec3::splat(2.0);
+    let mut room = Room::new();
+    // A capsule that lies toward the character: its near end is 2 m from its origin.
+    let door = room.door;
+    room.session.edit_place(door, |place| {
+        place.rotation = Quat::from_axis_angle(Vec3::X, 90.0_f32.to_radians());
+        place.scale = Vec3::splat(2.0);
+    });
+    let mesh = Collider {
+        shape: ColliderShapeKind::Mesh,
+        mesh_asset_path: Some(MeshPath::from_text("engine://primitives/capsule")),
+        ..Collider::default()
+    };
+    room.session.world.insert(door, mesh);
+    let mut is_reached_from = |z: f64| {
+        let (character, camera) = (room.character, room.camera);
+        room.session
+            .edit_place(character, |place| place.position.z = z);
+        room.session.edit_place(camera, |place| {
+            place.position = WorldPosition::new(0.0, 1.0, z + 1.0);
         });
-        let mesh = Collider {
-            shape,
-            mesh_asset_path: Some(MeshPath::from_text("engine://primitives/capsule")),
-            ..Collider::default()
-        };
-        room.session.world.insert(door, mesh);
-        let mut is_reached_from = |z: f64| {
-            let (character, camera) = (room.character, room.camera);
-            room.session
-                .edit_place(character, |place| place.position.z = z);
-            room.session.edit_place(camera, |place| {
-                place.position = WorldPosition::new(0.0, 1.0, z + 1.0);
-            });
-            room.step();
-            room.press();
-            room.step().len() == 1
-        };
-        assert!(is_reached_from(4.5), "{shape:?}");
-        assert!(!is_reached_from(5.5), "{shape:?}");
-    }
+        room.step();
+        room.press();
+        room.step().len() == 1
+    };
+    assert!(is_reached_from(4.5));
+    assert!(!is_reached_from(5.5));
 }

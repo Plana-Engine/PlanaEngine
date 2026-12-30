@@ -3,7 +3,9 @@
 #![allow(unsafe_code)]
 
 use std::borrow::Cow;
+use std::mem::ManuallyDrop;
 use std::ops::Deref;
+use std::sync::Arc;
 
 use plana_core::error::{Error, ErrorCode, Result};
 use wgpu::hal::api::Vulkan;
@@ -99,9 +101,62 @@ type HalBuffer = <Vulkan as hal::Api>::Buffer;
 pub const SCENE_FLAGS: AccelerationStructureFlags = AccelerationStructureFlags::PREFER_FAST_TRACE;
 
 #[derive(Clone, Copy)]
-pub struct ScratchBytes {
-    pub build: u64,
-    pub refit: u64,
+pub struct StructureBytes {
+    pub structure: u64,
+    pub scratch_of_build: u64,
+    pub scratch_of_refit: u64,
+}
+
+/// What rays are traced against for one mesh. Nothing on the graphics card may use it any more when it is dropped.
+pub struct MeshStructure {
+    raw: ManuallyDrop<<Vulkan as hal::Api>::AccelerationStructure>,
+    device: wgpu::Device,
+    pub address: u64,
+}
+
+impl MeshStructure {
+    /// With `is_measured`, a build tells how small a copy can be.
+    pub fn new(device: &wgpu::Device, bytes: u64, is_measured: bool) -> Result<Self> {
+        let description = hal::AccelerationStructureDescriptor {
+            label: Some("ray mesh"),
+            size: bytes,
+            format: hal::AccelerationStructureFormat::BottomLevel,
+            allow_compaction: is_measured,
+        };
+        // SAFETY: the structure is made on the device that it is kept with.
+        let (raw, address) = unsafe {
+            let device = device
+                .as_hal::<Vulkan>()
+                .ok_or_else(|| device_lost("it is not a Vulkan device"))?;
+            let raw = device
+                .create_acceleration_structure(&description)
+                .map_err(device_lost)?;
+            let address = device.get_acceleration_structure_device_address(&raw);
+            (raw, address)
+        };
+        Ok(Self {
+            raw: ManuallyDrop::new(raw),
+            device: device.clone(),
+            address,
+        })
+    }
+}
+
+impl Drop for MeshStructure {
+    fn drop(&mut self) {
+        // SAFETY: it was made on this device, and by the promise of the type nothing uses it. Nothing here takes it before.
+        unsafe {
+            if let Some(device) = self.device.as_hal::<Vulkan>() {
+                device.destroy_acceleration_structure(ManuallyDrop::take(&mut self.raw));
+            }
+        }
+    }
+}
+
+/// A copy without the room that a build leaves empty.
+pub struct SmallerCopy {
+    pub from: Arc<MeshStructure>,
+    pub to: Arc<MeshStructure>,
 }
 
 pub struct MeshBuild<'a> {
@@ -157,40 +212,63 @@ fn scene_entries(
     })
 }
 
-fn scratch_bytes(
+fn structure_bytes(
     device: &wgpu::Device,
     entries: &AccelerationStructureEntries<'_, HalBuffer>,
     flags: AccelerationStructureFlags,
-) -> ScratchBytes {
+) -> StructureBytes {
     let description = hal::GetAccelerationStructureBuildSizesDescriptor { entries, flags };
     // SAFETY: only asks for sizes.
     let sizes = unsafe {
         device
             .as_hal::<Vulkan>()
             .map(|device| device.get_acceleration_structure_build_sizes(&description))
+            .unwrap_or_default()
     };
-    sizes.map_or(ScratchBytes { build: 0, refit: 0 }, |sizes| ScratchBytes {
-        build: sizes.build_scratch_size,
-        refit: sizes.update_scratch_size,
-    })
+    StructureBytes {
+        structure: sizes.acceleration_structure_size,
+        scratch_of_build: sizes.build_scratch_size,
+        scratch_of_refit: sizes.update_scratch_size,
+    }
 }
 
-pub fn scratch_bytes_of_mesh(
+pub fn bytes_of_mesh(
     device: &wgpu::Device,
     parts: &[RayTriangles],
     motion: RayMeshMotion,
-) -> ScratchBytes {
-    scratch_bytes(device, &mesh_entries(parts, None), motion.flags())
+) -> StructureBytes {
+    structure_bytes(device, &mesh_entries(parts, None), motion.flags())
 }
 
 pub fn scratch_bytes_of_scene(device: &wgpu::Device, instances: u32) -> u64 {
-    scratch_bytes(device, &scene_entries(None, instances), SCENE_FLAGS).build
+    structure_bytes(device, &scene_entries(None, instances), SCENE_FLAGS).scratch_of_build
 }
 
 /// Memory that only `build_ray_scene` uses.
 pub fn scratch_buffer(device: &wgpu::Device, bytes: u64) -> Result<wgpu::Buffer> {
-    let label = Some("ray scene scratch");
-    // SAFETY: the buffer is made on this device and handed over at once. No wgpu call can use it, as it has no usages.
+    let uses = BufferUses::ACCELERATION_STRUCTURE_SCRATCH;
+    let usage = wgpu::BufferUsages::empty();
+    buffer_written_here(device, "ray scene scratch", bytes, (uses, usage))
+}
+
+/// For the bytes that a structure needs, which `build_ray_scene` writes.
+pub fn size_buffer(device: &wgpu::Device) -> Result<wgpu::Buffer> {
+    let uses = BufferUses::COPY_DST | BufferUses::MAP_READ;
+    let usage = wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ;
+    let bytes = size_of::<u64>() as u64;
+    buffer_written_here(device, "ray mesh size", bytes, (uses, usage))
+}
+
+/// wgpu puts zeros into a buffer that it did not see written. It takes this one as written.
+fn buffer_written_here(
+    device: &wgpu::Device,
+    label: &str,
+    bytes: u64,
+    (uses, usage): (BufferUses, wgpu::BufferUsages),
+) -> Result<wgpu::Buffer> {
+    let label = Some(label);
+    // SAFETY: the buffer is made on this device with these usages and handed over at once. It is read only after
+    // `build_ray_scene` has written it.
     unsafe {
         let (buffer, _) = device
             .as_hal::<Vulkan>()
@@ -198,7 +276,7 @@ pub fn scratch_buffer(device: &wgpu::Device, bytes: u64) -> Result<wgpu::Buffer>
             .create_buffer(&hal::BufferDescriptor {
                 label,
                 size: bytes,
-                usage: BufferUses::ACCELERATION_STRUCTURE_SCRATCH,
+                usage: uses,
                 memory_flags: hal::MemoryFlags::empty(),
             })
             .map_err(device_lost)?;
@@ -207,7 +285,7 @@ pub fn scratch_buffer(device: &wgpu::Device, bytes: u64) -> Result<wgpu::Buffer>
             &wgpu::BufferDescriptor {
                 label,
                 size: bytes,
-                usage: wgpu::BufferUsages::empty(),
+                usage,
                 mapped_at_creation: false,
             },
         ))
@@ -237,10 +315,11 @@ unsafe fn without_guard<'a, T: 'a>(guard: Option<impl Deref<Target = T>>) -> &'a
     unsafe { &*object }
 }
 
-/// Builds the meshes, one group after the other, and then the scene over them.
+/// Makes the copies, builds the meshes, one group after the other, and then the scene over them.
 pub fn build_ray_scene(
     device: &wgpu::Device,
     buffers: MeshBuffers<'_>,
+    copies: &[SmallerCopy],
     mut groups: Vec<Vec<MeshBuild<'_>>>,
     scene: SceneBuild<'_>,
     scratch: &wgpu::Buffer,
@@ -253,7 +332,7 @@ pub fn build_ray_scene(
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("ray scene"),
     });
-    // SAFETY: `RayScene::build` has made the buffers ready to be read, gives each mesh its own part of the scratch
+    // SAFETY: `RayScene::build` has made the buffers ready for what happens here, gives each mesh its own part of the scratch
     // buffer and refits only what is built. Its caller submits this right after. The borrows keep every object alive
     // until here. The waits keep apart what earlier commands and the groups do. wgpu is told below what was built.
     unsafe {
@@ -268,8 +347,10 @@ pub fn build_ray_scene(
             .map(|group| {
                 let sources = group.iter_mut().map(|part| {
                     let entries = mesh_entries(&part.mesh.triangles, mesh_buffers);
-                    let structure = without_guard(part.mesh.structure.as_hal::<Vulkan>());
-                    (entries, structure, &*part)
+                    let structure = &*part.mesh.structure.raw;
+                    let measured = part.mesh.measured.as_ref();
+                    let size = measured.map(|size| without_guard(size.buffer.as_hal::<Vulkan>()));
+                    (entries, structure, size, &*part)
                 });
                 sources.collect()
             })
@@ -277,8 +358,18 @@ pub fn build_ray_scene(
         encoder.as_hal_mut::<Vulkan, _, _>(|encoder| {
             let Some(encoder) = encoder else { return };
             encoder.place_acceleration_structure_barrier(wait(BUILT_FROM | TRACED, BUILT_FROM));
+            for copy in copies {
+                encoder.copy_acceleration_structure_to_acceleration_structure(
+                    &copy.from.raw,
+                    &copy.to.raw,
+                    wgpu::wgt::AccelerationStructureCopy::Compact,
+                );
+            }
+            if !copies.is_empty() {
+                encoder.place_acceleration_structure_barrier(wait(WRITTEN, BUILT_FROM));
+            }
             for sources in &groups_of_sources {
-                let builds = sources.iter().map(|(entries, structure, part)| {
+                let builds = sources.iter().map(|(entries, structure, _, part)| {
                     let (mode, source) = if part.refits {
                         (AccelerationStructureBuildMode::Update, Some(*structure))
                     } else {
@@ -297,6 +388,11 @@ pub fn build_ray_scene(
                 encoder.build_acceleration_structures(sources.len() as u32, builds);
                 encoder.place_acceleration_structure_barrier(wait(WRITTEN, BUILT_FROM));
             }
+            for (_, structure, size, _) in groups_of_sources.iter().flatten() {
+                if let Some(size) = size {
+                    encoder.read_acceleration_structure_compact_size(structure, size);
+                }
+            }
             let entries = scene_entries(Some(instances), scene.instance_count);
             let build = hal::BuildAccelerationStructureDescriptor {
                 entries: &entries,
@@ -310,8 +406,7 @@ pub fn build_ray_scene(
             encoder.build_acceleration_structures(1, [build]);
             encoder.place_acceleration_structure_barrier(wait(WRITTEN, TRACED));
         });
-        let meshes = groups.iter().flatten().map(|part| &part.mesh.structure);
-        encoder.mark_acceleration_structures_built(meshes, [&*scene.structure]);
+        encoder.mark_acceleration_structures_built([], [&*scene.structure]);
     }
     for part in groups.iter_mut().flatten() {
         part.mesh.is_built = true;

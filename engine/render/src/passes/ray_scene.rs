@@ -1,5 +1,6 @@
 //! What the rays of a frame can hit: a structure for each mesh and one over all objects.
 
+use std::collections::hash_map::Entry;
 use std::ops::Range;
 
 use plana_core::error::Result;
@@ -19,6 +20,8 @@ use crate::gpu_types::{
 use crate::instances::{Instances, ParticleMeshes};
 
 const FRAMES_BEFORE_RELEASE: u64 = 60;
+/// Between two searches for meshes that nothing uses.
+const FRAMES_BETWEEN_SEARCHES: u64 = 16;
 /// In the shaders.
 pub const GROUP: u32 = 4;
 
@@ -49,6 +52,34 @@ struct KnownMesh {
     to_build: bool,
 }
 
+impl KnownMesh {
+    fn new(
+        gpu: &Gpu,
+        triangles: Vec<RayTriangles>,
+        motion: RayMeshMotion,
+        frame: u64,
+    ) -> Result<Self> {
+        Ok(Self {
+            mesh: RayMesh::new(gpu, triangles, motion)?,
+            last_used_frame: frame,
+            to_build: true,
+        })
+    }
+    fn is_unused(&self, frame: u64) -> bool {
+        self.last_used_frame + FRAMES_BEFORE_RELEASE < frame
+    }
+}
+
+fn triangles_of(part: &GpuInstanceData, vertex_count: u32) -> RayTriangles {
+    RayTriangles {
+        first_vertex: part.base_vertex as u32,
+        vertex_count,
+        first_index: part.first_index,
+        index_count: part.index_count,
+        opaque: part.flags & INSTANCE_FLAG_ALPHA_MASK == 0,
+    }
+}
+
 /// Characters with the same parts each take a structure of their own, as they stand in different poses.
 #[derive(Default)]
 struct KnownMeshes {
@@ -69,7 +100,13 @@ pub struct SceneRays {
     scene: RayScene,
     /// Kept while it fits: making it takes longer than recording a pass.
     group: Option<(GroupSource, wgpu::BindGroup)>,
+    /// Of things that keep their shape, which are most of a scene.
+    rigid: FxHashMap<Part, KnownMesh>,
+    has_new_rigid: bool,
+    /// Of characters and of particles.
     meshes: FxHashMap<Vec<Part>, KnownMeshes>,
+    /// The memory for the list of the next frame.
+    placed: Vec<RayInstance>,
     /// Of each level of detail of the `Instances::particle_meshes`, one after the other.
     pub particle_mesh_addresses: Vec<u64>,
     /// In the last frame, without those that only follow a new pose.
@@ -137,7 +174,10 @@ impl SceneRays {
         Ok(Self {
             scene: RayScene::new(gpu)?,
             group: None,
+            rigid: FxHashMap::default(),
+            has_new_rigid: false,
             meshes: FxHashMap::default(),
+            placed: Vec::new(),
             particle_mesh_addresses: Vec::new(),
             built_count: 0,
             frame: 0,
@@ -181,7 +221,7 @@ impl SceneRays {
 
     /// Puts the objects into the scene. Only shadow and reflection rays hit characters, so without them
     /// `hits_characters` saves the work.
-    pub fn place(&mut self, gpu: &Gpu, instances: &Instances, hits_characters: bool) {
+    pub fn place(&mut self, gpu: &Gpu, instances: &Instances, hits_characters: bool) -> Result<()> {
         self.frame += 1;
         self.release_unused(gpu);
         let is_hit = |instance: &GpuInstanceData| is_hit(instance, hits_characters);
@@ -192,7 +232,8 @@ impl SceneRays {
                 && a.camera_relative_model == b.camera_relative_model
         };
         self.particle_mesh_addresses.clear();
-        let mut placed = Vec::new();
+        let mut placed = std::mem::take(&mut self.placed);
+        placed.clear();
         for particles in &instances.particle_meshes {
             let first = particles.instances.start;
             let mut parts = instances.data[first..first + particles.part_count].to_vec();
@@ -202,7 +243,7 @@ impl SceneRays {
                     part.index_count = lod.index_count;
                 }
                 let vertex_counts: Vec<_> = lods.iter().map(|lod| lod.vertex_count).collect();
-                let mesh = self.find_mesh(gpu, &parts, &vertex_counts);
+                let mesh = self.find_mesh(gpu, &parts, &vertex_counts)?;
                 let address = mesh.address();
                 if level == 0 {
                     placed.extend(hidden_particles(gpu, particles, mesh));
@@ -213,7 +254,11 @@ impl SceneRays {
         let mut first_instance = 0;
         for parts in instances.data.chunk_by(share_structure) {
             if is_hit(&parts[0]) {
-                let mesh = self.find_mesh(gpu, parts, &instances.vertex_counts[first_instance..]);
+                let vertex_counts = &instances.vertex_counts[first_instance..];
+                let mesh = match parts {
+                    [part] if !is_deformed(part) => self.find_rigid(gpu, part, vertex_counts[0])?,
+                    _ => self.find_mesh(gpu, parts, vertex_counts)?,
+                };
                 placed.push(RayInstance::new(
                     rows(parts[0].camera_relative_model),
                     first_instance as u32,
@@ -224,6 +269,8 @@ impl SceneRays {
             first_instance += parts.len();
         }
         self.scene.place(gpu, &placed);
+        self.placed = placed;
+        Ok(())
     }
 
     /// The commands go to the graphics card right after what `encoder` has recorded until now.
@@ -233,10 +280,12 @@ impl SceneRays {
         encoder: &mut wgpu::CommandEncoder,
         geometry: &Geometry,
     ) -> Result<wgpu::CommandBuffer> {
-        let to_build: Vec<_> = self
-            .meshes
-            .values_mut()
-            .flat_map(|known| &mut known.meshes)
+        let has_new = std::mem::take(&mut self.has_new_rigid);
+        let rigid = has_new.then(|| self.rigid.values_mut());
+        let others = self.meshes.values_mut();
+        let others = others.flat_map(|known| &mut known.meshes);
+        let known = rigid.into_iter().flatten().chain(others);
+        let to_build: Vec<_> = known
             .filter_map(|known| std::mem::take(&mut known.to_build).then_some(&mut known.mesh))
             .collect();
         let new = to_build.iter().filter(|mesh| !mesh.is_built());
@@ -245,12 +294,32 @@ impl SceneRays {
             .build(gpu, encoder, geometry.mesh_buffers(), to_build)
     }
 
+    fn find_rigid(
+        &mut self,
+        gpu: &Gpu,
+        part: &GpuInstanceData,
+        vertex_count: u32,
+    ) -> Result<&RayMesh> {
+        let known = match self.rigid.entry(Part::new(part)) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(place) => {
+                self.has_new_rigid = true;
+                let triangles = vec![triangles_of(part, vertex_count)];
+                let motion = RayMeshMotion::Rigid;
+                place.insert(KnownMesh::new(gpu, triangles, motion, self.frame)?)
+            }
+        };
+        known.last_used_frame = self.frame;
+        self.scene.make_smaller(gpu, &mut known.mesh)?;
+        Ok(&known.mesh)
+    }
+
     fn find_mesh(
         &mut self,
         gpu: &Gpu,
         parts: &[GpuInstanceData],
         vertex_counts: &[u32],
-    ) -> &RayMesh {
+    ) -> Result<&RayMesh> {
         let deformed = is_deformed(&parts[0]);
         let known = self
             .meshes
@@ -269,26 +338,19 @@ impl SceneRays {
             let triangles = parts
                 .iter()
                 .zip(vertex_counts)
-                .map(|(part, &vertex_count)| RayTriangles {
-                    first_vertex: part.base_vertex as u32,
-                    vertex_count,
-                    first_index: part.first_index,
-                    index_count: part.index_count,
-                    opaque: part.flags & INSTANCE_FLAG_ALPHA_MASK == 0,
-                })
+                .map(|(part, &vertex_count)| triangles_of(part, vertex_count))
                 .collect();
             let motion = if deformed {
                 RayMeshMotion::Deforming
             } else {
                 RayMeshMotion::Rigid
             };
-            known.meshes.push(KnownMesh {
-                mesh: RayMesh::new(gpu, triangles, motion),
-                last_used_frame: self.frame,
-                to_build: true,
-            });
+            let new = KnownMesh::new(gpu, triangles, motion, self.frame)?;
+            known.meshes.push(new);
         }
-        &known.meshes[place].mesh
+        let mesh = &mut known.meshes[place].mesh;
+        self.scene.make_smaller(gpu, mesh)?;
+        Ok(mesh)
     }
 
     /// Releases the meshes whose triangles lay at these places among the indices.
@@ -303,16 +365,21 @@ impl SceneRays {
         let gone = self
             .meshes
             .extract_if(|parts, _| parts.iter().any(is_freed));
-        let released: Vec<_> = gone.flat_map(|(_, known)| known.meshes).collect();
+        let gone = gone.flat_map(|(_, known)| known.meshes);
+        let gone_rigid = self.rigid.extract_if(|part, _| is_freed(part));
+        let released: Vec<_> = gone.chain(gone_rigid.map(|(_, known)| known)).collect();
         if !released.is_empty() {
             gpu.release_after_use(released);
         }
     }
 
     fn release_unused(&mut self, gpu: &Gpu) {
-        let is_unused =
-            |known: &mut KnownMesh| known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame;
+        let is_unused = |known: &mut KnownMesh| known.is_unused(self.frame);
         let mut released = Vec::new();
+        if self.frame.is_multiple_of(FRAMES_BETWEEN_SEARCHES) {
+            let unused = self.rigid.extract_if(|_, known| is_unused(known));
+            released.extend(unused.map(|(_, known)| known));
+        }
         self.meshes.retain(|_, known| {
             known.taken = 0;
             released.extend(known.meshes.extract_if(.., is_unused));

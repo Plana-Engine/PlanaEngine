@@ -13,7 +13,7 @@ use rustc_hash::FxHashMap;
 use crate::geometry::{Geometry, LodRange, MeshPart, MorphPlace, Winding, reverse_triangles};
 use crate::materials::MaterialTable;
 use crate::textures::TextureTable;
-use crate::uploads::{AssetInUse, Uploads, Urgency};
+use crate::uploads::{AssetInUse, LookedUp, Uploads};
 
 /// Where a mesh lies in the lists of `Geometry`.
 #[derive(Clone, Debug, Default)]
@@ -116,20 +116,18 @@ struct UploadedMesh {
     mesh: Arc<Mesh>,
 }
 
-/// The parts with their materials, as further objects of the same frame draw them.
-#[derive(Default)]
+/// The parts with their materials.
 struct DrawnParts {
-    frame: u64,
-    material: Option<StringId>,
-    winding: Option<Winding>,
-    urgency: Option<Urgency>,
+    looked_up: LookedUp,
     parts: Arc<[MeshPart]>,
 }
 
 struct CachedMesh {
     asset: AssetInUse<Mesh>,
     uploaded: Option<UploadedMesh>,
-    drawn: DrawnParts,
+    /// By the material in place of its own, and the winding.
+    drawn: FxHashMap<(Option<StringId>, Winding), DrawnParts>,
+    looked_up: LookedUp,
     last_use: u64,
 }
 
@@ -178,24 +176,39 @@ impl MeshCache {
         let cached = self.meshes.entry(path).or_insert_with(|| CachedMesh {
             asset: AssetInUse::new(uploads.assets, path.text()),
             uploaded: None,
-            drawn: DrawnParts::default(),
+            drawn: FxHashMap::default(),
+            looked_up: LookedUp::default(),
             last_use: use_mark,
         });
-        let drawn = &cached.drawn;
-        let is_known = drawn.frame == frame
-            && drawn.material == material
-            && drawn.winding == Some(winding)
-            && (drawn.urgency == Some(Urgency::Now) || uploads.urgency == Urgency::WhenReady);
-        if !is_known {
+        let looked_up = LookedUp::at(frame, uploads.urgency);
+        if !cached.looked_up.is_enough_for(frame, uploads.urgency) {
+            cached.looked_up = looked_up;
             cached.last_use = use_mark;
-            cached.drawn.winding = None;
             cached.asset.update(uploads, path.text());
             cached.upload(uploads, targets.geometry);
-            cached.resolve(uploads, targets, material, winding, frame)?;
         }
+        let parts = if let Some(drawn) = cached.drawn.get_mut(&(material, winding)) {
+            if !drawn.looked_up.is_enough_for(frame, uploads.urgency) {
+                drawn.looked_up = looked_up;
+                for part in &*drawn.parts {
+                    targets
+                        .materials
+                        .refresh(uploads, targets.textures, part.material_index);
+                }
+            }
+            Arc::clone(&drawn.parts)
+        } else {
+            let parts = cached.resolve(uploads, targets, material, winding)?;
+            let drawn = DrawnParts {
+                looked_up,
+                parts: Arc::clone(&parts),
+            };
+            cached.drawn.insert((material, winding), drawn);
+            parts
+        };
         let uploaded = cached.uploaded.as_ref()?;
         Some(DrawnMesh {
-            parts: Arc::clone(&cached.drawn.parts),
+            parts,
             mesh: Arc::clone(&uploaded.mesh),
         })
     }
@@ -221,6 +234,8 @@ impl MeshCache {
         self.meshes.retain(|path, cached| {
             let stays = cached.last_use == use_mark || is_kept(path.text());
             let uploaded = cached.uploaded.as_ref();
+            // The places of their materials may go to others.
+            cached.drawn.clear();
             if stays {
                 let materials = uploaded.iter().flat_map(|mesh| &mesh.mesh.material_paths);
                 materials.for_each(|path| keep_material(path));
@@ -259,6 +274,7 @@ impl CachedMesh {
                     places,
                     mesh,
                 };
+                self.drawn.clear();
                 if let Some(old) = self.uploaded.replace(uploaded) {
                     old.places.free(geometry);
                 }
@@ -273,8 +289,7 @@ impl CachedMesh {
         targets: &mut MeshTargets<'_>,
         material: Option<StringId>,
         winding: Winding,
-        frame: u64,
-    ) -> Option<()> {
+    ) -> Option<Arc<[MeshPart]>> {
         let UploadedMesh {
             places,
             parts,
@@ -306,12 +321,7 @@ impl CachedMesh {
                     .find_or_load(uploads, targets.textures, path.unwrap_or_default());
             part
         };
-        self.drawn.parts = parts.iter().map(resolve_part).collect();
-        self.drawn.frame = frame;
-        self.drawn.material = material;
-        self.drawn.winding = Some(winding);
-        self.drawn.urgency = Some(uploads.urgency);
-        Some(())
+        Some(parts.iter().map(resolve_part).collect())
     }
 }
 

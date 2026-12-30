@@ -17,7 +17,7 @@ use crate::arena::Arena;
 use crate::cloth_folds::{ClothFoldTable, ShownFolds};
 use crate::geometry::{Geometry, Winding};
 use crate::gpu_types::GpuMeshCopy;
-use crate::instances::pack_mesh_copy;
+use crate::instances::{InstanceLists, pack_mesh_copy};
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
 use crate::passes::sky_light::SkyTextures;
@@ -46,6 +46,7 @@ pub struct GpuAssets {
     banks_in_use: Vec<(Arc<RiverBanks>, Option<u32>)>,
     /// With its place in the table of textures, only while skies are drawn from it.
     sky_panorama: Option<(Lease<Texture>, u32)>,
+    pub instance_lists: InstanceLists,
     meshes: MeshCache,
     budget: UploadBudget,
     frame: u64,
@@ -63,6 +64,7 @@ impl GpuAssets {
             copies_in_use: Vec::new(),
             banks_in_use: Vec::new(),
             sky_panorama: None,
+            instance_lists: InstanceLists::default(),
             meshes: MeshCache::default(),
             budget: UploadBudget::default(),
             frame: 0,

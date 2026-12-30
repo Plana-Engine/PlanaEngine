@@ -51,6 +51,7 @@ impl Game for FirstPersonSample {
 
         systems.add(SystemStage::PrePhysics, looks::show_first_person_models);
         systems.add(SystemStage::PrePhysics, looks::hide_own_body);
+        systems.add(SystemStage::PrePhysics, looks::flash_muzzles);
         systems
             .add(SystemStage::PostPhysics, looks::show_impacts)
             .after(shooting::record_projectile_hits);

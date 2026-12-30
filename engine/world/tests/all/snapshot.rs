@@ -216,3 +216,45 @@ fn a_restore_that_panics_leaves_a_value_for_each_member() {
     }
     assert_eq!(numbers, [1]);
 }
+
+#[test]
+fn snapshots_that_share_what_stayed_the_same_each_bring_back_their_own_time() {
+    let mut world = World::new(1);
+    world.register_component::<Mover>();
+    let entities: Vec<_> = (0..300).map(|_| world.spawn("Box")).collect();
+    for &entity in &entities {
+        world.insert(entity, Transform::default());
+        world.insert(entity, Mover::default());
+    }
+    let mut times = Vec::new();
+    for step in 0..6 {
+        let at = |place: usize| entities[(place + step * 70) % entities.len()];
+        match step {
+            0 => {}
+            1 => world.insert(at(0), Transform::at(1.0, 2.0, 3.0)),
+            2 => {
+                world.remove::<Mover>(at(0));
+                world.despawn(at(1));
+            }
+            3 => {
+                let spawned = world.spawn("New");
+                world.insert(spawned, Mover::default());
+            }
+            4 => {
+                let (_, before): &(_, Vec<_>) = &times[1];
+                world.restore_snapshot(&times[1].0).unwrap();
+                assert_eq!(&describe(&world), before);
+                world.insert(at(0), Transform::at(4.0, 5.0, 6.0));
+            }
+            _ => world.clear(),
+        }
+        times.push((world.capture_snapshot().unwrap(), describe(&world)));
+    }
+    for (saved, then) in times.iter().chain(times.iter().rev()) {
+        world.restore_snapshot(saved).unwrap();
+        assert_eq!(&describe(&world), then);
+        let again = world.capture_snapshot().unwrap();
+        world.restore_snapshot(&again).unwrap();
+        assert_eq!(&describe(&world), then);
+    }
+}
