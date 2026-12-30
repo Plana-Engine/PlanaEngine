@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
-use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use log::warn;
@@ -58,43 +58,9 @@ static STEPPERS: LazyLock<Mutex<ThreadPool>> = LazyLock::new(|| {
 /// second one is stepped in the common pool.
 fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
     match STEPPERS.try_lock() {
-        Ok(steppers) => run_on(&steppers, || rapier.step_with_events(&(), contacts)),
+        Ok(steppers) => steppers.install(|| rapier.step_with_events(&(), contacts)),
         Err(_) => rapier.step_with_events(&(), contacts),
     }
-}
-
-/// Work that waits by itself for other work which it left to the pool, as a step of Rapier does. Rayon expects a thread to
-/// do such work itself in the end, so it takes no care that a thread which falls asleep right then sees it: both would
-/// wait forever. Whatever comes from outside the pool is always seen, and the thread it wakes then finds the rest too.
-fn run_on(pool: &ThreadPool, work: impl FnOnce() + Send) {
-    const WAKES_EVERY: Duration = Duration::from_millis(2);
-
-    struct EndsWhenDropped<'a>(&'a Mutex<bool>, &'a Condvar);
-    impl Drop for EndsWhenDropped<'_> {
-        fn drop(&mut self) {
-            *self.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
-            self.1.notify_one();
-        }
-    }
-
-    let (has_ended, ends) = (Mutex::new(false), Condvar::new());
-    pool.in_place_scope(|scope| {
-        let end = EndsWhenDropped(&has_ended, &ends);
-        scope.spawn(move |_| {
-            let _end = end;
-            work();
-        });
-        let mut ended = has_ended.lock().unwrap_or_else(PoisonError::into_inner);
-        while !*ended {
-            let (still, waited) = ends
-                .wait_timeout(ended, WAKES_EVERY)
-                .unwrap_or_else(PoisonError::into_inner);
-            ended = still;
-            if waited.timed_out() {
-                scope.spawn(|_| ());
-            }
-        }
-    });
 }
 
 /// What every body follows besides its own components.
@@ -374,30 +340,5 @@ impl PhysicsWorld {
     }
     pub fn active_body_count(&self) -> usize {
         self.rapier().active_bodies().count()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::mpsc::channel;
-    use std::thread::sleep;
-
-    use super::*;
-
-    #[test]
-    fn work_that_blocks_its_thread_gets_what_it_left_to_the_pool() {
-        let pool = ThreadPoolBuilder::new().num_threads(2).build().unwrap();
-        let mut got = 0;
-        run_on(&pool, || {
-            let (sender, receiver) = channel();
-            // The other thread sleeps by now.
-            sleep(Duration::from_millis(10));
-            rayon::spawn(move || sender.send(7).unwrap());
-            got = receiver.recv().unwrap();
-        });
-        assert_eq!(got, 7);
-        let failed = catch_unwind(AssertUnwindSafe(|| run_on(&pool, || panic!("on purpose"))));
-        assert!(failed.is_err());
     }
 }
