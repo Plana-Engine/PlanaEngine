@@ -39,6 +39,21 @@ pub fn save_png(path: &Path, picture: &Picture, metadata: Option<&Json>) -> Resu
     write_file_atomic(path, &bytes)
 }
 
+/// A gray picture with 16 bits a pixel, such as the heights of a terrain.
+pub fn save_gray16_png(path: &Path, width: u32, pixels: &[u16]) -> Result<()> {
+    let mut bytes = Vec::new();
+    let height = pixels.len() as u32 / width;
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Sixteen);
+    let big_endian: Vec<u8> = pixels.iter().flat_map(|it| it.to_be_bytes()).collect();
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&big_endian))
+        .map_err(|error| Error::new(ErrorCode::Internal, format!("PNG encoding: {error}")))?;
+    write_file_atomic(path, &bytes)
+}
+
 fn open_png(path: &Path) -> Result<png::Reader<BufReader<File>>> {
     let file = File::open(path).map_err(|error| {
         let message = format!("'{}' could not be read: {error}", path_text(path));

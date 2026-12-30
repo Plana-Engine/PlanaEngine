@@ -10,14 +10,13 @@ use std::rc::Rc;
 use plana_ai::navigation::components::NavigationSurface;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
-use plana_core::math::{DVec3, WorldPosition};
+use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, Reflect as _};
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterMovement;
-use plana_physics::components::Collider;
-use plana_physics::terrain::{GroundCover, Terrain};
+use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_render_extract::{Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
@@ -34,10 +33,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::entity_bounds::{Bounds, ThingMeasure};
 use crate::far_view::{FarPicture, FarView, FarViewMaker};
+use crate::level_ground::{count_things, take_ground_apart};
 use crate::scene_assets::collect_paths;
 
-/// A level with fewer entities costs little enough to stay whole.
-const FEWEST_ENTITIES: usize = 10_000;
+/// A level with fewer things costs little enough to stay whole.
+const FEWEST_THINGS: usize = 10_000;
 const CELL_M: f64 = 128.0;
 /// A thing on the edge of a cell is in or out for a while, not in turns.
 const STILL: Reach = Reach {
@@ -76,6 +76,22 @@ struct Thing {
     place: DVec3,
 }
 
+/// What has to be there before a unit comes into the world.
+#[derive(Clone, Default)]
+pub(crate) struct UnitNeeds {
+    /// The content files that its entities name.
+    pub files: BTreeSet<String>,
+    /// The colliders of the triangles of a mesh, which take long to make, and the scales of their entities.
+    pub triangle_meshes: Vec<(Collider, Vec3)>,
+}
+
+impl UnitNeeds {
+    fn join(&mut self, other: Self) {
+        self.files.extend(other.files);
+        self.triangle_meshes.extend(other.triangle_meshes);
+    }
+}
+
 /// What comes and goes together: the still things of a cell, one still thing too large for a cell, or one that moves.
 #[derive(Clone)]
 struct Unit {
@@ -83,8 +99,7 @@ struct Unit {
     /// Of a unit that moves, where it was when the level was divided or it was parked.
     bounds: Bounds,
     moves: bool,
-    /// The content files that its entities name.
-    files: Rc<BTreeSet<String>>,
+    needs: Rc<UnitNeeds>,
     parked: Option<Rc<ParkedEntities>>,
 }
 
@@ -122,11 +137,11 @@ pub(crate) struct LevelChange {
     pub back: Vec<Rc<ParkedEntities>>,
 }
 
-/// Which files the units need now.
-pub(crate) enum FileNeed {
+/// Whether a unit has to be ready.
+pub(crate) enum UnitNeed {
     /// The next tick has the unit in the world.
-    Now(Rc<BTreeSet<String>>),
-    Soon(Rc<BTreeSet<String>>),
+    Now(Rc<UnitNeeds>),
+    Soon(Rc<UnitNeeds>),
     /// What is loaded stays.
     Kept,
     None,
@@ -199,10 +214,12 @@ fn find_viewers(world: &World, play_began: bool) -> Vec<DVec3> {
 
 impl DividedLevel {
     /// Everything is in the world when this is asked. Also returns which meshes the far view of `scene` is made of.
-    pub fn divide(world: &World, assets: &AssetManager, scene: &str) -> (Self, FarMeshOrder) {
-        if world.entities().count() < FEWEST_ENTITIES {
+    pub fn divide(world: &mut World, assets: &AssetManager, scene: &str) -> (Self, FarMeshOrder) {
+        if count_things(world, assets) < FEWEST_THINGS {
             return Default::default();
         }
+        take_ground_apart(world, assets);
+        world.sync_transforms();
         let mut divider = Divider::new(world);
         divider.read_entities(world);
         divider.make_level(world, assets, scene)
@@ -234,12 +251,7 @@ impl DividedLevel {
 
     /// Of every unit, by its place in the level. When `others_join`, the files around each `PlayerStart` stay loaded, so
     /// that nobody waits for whoever begins there.
-    pub fn list_needed_files(
-        &self,
-        world: &World,
-        play_began: bool,
-        others_join: bool,
-    ) -> Vec<FileNeed> {
+    pub fn list_needs(&self, world: &World, play_began: bool, others_join: bool) -> Vec<UnitNeed> {
         let viewers = find_viewers(world, play_began);
         let starts = if others_join {
             find_places::<PlayerStart>(world)
@@ -255,13 +267,13 @@ impl DividedLevel {
                 distance_m <= reach.out_m || viewers.is_empty()
             };
             if is_in {
-                FileNeed::Now(unit.files.clone())
+                UnitNeed::Now(unit.needs.clone())
             } else if distance_m < LOAD_M || nearest_m(&unit.bounds, &starts) < STILL.in_m {
-                FileNeed::Soon(unit.files.clone())
+                UnitNeed::Soon(unit.needs.clone())
             } else if distance_m < UNLOAD_M {
-                FileNeed::Kept
+                UnitNeed::Kept
             } else {
-                FileNeed::None
+                UnitNeed::None
             }
         };
         self.units.iter().map(need).collect()
@@ -390,7 +402,7 @@ impl DividedLevel {
                 things: Rc::new(vec![**thing]),
                 bounds: Bounds::around(thing.place, 1.0),
                 moves: true,
-                files: Rc::default(),
+                needs: Rc::default(),
                 parked: None,
             };
             let alone: Vec<_> = carried.iter().map(alone).collect();
@@ -482,7 +494,7 @@ struct Divider {
     /// By the index of each living entity: the entity at the top of what it hangs under.
     root_of: Vec<Option<EntityId>>,
     members: BTreeMap<EntityId, Vec<EntityId>>,
-    files: FxHashMap<EntityId, BTreeSet<String>>,
+    needs: FxHashMap<EntityId, UnitNeeds>,
     /// What another thing has a link to. The game would lose it when it is parked.
     linked: FxHashSet<EntityId>,
 }
@@ -503,17 +515,25 @@ impl Divider {
         Self {
             root_of,
             members,
-            files: FxHashMap::default(),
+            needs: FxHashMap::default(),
             linked: FxHashSet::default(),
         }
     }
 
     fn read_entities(&mut self, world: &World) {
         for (&root, members) in &self.members {
-            let files = self.files.entry(root).or_default();
+            let needs = self.needs.entry(root).or_default();
             for &entity in members {
                 let mut saved = world.entity_to_json(entity, FieldFilter::Saved);
-                collect_paths(&saved, files);
+                collect_paths(&saved, &mut needs.files);
+                let collider = world.get::<Collider>(entity);
+                let triangles =
+                    collider.filter(|it| it.shape == ColliderShapeKind::StaticTriangleMesh);
+                if let Some(collider) = triangles
+                    && let Some(place) = world.get::<GlobalTransform>(entity)
+                {
+                    needs.triangle_meshes.push((collider.clone(), place.scale));
+                }
                 visit_links(world, &mut saved["components"], |component, _, link| {
                     let uuid = link.as_str().and_then(parse_link);
                     let target = uuid.and_then(|uuid: Uuid| world.entities().find_by_uuid(uuid));
@@ -545,7 +565,7 @@ impl Divider {
         mark!(local: Mesh, Collider, CharacterMovement, PointLight, SpotLight, RectLight, Decal, ParticleEffect,
             AmbientSound);
         let mut everywhere = FxHashSet::default();
-        mark!(everywhere: Player, PlayerStart, Camera, SequencePlayer, NavigationSurface, Terrain, GroundCover,
+        mark!(everywhere: Player, PlayerStart, Camera, SequencePlayer, NavigationSurface,
             River, Sea, SeaShore, StillWater, Weather, Environment, DirectionalLight, SkyAtmosphere, SkyColors, Fog,
             PostProcess, PostProcessVolume, ReflectionProbe);
         local.retain(|&root| {
@@ -582,7 +602,7 @@ impl Divider {
                 continue;
             };
             let bounds = measure.measure(world, place, members);
-            let files = self.files.remove(&root).unwrap_or_default();
+            let needs = self.needs.remove(&root).unwrap_or_default();
             let thing = Thing { root, place };
             let size = bounds.max - bounds.min;
             if moves || size.x > CELL_M || size.z > CELL_M {
@@ -590,7 +610,7 @@ impl Divider {
                     things: Rc::new(vec![thing]),
                     bounds,
                     moves,
-                    files: Rc::new(files),
+                    needs: Rc::new(needs),
                     parked: None,
                 });
                 continue;
@@ -601,11 +621,11 @@ impl Divider {
                 things: Rc::default(),
                 bounds,
                 moves,
-                files: Rc::default(),
+                needs: Rc::default(),
                 parked: None,
             });
             Rc::make_mut(&mut cell.things).push(thing);
-            Rc::make_mut(&mut cell.files).extend(files);
+            Rc::make_mut(&mut cell.needs).join(needs);
             cell.bounds = cell.bounds.joined_with(bounds);
         }
         let cell_count = cells.len();

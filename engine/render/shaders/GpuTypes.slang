@@ -1132,12 +1132,12 @@ struct GpuPlantLean {
 };
 
 struct SnowMeshPushConstants {
-    Mat4 TerrainToCamera = Mat4(1.0f);
+    Mat4 GroundToCamera = Mat4(1.0f);
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
-    Vec2 GridCenterM = {0.0f, 0.0f}; // on the terrain, along its x and z
-    UVec2 SampleCounts = {2u, 2u};
-    f32 TerrainCellM = 1.0f;
+    Vec2 GridCenterM = {0.0f, 0.0f}; // from the first height, along x and z
+    u32 SamplesPerSide = 2u;
+    f32 SampleCellM = 1.0f;
 };
 
 // One body that touches water in one simulation step.

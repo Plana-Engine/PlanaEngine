@@ -20,7 +20,6 @@ use crate::bodies::{Simulation, WantedBody, collider_for, groups_of};
 use crate::components::{BodyMotionKind, CollisionMessage};
 use crate::convert::{point, pose, position_of, quat_of, vector};
 use crate::layers::Layers;
-use crate::shapes::ColliderShape;
 use crate::tag::Tag;
 
 /// A part that fell is gone after so long, seen or not, so that rubble does not pile up without end.
@@ -314,10 +313,9 @@ impl Simulation {
         (body, at): (RigidBodyHandle, Vector),
         groups: InteractionGroups,
     ) -> ColliderHandle {
-        let shape = ColliderShape::of_hull(hull, at);
         let settings = &broken.wanted.settings;
         let rules = (settings.friction, settings.restitution);
-        let collider = collider_for(&shape, broken.tag, rules, groups)
+        let collider = collider_for(&hull, Pose::from_translation(at), broken.tag, rules, groups)
             .mass(broken.mass_kg(piece).max(0.01).into());
         let collider = self.rapier.insert_collider(collider, Some(body));
         self.show_to_queries(collider);

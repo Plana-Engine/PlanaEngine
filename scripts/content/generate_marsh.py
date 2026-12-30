@@ -175,7 +175,13 @@ def write_terrain():
         sys.exit(f"the ground reaches from {height.min():.2f} to {height.max():.2f} m, beyond the range of the image")
     Image.fromarray(levels.astype(np.uint16)).save(f"{TERRAIN}.terrain.heights.png")
     Image.fromarray(np.round(shares * 255.0).astype(np.uint8), "RGBA").save(f"{TERRAIN}.terrain.layers.png")
-    description = {"cell_size_m": CELL_M, "lowest_m": LOWEST_M, "highest_m": HIGHEST_M}
+    ground = "game://models/marsh_showcase/ground/ground.gltf"
+    layers = [
+        {"material_asset_path": f"{ground}/mat_0"},
+        {"material_asset_path": f"{ground}/mat_1", "mud_depth_m": 0.075},
+        {"material_asset_path": f"{ground}/mat_2", "tile_size_m": 1.3},
+    ]
+    description = {"cell_size_m": CELL_M, "lowest_m": LOWEST_M, "highest_m": HIGHEST_M, "layers": layers}
     write_canonical(pathlib.Path(f"{TERRAIN}.terrain.json"), description)
 
 

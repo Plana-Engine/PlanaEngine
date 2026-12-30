@@ -312,22 +312,20 @@ fn cook_video(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
 
 fn cook_terrain(options: &Options, file: &Path, key: Option<&str>) -> Result<Vec<String>> {
     let cooked = terrain::cook_terrain_file(file, &options.output(), key, options.force)?;
-    let (count_x, count_z) = (cooked.header.sample_count_x, cooked.header.sample_count_z);
     if options.json {
         print_report(json_object! {
             "ok": true,
-            "terrain_key": cooked.key,
-            "cooked_path": cooked.file.cooked_path,
-            "skipped_up_to_date": cooked.file.skipped_up_to_date,
-            "manifest_path": cooked.file.manifest_path,
-            "sample_count_x": count_x,
-            "sample_count_z": count_z,
+            "terrain_key": cooked.key.as_str(),
+            "parts": cooked.part_count,
+            "triangles": cooked.triangle_count,
+            "skipped_up_to_date": cooked.skipped_up_to_date,
         });
     } else {
         log::info!(
-            "Cooked terrain '{}' -> {} ({count_x} x {count_z} heights)",
+            "Cooked terrain '{}': {} meshes, {} triangles",
             cooked.key,
-            cooked.file.cooked_path
+            cooked.part_count,
+            cooked.triangle_count
         );
     }
     Ok(cooked.companion_files)

@@ -1,11 +1,10 @@
-//! The snow on the terrain around the camera: grids of vertices that a compute shader lifts to the top of the snow and
+//! The snow on the ground around the camera: grids of vertices that a compute shader lifts to the top of the snow and
 //! presses down in the marks.
 
 use std::sync::Arc;
 
-use plana_asset::terrain::Terrain;
 use plana_core::error::Result;
-use plana_core::math::{Vec3, Vec4, WorldPosition};
+use plana_core::math::{Vec3, WorldPosition};
 use plana_rhi::wgpu;
 use plana_rhi::{ComputePipeline, Gpu, OWN_GROUP, ShaderEntry};
 
@@ -15,7 +14,7 @@ use crate::gpu_types::{
     SNOW_GRID_CELL_M, SNOW_GRID_CELLS, SNOW_GRID_LEVELS, SnowMeshPushConstants, columns,
 };
 use crate::scene::RenderScene;
-use crate::soft_ground::SnowGround;
+use crate::soft_ground::{SNOW_SAMPLE_CELL_M, SnowGround};
 use crate::textures::create_texture;
 
 pub const VERTEX_COUNT: u32 = SNOW_GRID_LEVELS * VERTICES_PER_SIDE * VERTICES_PER_SIDE;
@@ -41,11 +40,10 @@ pub fn grid_indices() -> Vec<u32> {
         .collect()
 }
 
-/// Where the middle of the grids is on the terrain. It moves in steps, so that vertices do not swim over the ground.
+/// Where the middle of the grids is on the ground. It moves in steps, so that vertices do not swim over the ground.
 pub fn grid_center(ground: &SnowGround, camera: WorldPosition) -> Vec3 {
     const STEP_M: f32 = 2.0 * SNOW_GRID_CELL_M * (1 << (SNOW_GRID_LEVELS - 1)) as f32;
-    let to_terrain = ground.placement.camera_relative(camera).inverse();
-    let from = to_terrain.transform_point3(Vec3::ZERO);
+    let from = camera.offset_from(ground.corner).as_vec3();
     let snap = |value: f32| (value / STEP_M).round() * STEP_M;
     Vec3::new(snap(from.x), from.y, snap(from.z))
 }
@@ -58,24 +56,12 @@ pub fn grid_radius_m() -> f32 {
 
 pub struct SnowMesh {
     lay_snow: ComputePipeline,
-    heights: Option<(Arc<Terrain>, Vec4, wgpu::TextureView)>,
+    heights: Option<(Arc<Vec<[f32; 2]>>, wgpu::TextureView)>,
 }
 
 fn upload_heights(gpu: &Gpu, ground: &SnowGround) -> wgpu::TextureView {
-    let terrain = &ground.terrain;
-    let size = (terrain.header.sample_count_x, terrain.header.sample_count_z);
-    let samples = (0..size.1).flat_map(|z| (0..size.0).map(move |x| (x, z)));
-    let texels: Vec<_> = samples
-        .zip(&terrain.layer_weights_rgba8)
-        .map(|((x, z), weights)| {
-            let weights = weights
-                .to_le_bytes()
-                .map(|weight| f32::from(weight) / 255.0);
-            let mud = Vec4::from(weights).dot(ground.mud_layers);
-            [terrain.height_m(x, z), 1.0 - mud]
-        })
-        .collect();
-    let texels: &[u8] = bytemuck::cast_slice(&texels);
+    let size = (ground.samples_per_side, ground.samples_per_side);
+    let texels: &[u8] = bytemuck::cast_slice(&ground.samples);
     let format = wgpu::TextureFormat::Rg32Float;
     let texture = create_texture(gpu, "ground below the snow", size, format, &[texels]);
     texture.create_view(&wgpu::TextureViewDescriptor::default())
@@ -110,31 +96,24 @@ impl SnowMesh {
             self.heights = None;
             return Ok(());
         };
-        let terrain = &ground.terrain;
-        let is_known = |(known, mud_layers, _): &(Arc<Terrain>, Vec4, _)| {
-            Arc::ptr_eq(known, terrain) && *mud_layers == ground.mud_layers
-        };
-        if !self.heights.as_ref().is_some_and(is_known) {
-            self.heights = Some((
-                Arc::clone(terrain),
-                ground.mud_layers,
-                upload_heights(gpu, ground),
-            ));
+        let samples = &ground.samples;
+        if !(self.heights.as_ref()).is_some_and(|(known, _)| Arc::ptr_eq(known, samples)) {
+            self.heights = Some((Arc::clone(samples), upload_heights(gpu, ground)));
         }
         let center = grid_center(ground, camera);
         let constants = SnowMeshPushConstants {
-            terrain_to_camera: columns(&ground.placement.camera_relative(camera)),
+            ground_to_camera: columns(&ground.placement().camera_relative(camera)),
             output_vertex_base,
             deformed_vertex_base,
             grid_center_m: [center.x, center.z],
-            sample_counts: [terrain.header.sample_count_x, terrain.header.sample_count_z],
-            terrain_cell_m: terrain.header.cell_size_m,
-            padding0: [0; 1],
+            samples_per_side: ground.samples_per_side,
+            sample_cell_m: SNOW_SAMPLE_CELL_M,
+            padding0: [0; 2],
         };
-        let heights = self.heights.as_ref().map(|(_, _, view)| view);
+        let heights = self.heights.as_ref().map(|(_, view)| view);
         let own = [
             ("Globals", globals.into()),
-            ("TerrainHeights", heights.into()),
+            ("GroundHeights", heights.into()),
             ("Vertex", (&geometry.vertices.buffer).into()),
             ("DeformedVertex", moved_vertices.into()),
         ];

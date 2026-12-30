@@ -15,7 +15,6 @@ use plana_asset::manifest::CookedModel;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
-use plana_asset::terrain::Terrain;
 use plana_asset::texture::Texture;
 use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::files::Files;
@@ -169,7 +168,9 @@ impl SceneAssets {
                 return self.load::<Material>(path, |material| {
                     let textures = material.textures.iter();
                     let textures = textures.map(|(_, path)| path.to_owned());
+                    let layers = material.layer_materials.iter();
                     textures
+                        .chain(layers.filter(|path| !path.is_empty()).cloned())
                         .chain(material.custom_shader.clone())
                         .chain(material.cloth_folds.clone())
                         .collect()
@@ -192,7 +193,6 @@ impl SceneAssets {
                         .collect()
                 });
             }
-            Some(AssetKind::Terrain) => return self.load::<Terrain>(path, |_| Vec::new()),
             _ => {}
         }
         if path.ends_with(".slang") {

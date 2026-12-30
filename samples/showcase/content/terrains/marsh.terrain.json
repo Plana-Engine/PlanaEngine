@@ -1,5 +1,18 @@
 {
   "cell_size_m": 0.25,
   "highest_m": 14.0,
-  "lowest_m": -2.0
+  "lowest_m": -2.0,
+  "layers": [
+    {
+      "material_asset_path": "game://models/marsh_showcase/ground/ground.gltf/mat_0"
+    },
+    {
+      "material_asset_path": "game://models/marsh_showcase/ground/ground.gltf/mat_1",
+      "mud_depth_m": 0.075
+    },
+    {
+      "material_asset_path": "game://models/marsh_showcase/ground/ground.gltf/mat_2",
+      "tile_size_m": 1.3
+    }
+  ]
 }

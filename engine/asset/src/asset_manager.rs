@@ -19,7 +19,6 @@ use crate::manifest::{CookedAsset, CookedModel, Manifest, check_asset_key};
 use crate::material::Material;
 use crate::mesh::Mesh;
 use crate::skeleton::Skeleton;
-use crate::terrain::Terrain;
 use crate::texture::Texture;
 
 /// A frame that waits for work in the common pool would wait for a load there too.
@@ -105,7 +104,6 @@ loaded_assets! {
     materials: Material = "material", "alive_materials";
     skeletons: Skeleton = "skeleton", "alive_skeletons";
     animations: AnimationClip = "animation", "alive_animations";
-    terrains: Terrain = "terrain", "alive_terrains";
     cloth_folds: ClothFolds = "cloth folds", "alive_cloth_folds";
     fractures: Fracture = "fracture", "alive_fractures";
 }
