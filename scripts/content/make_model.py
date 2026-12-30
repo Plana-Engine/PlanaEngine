@@ -3,7 +3,7 @@
 
     <blender> --background --factory-startup --python-exit-code 1 --python <this file> -- <game>/model_recipes/crate.py
 
-<blender> is Blender 5.0 or newer, whose own Python runs this. Look for it on the PATH and where it is usually installed:
+<blender> is Blender 5.0 or newer, whose own Python runs this. Look for it on the PATH and where it usually lies:
 "C:/Program Files/Blender Foundation/Blender <version>/blender.exe", "steamapps/common/Blender/blender.exe" in a Steam
 library, /Applications/Blender.app/Contents/MacOS/Blender. When there is none, or only an older one, ask the person to
 install it from https://www.blender.org/download/ and do not make the prop in another way.
@@ -13,10 +13,10 @@ right. It lies in model_recipes/ of the game, beside the .plana file, and its mo
 <game>/content/models/<name>/<name>.glb with the detail textures of its materials. Read the recipe oak_barrel.py before
 writing one, and hand_winch.py for a machine of many parts: they are in model_recipes/ beside this file in an installed
 engine, and in samples/showcase/model_recipes/ of the source. Look at photos of the real thing first and take the sizes
-of the parts from it: the script compares them with what the recipe built, and stops before the long bake when a part has
-another size, floats or reaches deep into another. An engine with the game open cooks the model and swaps it in by
-itself; the first time, place it with a prefab. Look at it with render_turnaround and have new agents, who have not seen
-the recipe, name its worst flaws beside a photo of the real thing.
+of the parts from it: the script compares them with what the recipe built, and stops before the long bake when a part
+has another size, floats or reaches deep into another. An engine with the game open cooks the model and swaps it in by
+itself; the first time, place it with a prefab. Look at it with render_turnaround and have new agents, who have not
+seen the recipe, name its worst flaws beside a photo of the real thing.
 
 It suits hard props and architecture at a middle distance, not close-ups, characters or plants. A run takes about three
 minutes on four cores.
@@ -26,7 +26,7 @@ hash, to the folder where Plana Engine keeps the person's data. Blender's own fo
 """
 
 import argparse
-import importlib.util
+import importlib
 import os
 import pathlib
 import subprocess
@@ -69,11 +69,8 @@ def add_packages(downloads):
 
 
 def load_recipe(path):
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    recipe = importlib.util.module_from_spec(spec)
-    sys.modules[path.stem] = recipe  # dataclasses look their module up
-    spec.loader.exec_module(recipe)
-    return recipe
+    sys.path.append(str(path.parent))
+    return importlib.import_module(path.stem)
 
 
 def main():
