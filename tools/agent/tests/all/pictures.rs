@@ -171,7 +171,8 @@ fn what_things_cost_is_measured_while_the_game_stands_still() {
         .collect();
     assert_eq!(kinds, [("Effect", Some(1)), ("Mesh", Some(1))]);
     for thing in costs["things"].elements() {
-        assert!(thing["gpu_ms"].as_f64().is_some());
+        let costs = [&thing["gpu_ms"], &thing["cpu_ms"]];
+        assert!(costs.iter().any(|ms| ms.as_f64() > Some(0.0)));
         let entity = &thing["entities"].elements()[0];
         match thing.str_or("kind", "") {
             "Effect" => assert_eq!(entity.str_or("name", ""), "Glow"),

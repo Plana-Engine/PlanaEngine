@@ -89,7 +89,11 @@ impl Stopwatch for SceneStopwatch<'_> {
         });
         Ok(DrawingCost {
             gpu_ms: median(frames.iter().map(|frame| frame.gpu_ms).collect()),
-            cpu_ms: median(frames.iter().map(|frame| frame.cpu_ms).collect()),
+            // Other programs only ever make it longer.
+            cpu_ms: frames
+                .iter()
+                .map(|frame| frame.cpu_ms)
+                .fold(f64::INFINITY, f64::min),
             passes: passes.collect(),
         })
     }
