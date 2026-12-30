@@ -13,7 +13,8 @@ use plana_asset::terrain::{is_terrain, terrain_meshes};
 use plana_core::math::{Quat, Vec3};
 use plana_core::reflect::NamedEnum;
 use rapier3d_f64::prelude::{
-    Pose, Real, SharedShape, TriMeshBuilderError, TriMeshFlags, TypedShape, Vector,
+    Matrix, Pose, Real, Rotation, SharedShape, TriMeshBuilderError, TriMeshFlags, TypedShape,
+    Vector,
 };
 
 use crate::components::{BodyMotionKind, Collider, ColliderShapeKind};
@@ -34,7 +35,7 @@ pub struct MeshShape {
 
 struct MadeShape {
     /// Empty when the mesh cannot be used.
-    shapes: Vec<SharedShape>,
+    shapes: Vec<PlacedShape>,
     problem: Option<String>,
     meshes: Vec<Lease<Mesh>>,
 }
@@ -130,20 +131,23 @@ fn is_any_unloaded(meshes: &[Lease<Mesh>]) -> bool {
         .any(|mesh| mesh.state() == LoadState::Unloaded)
 }
 
+/// Where it is in its mesh, and what it is.
+type PlacedShape = (Pose, SharedShape);
+
 /// One of the shapes of a `Collider`.
 #[derive(Clone)]
 pub(crate) struct ShapePart {
     pub shape: SharedShape,
+    /// In the space of the entity.
+    pub pose: Pose,
     /// Of a part that is made of something else than the rest, such as a road.
     pub surface: Option<SurfaceType>,
 }
 
 #[derive(Clone)]
 pub(crate) struct ColliderShape {
-    /// One; for a mesh its hulls, for a terrain one for each of its meshes.
+    /// One; for a mesh its hulls and boxes, for a terrain one for each of its meshes.
     pub parts: Vec<ShapePart>,
-    /// In the space of the entity.
-    pub pose: Pose,
     meshes: Vec<Arc<MeshShape>>,
 }
 
@@ -246,6 +250,9 @@ impl ShapeBuilder<'_> {
         let half_height = |smallest| meters(collider.cylinder_half_height_m * size.y, smallest);
         let widest_xz = size.x.max(size.z);
         let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
+        let offset = at_most_max_size(collider.local_offset_m * scale);
+        let turn = mirrored_rotation(collider.local_rotation, mirror);
+        let pose = Pose::from_parts(vector(offset), rotation(turn));
         let mut parts = Vec::new();
         let mut meshes = Vec::new();
         let shape = match collider.shape {
@@ -263,8 +270,11 @@ impl ShapeBuilder<'_> {
                     if let Some(problem) = &made.problem {
                         self.warn_once(&mesh.path, problem);
                     }
-                    let shapes = made.shapes.iter().cloned();
-                    parts.extend(shapes.map(|shape| ShapePart { shape, surface }));
+                    parts.extend(made.shapes.iter().map(|(in_mesh, shape)| ShapePart {
+                        shape: shape.clone(),
+                        pose: pose * *in_mesh,
+                        surface,
+                    }));
                     meshes.push(mesh);
                 }
                 None
@@ -277,16 +287,13 @@ impl ShapeBuilder<'_> {
                 let [x, y, z] = [half.x, half.y, half.z].map(|side| meters(side.abs(), 0.01));
                 SharedShape::cuboid(x, y, z)
             });
-            let surface = None;
-            parts.push(ShapePart { shape, surface });
+            parts.push(ShapePart {
+                shape,
+                pose,
+                surface: None,
+            });
         }
-        let offset = at_most_max_size(collider.local_offset_m * scale);
-        let turn = mirrored_rotation(collider.local_rotation, mirror);
-        ColliderShape {
-            parts,
-            pose: Pose::from_parts(vector(offset), rotation(turn)),
-            meshes,
-        }
+        ColliderShape { parts, meshes }
     }
 
     fn warn_once(&mut self, path: &str, problem: &str) {
@@ -296,14 +303,14 @@ impl ShapeBuilder<'_> {
     }
 }
 
-/// The hulls of each part of a model. A landscape has none that fit, so it gives its triangles to what stands and one
+/// The hulls and boxes of each part of a model. A landscape has none that fit, so it gives its triangles to what stands and one
 /// hull to what moves.
 fn mesh_shapes(
     geometry: &MeshGeometry,
     scale: Vec3,
     stands: bool,
     problem: &mut Option<String>,
-) -> Vec<SharedShape> {
+) -> Vec<PlacedShape> {
     let corners = scaled_points(&geometry.positions, scale);
     if corners.is_empty() {
         *problem = Some("could not be loaded; using a box collider".to_owned());
@@ -321,22 +328,73 @@ fn mesh_shapes(
         if !(needs_triangles && stands) {
             let hulls = part.collision.hulls.iter();
             let hulls = hulls.map(|hull| scaled_points(hull, scale));
-            shapes.extend(hulls.filter_map(|hull| SharedShape::convex_hull(&hull)));
+            shapes.extend(hulls.filter_map(|hull| hull_or_box(&hull)));
         }
         if shapes.len() == before && stands {
             match triangle_mesh(&corners, indices, scale, problem) {
-                Ok(shape) => shapes.push(shape),
+                Ok(shape) => shapes.push((Pose::IDENTITY, shape)),
                 Err(error) => *problem = Some(format!("failed as a triangle mesh ({error})")),
             }
         }
         if shapes.len() == before {
-            shapes.extend(SharedShape::convex_hull(&corners));
+            shapes.extend(hull_or_box(&corners));
         }
     }
     if shapes.is_empty() {
         *problem = Some("is flat; using a box collider".to_owned());
     }
     shapes
+}
+
+fn hull_or_box(corners: &[Vector]) -> Option<PlacedShape> {
+    box_with(corners).or_else(|| Some((Pose::IDENTITY, SharedShape::convex_hull(corners)?)))
+}
+
+/// `None` when the points are not the corners of a box. Contacts with a box cost less than with its hull.
+fn box_with(points: &[Vector]) -> Option<PlacedShape> {
+    let largest = points.iter().map(|point| point.abs().max_element());
+    // Far more than what rounding does to the corners.
+    let tolerance_m = largest.fold(0.0, Real::max) * 1e-5;
+    let mut corners: Vec<Vector> = Vec::with_capacity(8);
+    for point in points {
+        if (corners.iter()).all(|corner| corner.distance(*point) > tolerance_m) {
+            if corners.len() == 8 {
+                return None;
+            }
+            corners.push(*point);
+        }
+    }
+    let [first, others @ ..] = &corners[..] else {
+        return None;
+    };
+    let to_others: Vec<Vector> = others.iter().map(|corner| corner - first).collect();
+    let is_square =
+        |a: Vector, b: Vector| a.dot(b).abs() <= tolerance_m * a.length().max(b.length());
+    let numbers = || 0..to_others.len();
+    // Of the ways from one corner to the others only the three edges are square to each other.
+    let pairs = numbers().flat_map(|a| (a + 1..to_others.len()).map(move |b| (a, b)));
+    let mut squares = pairs.flat_map(|(a, b)| (b + 1..to_others.len()).map(move |c| [a, b, c]));
+    let edges = squares
+        .find(|&[a, b, c]| {
+            let [a, b, c] = [a, b, c].map(|number| to_others[number]);
+            is_square(a, b) && is_square(b, c) && is_square(a, c)
+        })?
+        .map(|number| to_others[number]);
+    let [x, y, z] = edges;
+    let is_corner = |place: Vector| {
+        let mut corners = corners.iter();
+        corners.any(|corner| corner.distance(place) <= tolerance_m * 4.0)
+    };
+    let all = [x + y, y + z, x + z, x + y + z];
+    if corners.len() != 8 || !all.into_iter().all(|way| is_corner(first + way)) {
+        return None;
+    }
+    let right = x.try_normalize()?;
+    let up = (y - right * y.dot(right)).try_normalize()?;
+    let turn = Rotation::from_mat3(&Matrix::from_cols(right, up, right.cross(up)));
+    let [x, y, z] = edges.map(|edge| edge.length() * 0.5);
+    let middle = first + (edges[0] + edges[1] + edges[2]) * 0.5;
+    Some((Pose::from_parts(middle, turn), SharedShape::cuboid(x, y, z)))
 }
 
 fn scaled_points(points: &[Vec3], scale: Vec3) -> Vec<Vector> {

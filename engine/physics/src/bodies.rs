@@ -329,7 +329,7 @@ impl Simulation {
                 surface: part.surface.unwrap_or(component.surface),
             };
             let material = slide_and_bounce(part, component, &wanted.settings, shapes.surfaces);
-            collider_for(&part.shape, shape.pose, tag, material, wanted.groups)
+            collider_for(&part.shape, part.pose, tag, material, wanted.groups)
                 .sensor(wanted.is_sensor)
                 .mass(Real::from(body.mass_kg) * share)
         };
@@ -501,13 +501,13 @@ impl Simulation {
                 let changed = &mut self.rapier.colliders[collider];
                 changed.set_shape(part.shape.clone());
                 changed.set_mass(mass_kg * share);
-                changed.set_position_wrt_parent(shape.pose);
+                changed.set_position_wrt_parent(part.pose);
                 changed.user_data = tag.to_bits();
                 collider
             } else {
                 let settings = &wanted.settings;
                 let material = (settings.friction, settings.restitution);
-                let more = collider_for(&part.shape, shape.pose, tag, material, wanted.groups);
+                let more = collider_for(&part.shape, part.pose, tag, material, wanted.groups);
                 let more = more.sensor(wanted.is_sensor).mass(mass_kg * share);
                 self.rapier.insert_collider(more, Some(handle))
             };

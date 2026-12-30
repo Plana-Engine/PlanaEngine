@@ -416,3 +416,57 @@ fn a_mesh_of_several_hulls_is_one_body() {
     let pushed = stage.physics().world().linear_velocity(blocks) - before;
     assert_near(pushed.x.into(), 2.0, 1e-3);
 }
+
+/// A mesh with one hull.
+fn with_hull(corners: Vec<Vec3>) -> Mesh {
+    let mut mesh = mesh_of(corners.iter().map(Vec3::to_array), &[0, 1, 2]);
+    mesh.collision = Some(MeshCollision {
+        hulls: vec![corners],
+        needs_triangles: false,
+    });
+    mesh
+}
+
+#[test]
+fn a_hull_that_is_a_box_stands_where_its_corners_are() {
+    let (mut stage, assets) = stage_with_assets();
+    let half = Vec3::new(1.0, 0.5, 2.0);
+    let turn = Quat::from_rotation_z(0.4);
+    let corners = |cut: f32| -> Vec<Vec3> {
+        let corner = |number: usize| {
+            let side = |axis: usize| [-half[axis], half[axis]][number >> axis & 1];
+            let lower = if number == 7 { cut } else { 0.0 };
+            Vec3::new(3.0, 0.0, 0.0) + turn * Vec3::new(side(0), side(1) - lower, side(2))
+        };
+        (0..8).map(corner).collect()
+    };
+    let _tilted = assets.add_made("engine://test/tilted", with_hull(corners(0.0)));
+    let _cut = assets.add_made("engine://test/cut", with_hull(corners(0.3)));
+    // Stretched along X it is no box any more.
+    let scales = [
+        [1.0, 1.0, 1.0],
+        [-1.0, 1.0, 1.0],
+        [2.0, 1.0, 1.0],
+        [2.0, 2.0, 2.0],
+    ];
+    let place = |number: usize| 30.0 * number as f64;
+    for (number, scale) in scales.into_iter().enumerate() {
+        let tilted = mesh_collider("engine://test/tilted");
+        let tilted = stage.spawn([place(number), 0.0, 0.0], tilted);
+        stage.edit(tilted, |transform| transform.scale = scale.into());
+    }
+    stage.spawn([place(4), 0.0, 0.0], mesh_collider("engine://test/cut"));
+    stage.step(1);
+    let top = 0.5 / 0.4_f64.cos();
+    for (number, [x, y, z]) in scales.into_iter().enumerate() {
+        let [x, y, z] = [x, y, z].map(f64::from);
+        let at = |along: f64, z| drop_at(&stage, place(number) + x * (3.0 + along), z);
+        let (middle, right) = (at(0.0, 0.0).unwrap(), at(0.4, 1.9 * z).unwrap());
+        assert_near(middle.position.y, top * y, 1e-3);
+        let rise = 0.4 * 0.4_f64.tan();
+        assert_near(right.position.y, (top + rise) * y, 1e-3);
+        assert_eq!(at(0.0, 2.1 * z), None);
+    }
+    let cut = drop_at(&stage, place(4) + 3.6, 1.9).unwrap();
+    assert!(cut.position.y < top + 0.6 * 0.4_f64.tan() - 0.1);
+}

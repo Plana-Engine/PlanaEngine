@@ -37,6 +37,10 @@ const FEWEST_CORNERS: usize = 32;
 const ROUGHNESS: f64 = 0.1;
 /// How far the corners that are left out may stand off, as a part of the longest side.
 const SMALLEST_GAP: f64 = 0.01;
+/// How far the corners of a box may stand off from the hull that it replaces, as a part of the longest side.
+const LARGEST_BOX_GAP: f64 = 0.025;
+/// How much larger that box may be. One around a cylinder is 1.27 times as large and would not roll.
+const LARGEST_BOX_EXCESS: f64 = 1.1;
 /// A flat thing gets this behind its face.
 const THICKNESS_M: f64 = 0.01;
 const FEWEST_SAMPLES: f64 = 1500.0;
@@ -177,6 +181,68 @@ impl Hull {
             (climb > 1e-9).then(|| (-face.height(from) / climb).max(0.0))
         });
         ways.fold(f64::MAX, f64::min)
+    }
+
+    fn holds(&self, other: &Self, tolerance_m: f64) -> bool {
+        let is_in =
+            |corner: &Vector| (self.faces.iter()).all(|face| face.height(*corner) <= tolerance_m);
+        other.shape.points().iter().all(is_in)
+    }
+
+    /// The corners of a box around it that is nearly the same: contacts with a box cost least of all.
+    fn as_box(&self, largest_gap_m: f64) -> Option<Vec<Vec3>> {
+        let corners = self.shape.points();
+        let boxes = [Some(AXES), self.axes_of_largest_faces()].into_iter();
+        let boxes = boxes.flatten().map(|axes| {
+            let reach = axes.map(|axis| {
+                let along = corners.iter().map(|corner| corner.dot(axis));
+                along.fold((f64::MAX, f64::MIN), |(low, high), at| {
+                    (low.min(at), high.max(at))
+                })
+            });
+            let volume_m3: f64 = reach.iter().map(|(low, high)| high - low).product();
+            (volume_m3, axes, reach)
+        });
+        let (volume_m3, axes, reach) = boxes.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        if volume_m3 > self.volume_m3 * LARGEST_BOX_EXCESS {
+            return None;
+        }
+        let corner = |number: usize| -> Vector {
+            let sides = (0..3).map(|axis| {
+                let (low, high) = reach[axis];
+                axes[axis] * [low, high][number >> axis & 1]
+            });
+            sides.sum()
+        };
+        let corners: Vec<Vector> = (0..8).map(corner).collect();
+        let is_near =
+            |corner: &Vector| self.shape.distance_to_local_point(*corner, true) <= largest_gap_m;
+        (corners.iter().all(is_near)).then(|| corners.iter().map(|it| it.as_vec3()).collect())
+    }
+
+    /// Of the largest face and of the largest one beside it.
+    fn axes_of_largest_faces(&self) -> Option<[Vector; 3]> {
+        let area_of = |face: usize| {
+            let face = self.shape.faces()[face];
+            let first = face.first_vertex_or_edge as usize;
+            let around =
+                &self.shape.vertices_adj_to_face()[first..][..face.num_vertices_or_edges as usize];
+            let corner = |index: u32| self.shape.points()[index as usize];
+            let parts = (around.windows(2))
+                .map(|side| turned_area(&[corner(around[0]), corner(side[0]), corner(side[1])]));
+            parts.sum::<Vector>().length()
+        };
+        let mut faces: Vec<(f64, Vector)> = (self.faces.iter().enumerate())
+            .map(|(index, face)| (area_of(index), face.normal))
+            .collect();
+        faces.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let (_, first) = *faces.first()?;
+        let beside = faces
+            .iter()
+            .find(|(_, normal)| normal.dot(first).abs() < 0.3);
+        let (_, beside) = beside?;
+        let second = (beside - first * beside.dot(first)).try_normalize()?;
+        Some([first, second, first.cross(second)])
     }
 
     /// Without the corners that matter least: contacts cost time for every one.
@@ -632,6 +698,24 @@ impl Cutter {
     }
 }
 
+/// The inner wall of a barrel has pieces of its own although the whole barrel is solid.
+fn without_buried(mut pieces: Vec<Piece>, tolerance_m: f64) -> Vec<Piece> {
+    let mut index = 0;
+    while index < pieces.len() {
+        let hull = &pieces[index].hull;
+        let mut others = pieces
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index);
+        if others.any(|(_, other)| other.hull.holds(hull, tolerance_m)) {
+            pieces.remove(index);
+        } else {
+            index += 1;
+        }
+    }
+    pieces
+}
+
 struct Joined {
     piece: Piece,
     cost_m: f64,
@@ -697,10 +781,14 @@ fn divide(corners: &[Vec3], indices: &[u32], longest_side_m: f64) -> Option<Vec<
     if is_landscape && pieces.iter().any(|piece| piece.void_m > allowed_m) {
         return None;
     }
+    let side_m = allowed_m / ALLOWED_VOID;
     let pieces = cutter.join_all(cutter.cut_all(pieces)?)?;
+    let pieces = without_buried(pieces, side_m * SMALLEST_GAP);
     let most_corners = (MOST_CORNERS / pieces.len().max(1)).max(FEWEST_CORNERS);
-    let gap_m = allowed_m / ALLOWED_VOID * SMALLEST_GAP;
-    let hulls = (pieces.iter()).map(|piece| piece.hull.with_few_corners(most_corners, gap_m));
+    let hulls = pieces.iter().map(|piece| {
+        let as_box = piece.hull.as_box(side_m * LARGEST_BOX_GAP);
+        as_box.unwrap_or_else(|| (piece.hull).with_few_corners(most_corners, side_m * SMALLEST_GAP))
+    });
     Some(hulls.collect())
 }
 

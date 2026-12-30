@@ -1,11 +1,11 @@
 //! The simple collision that is cooked for a mesh.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use plana_asset::mesh::MeshCollision;
 use plana_cooker::collision::simple_collision;
 use plana_cooker::cooking_cache::CookingCache;
-use plana_core::math::Vec3;
+use plana_core::math::{Quat, Vec3};
 
 #[derive(Default)]
 struct Shape {
@@ -134,6 +134,19 @@ fn a_shell_without_a_bottom_is_solid_and_a_bowl_is_not() {
 }
 
 #[test]
+fn a_wall_inside_a_closed_thing_adds_nothing() {
+    let mut chest = Shape::default();
+    chest.add_box(Vec3::new(-0.4, 0.0, -0.4), Vec3::new(0.4, 1.0, 0.4));
+    let closed = chest.cook();
+    assert_eq!(closed.hulls.len(), 1);
+    chest.add_sheet(48, 6, |around, down| {
+        let (sin, cos) = (around * TAU).sin_cos();
+        Vec3::new(0.35 * cos, 0.95 - 0.9 * down, 0.35 * sin)
+    });
+    assert_eq!(chest.cook(), closed);
+}
+
+#[test]
 fn a_window_stays_open() {
     let mut frame = Shape::default();
     frame.add_box(Vec3::new(-1.0, 0.0, -0.1), Vec3::new(1.0, 0.2, 0.1));
@@ -148,6 +161,40 @@ fn a_window_stays_open() {
     };
     assert!(!blocks(0.0, 1.0) && !blocks(0.7, 0.3) && !blocks(-0.7, 1.7));
     assert!(blocks(0.0, 0.1) && blocks(0.0, 1.9) && blocks(-0.9, 1.0) && blocks(0.9, 1.0));
+}
+
+#[test]
+fn what_is_nearly_a_box_gets_a_box_and_a_post_stays_round() {
+    let turn = Quat::from_axis_angle(Vec3::new(1.0, 2.0, 0.5).normalize(), 0.8);
+    let half = Vec3::new(0.3, 1.5, 0.2);
+    let mut worn = Shape::default();
+    worn.add_box(-half, half);
+    // Its sides swell and one corner is worn off.
+    worn.add_sheet(8, 8, |x, y| {
+        let swell = 0.01 * (x * PI).sin() * (y * PI).sin();
+        Vec3::new((x - 0.5) * 0.6, (0.5 - y) * 3.0, 0.2 + swell)
+    });
+    worn.corners[7] -= Vec3::splat(0.02);
+    for corner in &mut worn.corners {
+        *corner = turn * *corner;
+    }
+    let hulls = worn.cook().hulls;
+    assert_eq!(hulls.len(), 1);
+    assert_eq!(hulls[0].len(), 8);
+    for corner in &hulls[0] {
+        let off = (turn.inverse() * corner).abs() - half;
+        assert!(off.abs().max_element() < 0.03, "{off}");
+    }
+
+    let mut post = Shape::default();
+    let ring = |around: f32, height: f32, out: f32| {
+        let (sin, cos) = (around * TAU).sin_cos();
+        Vec3::new(out * cos, height, out * sin)
+    };
+    post.add_sheet(16, 1, |around, down| ring(-around, 1.0 - down, 0.02));
+    post.add_sheet(16, 1, |around, out| ring(-around, 1.0, 0.02 * out));
+    post.add_sheet(16, 1, |around, out| ring(around, 0.0, 0.02 * out));
+    assert!(post.cook().hulls[0].len() > 8);
 }
 
 #[test]
