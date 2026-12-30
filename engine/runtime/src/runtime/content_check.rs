@@ -12,7 +12,7 @@ use plana_asset::named_assets::{
 };
 use plana_audio::SoundCue;
 use plana_core::asset_path::{
-    PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX, VECTOR_IMAGE_SUFFIX,
+    PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX, VECTOR_IMAGE_SUFFIX, write_in_code,
 };
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
@@ -459,8 +459,8 @@ impl Runtime {
         }
         if is_of_engine && !found.is_in_path_type() {
             bail!(
-                "'{name}' is in a plain string, so a package would miss it: write it straight into its path type, as in \
-                 MeshPath::new(\"engine://...\")"
+                "'{name}' is in a plain string, so a package would miss it: write {}",
+                write_in_code(name)
             );
         }
         Ok(())
