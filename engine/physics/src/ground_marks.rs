@@ -273,8 +273,7 @@ impl GroundMarks {
     ) -> bool {
         const PLANTED_MPS: f32 = 0.6;
         const LIFTED_MPS: f32 = 1.2;
-        const PLANTED_M: f32 = 0.025;
-        const LIFTED_M: f32 = 0.05;
+        const TOUCHES_M: f32 = 0.05;
         let tick = time.tick;
         let last = self.feet.get(&mover).copied();
         let last = last.filter(|last| tick.abs_diff(last.tick) <= Self::TRAIL_TICKS);
@@ -284,14 +283,10 @@ impl GroundMarks {
         let speed_mps = Vec2::new(moved_m.x, moved_m.z).length() / time.delta_sec;
         let lifted_m = (foot.lowest_y() - ground.position.y) as f32;
         let was_planted = last.is_some_and(|last| last.is_planted);
-        let (limit_mps, limit_m) = if was_planted {
-            (LIFTED_MPS, LIFTED_M)
-        } else {
-            (PLANTED_MPS, PLANTED_M)
-        };
-        let is_planted = lifted_m < limit_m * foot.scale && speed_mps < limit_mps;
-        // A foot that rolls or slips on its print does not take a step.
-        const LEAST_STEP_M: f32 = 0.15;
+        let limit_mps = if was_planted { LIFTED_MPS } else { PLANTED_MPS };
+        let is_planted = lifted_m < TOUCHES_M * foot.scale && speed_mps < limit_mps;
+        // A foot that rolls or slips on its print, or pushes back from it, does not take a step.
+        const LEAST_STEP_M: f32 = 0.25;
         let last_print = last.and_then(|last| last.print);
         let is_step = last_print.is_none_or(|print| {
             foot.toes.offset_from(print).as_vec3().length() > LEAST_STEP_M * foot.scale
