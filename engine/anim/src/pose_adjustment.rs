@@ -421,6 +421,7 @@ fn locomotion_frame(item: &WorkItem) -> LocomotionFrame {
         foot_ground_normal: [Vec3::Y; 2],
         foot_on_ground: [None; 2],
         recorded_stride_scale: run.pose_output.recorded_stride_scale,
+        way_off_rad: run.motion_matching.way_off_rad,
     }
 }
 
@@ -686,11 +687,11 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
     }
 
     let shown = &item.run.pose_output;
-    let mut clip_direction = shown.clip_direction;
-    if clip_direction == Vec2::ZERO {
+    let mut way = shown.clip_direction;
+    if way == Vec2::ZERO {
         let travel = frame.entity_rotation.inverse() * velocity_mps;
         let speed_mps = travel.x.hypot(travel.z);
-        clip_direction = if speed_mps > 1e-4 {
+        way = if speed_mps > 1e-4 {
             Vec2::new(travel.x, travel.z) / speed_mps
         } else {
             yaw_forward_xz(0.0)
@@ -700,7 +701,8 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
         &StrideWarpingSettings::default(),
         &frame,
         velocity_mps,
-        clip_direction * shown.clip_speed_mps,
+        way,
+        shown.clip_speed_mps,
         &joints,
         pose,
     );
