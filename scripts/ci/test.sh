@@ -13,8 +13,7 @@ set -euo pipefail
 
 RENDERER=(plana_render)
 # `light` has these tests of the renderer, and `renderer` the others.
-LIGHT=(fog:: light_clusters:: lighting:: local_shadows:: probe_gi:: rays:: reflection_probes:: reflections:: sky::
-    sky_texture:: traced_shadows::)
+LIGHT=(probe_gi:: reflection_probes::)
 LOOKS=(plana_playtest showcase)
 # `effects` has the second of these tests of them, `levels` the rest of the first, and `looks` the others.
 LEVELS=(levels::)
