@@ -11,7 +11,9 @@
         "FreeFlyCamera": {},
         "Transform": {},
         "BallThrower": {
-          "ball": "game://prefabs/destruction_showcase/iron_ball.prefab.json",
+          "ball": "game://prefabs/destruction_showcase/iron_ball.prefab.json"
+        },
+        "LevelKeys": {
           "scene": "game://scenes/destruction.scene.json",
           "screen": "game://ui/destruction_showcase/hint.ui.json"
         },

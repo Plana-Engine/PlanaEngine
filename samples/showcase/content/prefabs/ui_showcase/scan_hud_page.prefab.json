@@ -6,6 +6,7 @@
     {
       "name": "ScanHudPage",
       "components": {
+        "Scanner": {},
         "Transform": {},
         "Camera": {
           "is_active": false
@@ -26,7 +27,7 @@
           "fov_y_deg": 40.0,
           "near_plane_m": 0.02
         },
-        "ScanView": {
+        "ScanCamera": {
           "middle_yaw": 1.123,
           "pitch": -20.429,
           "reach": 18.0,

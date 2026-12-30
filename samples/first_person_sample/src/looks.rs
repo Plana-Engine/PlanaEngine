@@ -3,14 +3,16 @@ use plana_core::math::rotation_facing;
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::player::Players;
 use plana_world::SystemParam;
-use plana_world::components::{ChildOf, Transform, Visibility, VisibilityMode};
+use plana_world::components::{
+    ChildOf, ParticleBurstRequest, Transform, Visibility, VisibilityMode,
+};
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
-use plana_world::world::params::Messages;
+use plana_world::world::params::{Messages, Sender};
 use plana_world::world::{Commands, Entities};
 
-use crate::{FirstPersonModel, ImpactMessage, ProjectileLauncher, WeaponHolder};
+use crate::{FirstPersonModel, ImpactMessage, ProjectileLauncher, ShotMessage, WeaponHolder};
 
 /// The first-person cameras on this machine and the characters they look out of.
 #[derive(SystemParam)]
@@ -85,6 +87,20 @@ pub fn hide_own_body(
             VisibilityMode::Inherited
         };
         shown.set(Visibility { value });
+    }
+}
+
+pub fn flash_muzzles(
+    shots: Messages<ShotMessage>,
+    models: Query<&FirstPersonModel>,
+    mut bursts: Sender<ParticleBurstRequest>,
+) {
+    for shot in shots.iter() {
+        for model in models.iter().filter(|model| model.weapon == shot.launcher) {
+            if let Some(effect) = model.muzzle_flash {
+                bursts.send(ParticleBurstRequest { effect });
+            }
+        }
     }
 }
 

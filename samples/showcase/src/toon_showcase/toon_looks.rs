@@ -1,11 +1,12 @@
-//! The Model of the toon level: the lights, views, moods and poses that a character can be shown in.
+//! The Model of the toon level: the lights, views, moods and poses that a character can be shown in, and those it is
+//! shown in now.
 
 use plana_core::angle::Degrees;
-use plana_core::asset_path::{PrefabPath, TexturePath};
+use plana_core::asset_path::{MeshPath, PrefabPath, TexturePath};
 use plana_core::math::Vec3;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::GameTypes;
-use plana_world::{Component, Reflect};
+use plana_world::{Component, Reflect, Resource};
 
 /// Toon showcase: a sun or moon with its sky
 #[derive(Clone, Debug, Reflect)]
@@ -76,6 +77,34 @@ pub struct ToonLooks {
     pub follow_per_sec: f32,
 }
 
+/// Toon showcase: the chosen light, view, mood and pose, each by its place in the list
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct ToonChoice {
+    #[field(transient, read_only)]
+    pub light: u32,
+    #[field(transient, read_only)]
+    pub view: u32,
+    #[field(transient, read_only)]
+    pub mood: u32,
+    #[field(transient, read_only)]
+    pub pose: u32,
+    /// Of the slider, added to the side of the light
+    #[field(transient, read_only)]
+    pub light_turn: Degrees,
+    /// `None` for the one that stands in the scene
+    #[field(transient, read_only)]
+    pub character: Option<MeshPath>,
+}
+
+impl ToonChoice {
+    pub(super) fn choose_light(&mut self, light: u32) {
+        self.light = light;
+        self.light_turn = Degrees(0.0);
+    }
+}
+
 pub fn register_types(types: &mut GameTypes) {
     types.component::<ToonLooks>();
+    types.resource::<ToonChoice>();
 }
