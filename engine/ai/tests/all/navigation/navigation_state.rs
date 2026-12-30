@@ -93,3 +93,22 @@ fn a_copy_made_during_a_rebuild_finishes_it_the_same_way() {
     assert!(std::ptr::eq(saved.mesh().unwrap(), mesh));
     assert_eq!(saved.mesh_version(), played.mesh_version());
 }
+
+#[test]
+fn a_copy_finds_the_same_ways_long_after_the_mesh_it_was_made_of_is_gone() {
+    let mut played = NavigationState::default();
+    played.build(ORIGIN, &boxes(&[ISLAND]));
+    played.update_obstacles(vec![ObstacleBox {
+        center: Vec3::new(3.0, 1.0, 3.0),
+        half_extents: Vec3::new(0.5, 1.0, 0.5),
+    }]);
+    let way = |state: &NavigationState| {
+        let mesh = state.mesh().unwrap();
+        mesh.find_path(Vec3::new(1.5, 0.0, 1.5), Vec3::new(5.5, 0.0, 5.5))
+    };
+    let before = way(&played);
+    assert!(before.len() > 2, "around the obstacle: {before:?}");
+    let saved = played.clone();
+    played.reset();
+    assert_eq!(way(&saved), before);
+}

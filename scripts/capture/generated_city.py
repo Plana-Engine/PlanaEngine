@@ -404,7 +404,7 @@ class City:
                 surface="Wood",
             )
         boulder = "game://models/boulder_01/boulder_01.glb"
-        shape = {"shape": "StaticTriangleMesh", "mesh_asset_path": boulder, "surface": "Concrete"}
+        shape = {"shape": "Mesh", "mesh_asset_path": boulder, "surface": "Concrete"}
         self.add(
             "boulder",
             (x_m, self.ground.at(x_m, z_m), z_m),
@@ -490,7 +490,7 @@ class City:
             barrel = "game://models/steel_barrel/steel_barrel.glb"
             components = {
                 "Mesh": {"mesh_asset_path": barrel},
-                "Collider": {"shape": "ConvexHull", "mesh_asset_path": barrel, "surface": "Metal"},
+                "Collider": {"shape": "Mesh", "mesh_asset_path": barrel, "surface": "Metal"},
                 "RigidBody": {"mass_kg": 22.0},
             }
             self.add("barrel", (x_m, self.ground.at(x_m, z_m) + 0.3, z_m), 0, components)
@@ -574,7 +574,7 @@ def fixed_entities(first_key):
     land = {
         "Transform": {},
         "Mesh": {"mesh_asset_path": terrain},
-        "Collider": {"shape": "StaticTriangleMesh", "mesh_asset_path": terrain, "surface": "Dirt"},
+        "Collider": {"shape": "Mesh", "mesh_asset_path": terrain, "surface": "Dirt"},
         "NavigationSurface": {},
     }
     drive = {

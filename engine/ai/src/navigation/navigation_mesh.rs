@@ -105,15 +105,22 @@ pub(crate) type Tiles = BTreeMap<TileKey, Arc<Tile>>;
 /// The triangles that each tile sees, those in its border included.
 pub(crate) type Grid = BTreeMap<TileKey, Vec<Triangle>>;
 
+/// What a mesh is made of. The tiles are shared with the meshes before and after it, so it is small, and the same parts
+/// always make the same mesh.
 #[derive(Debug)]
-pub struct NavigationMesh {
+pub(crate) struct MeshParts {
     config: NavigationMeshConfig,
-    mesh: NavMesh,
     tiles: Tiles,
     obstacles: Vec<ObstacleBox>,
     carved: BTreeMap<TileKey, Arc<CarvedTile>>,
-    tile_count: usize,
     rebuilt_tile_count: usize,
+}
+
+#[derive(Debug)]
+pub struct NavigationMesh {
+    parts: Arc<MeshParts>,
+    mesh: NavMesh,
+    tile_count: usize,
     polygon_count: usize,
 }
 
@@ -309,7 +316,7 @@ pub(crate) fn make_tiles(
 
 pub(crate) struct MeshBuild<'a> {
     pub config: NavigationMeshConfig,
-    pub previous: Option<&'a NavigationMesh>,
+    pub previous: Option<&'a MeshParts>,
     pub cooked: Option<&'a CookedTiles>,
     pub extent: Extent,
     pub haste: Haste,
@@ -339,13 +346,25 @@ impl MeshBuild<'_> {
         let cooked = cooked.unwrap_or_default();
         let (tiles, rebuilt_tile_count) =
             make_tiles(grid, &[previous, &cooked], &config, self.haste)?;
-        NavigationMesh::open(
+        NavigationMesh::open(Arc::new(MeshParts {
             config,
             tiles,
-            Vec::new(),
-            BTreeMap::new(),
+            obstacles: Vec::new(),
+            carved: BTreeMap::new(),
             rebuilt_tile_count,
-        )
+        }))
+    }
+}
+
+impl MeshParts {
+    pub fn reuses_static_tiles_of(&self, previous: &Self) -> bool {
+        let pairs = || self.tiles.iter().zip(&previous.tiles);
+        self.tiles.len() == previous.tiles.len()
+            && pairs().all(|((key, tile), (old_key, old))| key == old_key && Arc::ptr_eq(tile, old))
+    }
+
+    pub fn obstacles(&self) -> &[ObstacleBox] {
+        &self.obstacles
     }
 }
 
@@ -358,7 +377,7 @@ impl NavigationMesh {
     ) -> Result<Self> {
         let (previous, cooked) = match reuse {
             Reuse::Nothing => (None, None),
-            Reuse::Mesh(mesh) => (Some(mesh), None),
+            Reuse::Mesh(mesh) => (Some(&*mesh.parts), None),
             Reuse::Cooked(cooked) => (None, Some(cooked)),
         };
         let build = MeshBuild {
@@ -371,13 +390,13 @@ impl NavigationMesh {
         build.run(triangles)
     }
 
-    fn open(
-        config: NavigationMeshConfig,
-        tiles: Tiles,
-        obstacles: Vec<ObstacleBox>,
-        carved: BTreeMap<TileKey, Arc<CarvedTile>>,
-        rebuilt_tile_count: usize,
-    ) -> Result<Self> {
+    pub(crate) fn open(parts: Arc<MeshParts>) -> Result<Self> {
+        let MeshParts {
+            config,
+            tiles,
+            carved,
+            ..
+        } = &*parts;
         let active: Vec<&BakedTile> = tiles
             .iter()
             .flat_map(|(key, tile)| match carved.get(key) {
@@ -404,44 +423,33 @@ impl NavigationMesh {
             mesh.add_tile(tile.data.clone())
                 .map_err(internal("a tile could not be added"))?;
         }
+        let polygons = active.iter().map(|tile| tile.polygon_count as usize);
         Ok(Self {
-            config,
-            mesh,
             tile_count: active.len(),
-            polygon_count: active.iter().map(|tile| tile.polygon_count as usize).sum(),
-            tiles,
-            obstacles,
-            carved,
-            rebuilt_tile_count,
+            polygon_count: polygons.sum(),
+            mesh,
+            parts,
         })
     }
 
-    pub fn reuses_static_tiles_of(&self, previous: &Self) -> bool {
-        self.tiles.len() == previous.tiles.len()
-            && self
-                .tiles
-                .iter()
-                .zip(&previous.tiles)
-                .all(|((key, tile), (old_key, old))| key == old_key && Arc::ptr_eq(tile, old))
+    pub(crate) fn parts(&self) -> &Arc<MeshParts> {
+        &self.parts
     }
 
-    pub(crate) fn obstacles(&self) -> &[ObstacleBox] {
-        &self.obstacles
-    }
     pub fn has_obstacles(&self, boxes: &[ObstacleBox]) -> bool {
-        self.obstacles == boxes
+        self.parts.obstacles == boxes
     }
 
     /// The same level with these obstacles instead of those it has; only the tiles they touch change.
     pub fn with_obstacles(&self, boxes: Vec<ObstacleBox>) -> Result<Self> {
         let mut carved = BTreeMap::new();
         let mut rebuilt = 0;
-        for (&key, tile) in &self.tiles {
+        for (&key, tile) in &self.parts.tiles {
             if tile.baked.is_none() {
                 continue;
             }
-            let nearby = boxes_at(key, &self.config, &boxes);
-            let old = self.carved.get(&key);
+            let nearby = boxes_at(key, &self.parts.config, &boxes);
+            let old = self.parts.carved.get(&key);
             if nearby.is_empty() {
                 rebuilt += usize::from(old.is_some());
                 continue;
@@ -452,11 +460,21 @@ impl NavigationMesh {
             }
             let layers = match old.map(|old| &old.layers).or(tile.cooked_layers.as_ref()) {
                 Some(layers) => layers.clone(),
-                None => Arc::new(tiles::make_layers(key, &tile.triangles, &self.config)?),
+                None => Arc::new(tiles::make_layers(
+                    key,
+                    &tile.triangles,
+                    &self.parts.config,
+                )?),
             };
             let mut baked = Vec::new();
             for (index, layer) in layers.iter().enumerate() {
-                baked.extend(tiles::carve(key, index, layer, &nearby, &self.config)?);
+                baked.extend(tiles::carve(
+                    key,
+                    index,
+                    layer,
+                    &nearby,
+                    &self.parts.config,
+                )?);
             }
             carved.insert(
                 key,
@@ -468,12 +486,18 @@ impl NavigationMesh {
             );
             rebuilt += 1;
         }
-        Self::open(self.config, self.tiles.clone(), boxes, carved, rebuilt)
+        Self::open(Arc::new(MeshParts {
+            config: self.parts.config,
+            tiles: self.parts.tiles.clone(),
+            obstacles: boxes,
+            carved,
+            rebuilt_tile_count: rebuilt,
+        }))
     }
 
     fn find_nearest(&self, query: &NavMeshQuery, point: Vec3) -> Option<OnMesh> {
-        let reach_m = self.config.agent_radius_m * 2.0;
-        let reach = Vec3::new(reach_m, self.config.agent_height_m, reach_m);
+        let reach_m = self.parts.config.agent_radius_m * 2.0;
+        let reach = Vec3::new(reach_m, self.parts.config.agent_height_m, reach_m);
         find_nearest_within(query, point, reach)
     }
 
@@ -491,7 +515,7 @@ impl NavigationMesh {
     /// For a destination past the ground that the mesh knows: the way to about where a straight line there leaves it.
     pub(crate) fn find_path_toward(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
         const ANY_HEIGHT_M: f32 = 1000.0;
-        let size = self.config.tile_size_m();
+        let size = self.parts.config.tile_size_m();
         let find = || {
             let query = self.new_query()?;
             let start = self.find_nearest(&query, from)?;
@@ -503,7 +527,7 @@ impl NavigationMesh {
                 .rev()
                 .map(|step| from + offset * (step as f32 / step_count));
             let end = on_line.find_map(|at| {
-                let tile = self.tiles.get(&self.tile_at(at))?;
+                let tile = self.parts.tiles.get(&self.tile_at(at))?;
                 tile.baked.as_ref()?;
                 find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))
             })?;
@@ -513,12 +537,12 @@ impl NavigationMesh {
     }
 
     fn tile_at(&self, point: Vec3) -> TileKey {
-        let index = |value: f32| (value / self.config.tile_size_m()).floor() as i32;
+        let index = |value: f32| (value / self.parts.config.tile_size_m()).floor() as i32;
         (index(point.x), index(point.z))
     }
     /// Whether anything solid is at that place on the map, walkable or not.
     pub(crate) fn has_ground_at(&self, point: Vec3) -> bool {
-        self.tiles.contains_key(&self.tile_at(point))
+        self.parts.tiles.contains_key(&self.tile_at(point))
     }
 
     fn most_nodes(&self) -> usize {
@@ -599,7 +623,7 @@ impl NavigationMesh {
     }
     /// How many tiles were made anew instead of taken over.
     pub fn rebuilt_tile_count(&self) -> usize {
-        self.rebuilt_tile_count
+        self.parts.rebuilt_tile_count
     }
     pub fn polygon_count(&self) -> usize {
         self.polygon_count
