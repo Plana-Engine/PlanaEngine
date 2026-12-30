@@ -33,13 +33,21 @@ pub(super) fn find_writable_file(runtime: &Runtime, path: &str) -> Result<PathBu
 }
 
 pub(crate) fn find_writable_capture_png(runtime: &Runtime, path: &str) -> Result<PathBuf> {
+    find_writable_capture(runtime, path, "png")
+}
+
+pub(super) fn find_writable_capture(
+    runtime: &Runtime,
+    path: &str,
+    ending: &str,
+) -> Result<PathBuf> {
     let is_in_captures = path.starts_with("capture/") || path.starts_with("capture://");
-    let is_png = Path::new(path)
+    let has_ending = Path::new(path)
         .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"));
-    if !is_in_captures || !is_png {
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(ending));
+    if !is_in_captures || !has_ending {
         return Err(Error::refused(format!(
-            "'{path}' is not a PNG in the capture folder; pass a path such as 'capture/<name>.png'"
+            "'{path}' is not a .{ending} file in the capture folder; pass a path such as 'capture/<name>.{ending}'"
         )));
     }
     find_writable_file(runtime, path)

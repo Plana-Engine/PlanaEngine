@@ -194,7 +194,10 @@ impl ReflectionProbes {
 
     /// The probe that is captured in the frame that starts now.
     pub fn next<'a>(&self, scene: &'a RenderScene) -> Option<&'a ReflectionProbe> {
-        self.schedule.next(&scene.reflection_probes)
+        let is_measured = scene.left_out.is_some();
+        self.schedule
+            .next(&scene.reflection_probes)
+            .filter(|_| !is_measured)
     }
 
     /// Whether this frame draws what is around a probe. Known after `prepare`.

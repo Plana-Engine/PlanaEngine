@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use wgpu::Features;
 
-use crate::Gpu;
+use crate::{FrameEncoder, Gpu};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PassTime {
@@ -24,6 +24,9 @@ pub struct GpuTimes {
 
 const MOST_LAPS: u32 = 127;
 const BYTES: u64 = (MOST_LAPS as u64 + 1) * wgpu::QUERY_SIZE as u64;
+
+/// A pass that took less than this has nothing to do, and a mark would cost about as much as the pass.
+const TINY_PASS_MS: f64 = 0.005;
 
 /// The state of a buffer that is being mapped.
 const WAITING: u8 = 0;
@@ -85,13 +88,16 @@ impl GpuTimer {
         }
     }
 
-    /// What was recorded since the last lap was this pass.
-    pub fn lap(&mut self, encoder: &mut wgpu::CommandEncoder, pass: &'static str) {
-        let Some(queries) = &self.queries else { return };
-        if self.passes.len() < MOST_LAPS as usize {
+    /// What was recorded since the last lap was this pass. If the graphics card stops, it is named as the place too.
+    pub fn lap(&mut self, encoder: &mut FrameEncoder, pass: &'static str) {
+        if let Some(queries) = &self.queries
+            && self.passes.len() < MOST_LAPS as usize
+        {
             self.passes.push(pass);
             encoder.write_timestamp(&queries.set, self.passes.len() as u32);
         }
+        let is_tiny = |time: &PassTime| time.pass == pass && time.ms < TINY_PASS_MS;
+        encoder.end_pass(pass, !self.latest.passes.iter().any(is_tiny));
     }
 
     /// Records the last commands of the frame. Hand them over and then call `submitted`.
@@ -147,6 +153,12 @@ impl GpuTimer {
                 _ => {}
             }
         }
+    }
+
+    /// Of the last frame, once the graphics card has finished it.
+    pub fn read_latest(&mut self) -> &GpuTimes {
+        self.read_finished();
+        &self.latest
     }
 
     pub fn latest(&self) -> &GpuTimes {

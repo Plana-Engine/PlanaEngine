@@ -126,7 +126,7 @@ impl Taa {
         history.frames = history.frames.saturating_add(1);
         let finished = &history.pictures[history.newest];
         let targets = [&finished.color.view, &finished.nearness.view];
-        let mut pass = begin_fullscreen(encoder, targets);
+        let mut pass = begin_fullscreen(encoder, &self.resolve.label, targets);
         pass.set_pipeline(&self.resolve.pipeline);
         finish_fullscreen(&mut pass, Some(&group), &constants);
         Ok(&finished.color.read_view)

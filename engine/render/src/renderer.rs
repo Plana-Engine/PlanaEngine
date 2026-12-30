@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
+use std::time::Instant;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
@@ -13,6 +14,7 @@ use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
+use crate::arena::BufferFill;
 use crate::assets::{GpuAssetCounts, GpuAssets, Room, SlotFinder};
 use crate::decals::Decals;
 use crate::frame::{Frame, FrameBuffers, FrameCounts, FramePurpose, Targets};
@@ -21,6 +23,7 @@ use crate::globals::FrameView;
 use crate::instances::{InstanceSource, Instances, Sight};
 use crate::light_buffers::LightBuffers;
 use crate::local_lights::LocalLights;
+use crate::meshes::MeshSize;
 use crate::pass_set::PassSet;
 use crate::passes::occlusion_culling::OcclusionCounts;
 use crate::passes::particles;
@@ -47,6 +50,14 @@ impl fmt::Debug for Picture {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Picture({} x {})", self.width, self.height)
     }
+}
+
+/// How long one frame took to draw.
+#[derive(Clone, Debug, Default)]
+pub struct DrawingTime {
+    /// On the thread that draws, without waiting for the graphics card.
+    pub cpu_ms: f64,
+    pub gpu: GpuTimes,
 }
 
 /// What the next frame of the same view goes on from.
@@ -231,6 +242,30 @@ impl Renderer {
         Ok(frames)
     }
 
+    /// Draws a scene as it is drawn while the game runs, and waits for the graphics card.
+    pub fn measure(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        size: (u32, u32),
+    ) -> Result<DrawingTime> {
+        // A scene that stands still would not light its probes any more.
+        self.settled_light.forget();
+        let start = Instant::now();
+        self.draw(scene, manager, size)?;
+        let cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
+        self.gpu.finish_frame(self.last_commands.take())?;
+        Ok(DrawingTime {
+            cpu_ms,
+            gpu: self.timer.read_latest().clone(),
+        })
+    }
+
+    /// The paths of the materials that the objects of the last frame have.
+    pub fn drawn_materials(&self) -> impl Iterator<Item = &str> {
+        self.assets.materials.drawn_paths()
+    }
+
     fn draw_frame(
         &mut self,
         scene: &RenderScene,
@@ -256,10 +291,7 @@ impl Renderer {
         };
         let last_view = self.last_frame.as_ref().map(|last| &last.view);
         let view = FrameView::new(scene, size, last_view);
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self.gpu.frame_encoder();
         self.timer.start(&mut encoder);
         let frame = Frame {
             gpu: &self.gpu,
@@ -278,7 +310,6 @@ impl Renderer {
             wind: &mut self.wind,
             settled_light: &mut self.settled_light,
             encoder,
-            commands: Vec::new(),
         };
         let drawn = frame.draw(purpose)?;
         self.last_commands = drawn.commands;
@@ -547,6 +578,16 @@ impl Renderer {
             "live_particles": particles.map(|counts| counts.values().sum::<u32>()),
             "assets_left": self.has_assets_left(),
         }
+    }
+
+    /// How full the buffers are that all meshes share.
+    pub fn mesh_buffers(&self) -> Vec<BufferFill> {
+        self.assets.mesh_buffers(&self.gpu)
+    }
+
+    /// The meshes that take the most memory of the graphics card, the largest first.
+    pub fn largest_meshes(&self, most: usize) -> Vec<MeshSize> {
+        self.assets.largest_meshes(most)
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.

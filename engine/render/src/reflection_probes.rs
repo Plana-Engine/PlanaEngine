@@ -250,10 +250,13 @@ impl ProbeSchedule {
     /// Moves on by a frame.
     pub fn plan(&mut self, scene: &RenderScene, around: &AroundProbes) -> ProbePlan {
         let probes = &scene.reflection_probes;
-        self.watch_light(scene, around);
+        let is_measured = scene.left_out.is_some();
+        if !is_measured {
+            self.watch_light(scene, around);
+        }
         let order = order_reflection_probes(probes, scene.camera.world_origin);
         let placed = self.place(probes, &order);
-        let next = self.next.take();
+        let next = self.next.take_if(|_| !is_measured);
         let is_next = |&(index, _): &(usize, usize)| next == Some(probes[index].entity_id);
         let capture = placed.iter().copied().find(is_next);
         if let Some((index, slot)) = capture {
@@ -265,7 +268,9 @@ impl ProbeSchedule {
                 ev100: scene.post_process.camera_exposure_ev100,
             });
         }
-        self.choose_next(probes, &placed);
+        if !is_measured {
+            self.choose_next(probes, &placed);
+        }
         let in_use = placed.iter().filter_map(|&(index, slot)| {
             let captured_ev100 = self.slots[slot].capture?.ev100;
             Some(ProbeInUse {

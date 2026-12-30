@@ -408,7 +408,7 @@ impl RenderRecipe<'_> {
 /// What the shaders of a pipeline read. `P` is wgpu's pipeline.
 pub struct Pipeline<P> {
     pub pipeline: P,
-    label: String,
+    pub label: String,
     groups: Vec<Option<Arc<GroupLayout>>>,
     declared: BTreeMap<u32, Arc<GroupLayout>>,
     used: HashSet<(u32, u32)>,

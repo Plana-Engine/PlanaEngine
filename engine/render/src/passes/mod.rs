@@ -137,6 +137,7 @@ pub fn color_attachment(
 pub fn clear(encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
     let nothing = Some(wgpu::Color::TRANSPARENT);
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("clear"),
         color_attachments: &[Some(color_attachment(target, nothing))],
         ..Default::default()
     });
@@ -150,7 +151,7 @@ pub fn draw_fullscreen<'a, T: bytemuck::NoUninit>(
     own_group: impl Into<Option<&'a wgpu::BindGroup>>,
     constants: &T,
 ) {
-    let mut pass = begin_fullscreen(encoder, [target]);
+    let mut pass = begin_fullscreen(encoder, &pipeline.label, [target]);
     pass.set_pipeline(&pipeline.pipeline);
     finish_fullscreen(&mut pass, own_group.into(), constants);
 }
@@ -164,18 +165,20 @@ pub fn draw_fullscreen_with<T: bytemuck::NoUninit, const N: usize>(
     own_group: &wgpu::BindGroup,
     constants: &T,
 ) {
-    let mut pass = begin_fullscreen(encoder, targets);
+    let mut pass = begin_fullscreen(encoder, &pipeline.label, targets);
     shared.set_for_drawing(&mut pass, pipeline);
     finish_fullscreen(&mut pass, Some(own_group), constants);
 }
 
 fn begin_fullscreen<'a, const N: usize>(
     encoder: &'a mut wgpu::CommandEncoder,
+    label: &str,
     targets: [&wgpu::TextureView; N],
 ) -> wgpu::RenderPass<'a> {
     // The triangle covers everything, so what was there need not be read.
     let cleared = targets.map(|target| Some(color_attachment(target, Some(wgpu::Color::BLACK))));
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
         color_attachments: &cleared,
         ..Default::default()
     })
@@ -213,7 +216,10 @@ pub fn dispatch<T: bytemuck::NoUninit>(
     constants: &T,
     groups: (u32, u32, u32),
 ) {
-    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(&pipeline.label),
+        ..Default::default()
+    });
     pass.set_pipeline(&pipeline.pipeline);
     finish_dispatch(&mut pass, own_group, constants, groups);
 }
@@ -227,7 +233,10 @@ pub fn dispatch_with<T: bytemuck::NoUninit>(
     constants: &T,
     groups: (u32, u32, u32),
 ) {
-    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(&pipeline.label),
+        ..Default::default()
+    });
     shared.set_for_computing(&mut pass, pipeline);
     finish_dispatch(&mut pass, own_group, constants, groups);
 }

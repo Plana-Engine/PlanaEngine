@@ -250,6 +250,25 @@ fn a_settled_picture_has_the_light_of_a_long_wait() {
     assert_no_complaints();
 }
 
+/// Only a machine with the validation layer of Vulkan notices when the smaller scene for rays is freed too early.
+#[test]
+fn more_objects_come_right_after_frames_that_traced_no_rays() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut scene = two_rooms(LIT_ROOM_X);
+    let wall = scene.objects[DAYLIGHT_WALL].clone();
+    for count in [200, 300, 600] {
+        scene.objects.resize(count, wall.clone());
+        rooms.draw_settled(&scene);
+        rooms
+            .renderer
+            .draw(&scene, &rooms.assets, (640, 360))
+            .unwrap();
+    }
+    assert_no_complaints();
+}
+
 #[test]
 fn a_picture_with_changed_surface_code_keeps_the_light_that_was_gathered() {
     const CODE: &str = "game://shaders/KeepsLight.slang";

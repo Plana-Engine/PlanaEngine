@@ -19,6 +19,7 @@ const BAR_PITCH_PIXELS: f32 = 4.0;
 const MOST_BARS: usize = 120;
 const LISTED_SYSTEMS: usize = 10;
 const LISTED_COMPONENTS: usize = 10;
+const LISTED_MESHES: usize = 10;
 /// Asking for the memory takes time of the frames that the page measures.
 const MEMORY_INTERVAL_SEC: f64 = 1.0;
 
@@ -213,6 +214,42 @@ fn list_gpu_memory(cx: &EditorContext) -> Vec<EditorReportItem> {
     rows
 }
 
+fn list_meshes(cx: &EditorContext) -> Vec<EditorReportItem> {
+    let Some(renderer) = cx.runtime().renderer() else {
+        return Vec::new();
+    };
+    let mut rows = vec![muted(line(cx.text("editor.profiler.mesh_buffers")))];
+    for buffer in renderer.mesh_buffers() {
+        let taken = buffer.used_bytes + buffer.gap_bytes;
+        rows.push(EditorReportItem {
+            template: METER_ROW.to_owned(),
+            label: buffer.name.to_owned(),
+            value: format!(
+                "{:.1} / {:.0} MB",
+                megabytes(taken),
+                megabytes(buffer.limit_bytes)
+            ),
+            fill: share(taken as f64, buffer.limit_bytes as f64),
+            ..EditorReportItem::default()
+        });
+    }
+    rows.push(muted(columns([
+        cx.text("editor.profiler.mesh"),
+        cx.text("editor.profiler.vertices"),
+        cx.text("editor.profiler.triangles"),
+        "MB".to_owned(),
+    ])));
+    for mesh in renderer.largest_meshes(LISTED_MESHES) {
+        rows.push(columns([
+            mesh.path.text().to_owned(),
+            mesh.vertices.to_string(),
+            mesh.triangles.to_string(),
+            format!("{:.1}", megabytes(mesh.bytes)),
+        ]));
+    }
+    rows
+}
+
 /// Of the last second, in a multiplayer game.
 fn list_sent(cx: &EditorContext) -> Vec<EditorReportItem> {
     let Some(sent) = cx.runtime().sent_traffic() else {
@@ -288,6 +325,7 @@ impl Panel for Performance {
         if cx.desk.now_sec >= self.next_memory_sec {
             self.next_memory_sec = cx.desk.now_sec + MEMORY_INTERVAL_SEC;
             self.memory_rows = list_gpu_memory(cx);
+            self.memory_rows.extend(list_meshes(cx));
         }
         rows.extend_from_slice(&self.memory_rows);
         let view = cx.shell.view::<EditorProfiler>();

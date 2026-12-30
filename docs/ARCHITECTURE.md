@@ -157,6 +157,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
   그 위에 자체 백엔드 추상화를 두지 않으며, `plana_rhi`는 장치, 셰이더 빌드, 이름으로 하는 바인딩만 맡습니다.
   지금 켜는 백엔드는 Vulkan이고, wgpu에 없는 것을 직접 부르는 코드는 `vulkan.rs`에만 둡니다.
+- **GPU가 멈추면 어디서 멈췄는지 스스로 남김** (`pass_marks.rs`): `GpuTimer`가 나누는 패스마다 GPU가 CPU 메모리에 표시를 남기고, 장치를 잃으면 GPU가 마지막에 다다른 패스와 그 앞 패스들의 이름, 드라이버의 `VK_EXT_device_fault` 내용을 로그의 오류에 붙입니다.
+  플레이어의 PC에서도 늘 켜져 있고, 드라이버가 이유를 알려 주지 않으면 그 부분만 빠집니다.
+- **RenderDoc은 붙었을 때만** (`renderdoc.rs`): 엔진을 RenderDoc에서 시작하면 패스 이름과 Slang 소스가 저절로 들어가고, 켜는 옵션은 없습니다.
 - **GPU 구조체는 셰이더에 한 번만**: `engine/render/shaders/GpuTypes.slang`이 원본이고 `build.rs`가 Rust 구조체를 만듭니다.
   배치는 WGSL과 같은 표준(std430)이고, 모자란 여백은 `build.rs`가 넣습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
@@ -585,7 +588,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   창이 없으면 `sim_step`은 마지막 여덟 프레임만 그립니다: 앞에서 그리지 않은 틱의 파티클과 물결은 다음 그림에서 한꺼번에 계산합니다.
 - **엔티티 참조의 표기**: 엔진은 이름이 바뀌거나 겹쳐도 되도록 참조를 uuid로 잡고, 사람과 에이전트에게는 이름을 함께 보입니다.
   명령은 이름을 받아 uuid로 바꾸며, 이름이 하나로 정해지지 않으면 고르지 않고 거부합니다.
-- **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
+- **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`, 화면 속 물건마다의 그리는 값은 `perf_costs`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
   응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `show_components`·`schemas`, `engine_state`의 부분 이름).
 - **배치 알림** (`plana_runtime::placement`): 에이전트가 `entity_spawn`·`prefab_spawn`·`entity_patch`로 무언가를 놓거나 옮기면, 떠 있는 높이와 겹친 상대, 빠져나올 최단 이동을 같은 응답에 싣습니다.
@@ -869,8 +872,10 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
+| 비싼 라이트, 이펙트, 메시, 머티리얼 찾기 (멈춘 한 순간을 하나씩 빼고 다시 그려 비교) | 에이전트의 `perf_costs` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| GPU가 그림 하나를 그린 과정을 패스별로 보기 | `renderdoccmd capture --opt-hook-children target/debug/plana --game <이름> --editor`로 시작한 뒤 RenderDoc의 F12, 에이전트는 `renderdoc_capture` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |

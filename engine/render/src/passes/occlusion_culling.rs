@@ -117,7 +117,10 @@ impl OcclusionCulling {
         self.pyramid.reserve(gpu, pyramid.texels as usize);
         self.hidden.reserve(gpu, instance_count as usize);
         encoder.clear_buffer(&self.counts, 0, None);
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("cull hidden, early"),
+            ..Default::default()
+        });
         self.record_cull(gpu, &mut pass, shared, culling, OCCLUSION_PHASE_EARLY)
     }
 
@@ -136,7 +139,10 @@ impl OcclusionCulling {
             ("DepthPyramid", (&self.pyramid.buffer).into()),
         ];
         let group = self.build.bind(gpu, &own)?;
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("cull hidden, late"),
+            ..Default::default()
+        });
         pass.set_pipeline(&self.build.pipeline);
         pass.set_bind_group(OWN_GROUP, &group, &[]);
         let mut source = PyramidLevel {

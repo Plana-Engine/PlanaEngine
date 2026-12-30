@@ -14,9 +14,11 @@ use wgpu::Features;
 
 use crate::bind_groups::BindGroups;
 use crate::gpu_timer::FramesInFlight;
+use crate::pass_marks::{FrameEncoder, PassMarks};
 use crate::pipeline_cache::PipelineCacheFile;
 use crate::pipelines::{Fallbacks, GroupLayout, Samplers};
 use crate::reflection::{Binding, ModuleReflection};
+use crate::renderdoc;
 use crate::shaders::{ShaderName, ShaderSource};
 use crate::surface::{VSync, Window, WindowSurface, make_surface};
 use crate::vulkan;
@@ -51,6 +53,8 @@ pub struct Gpu {
     layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
     pipeline_cache: Option<PipelineCacheFile>,
     frames_in_flight: FramesInFlight,
+    /// `None` where the CPU cannot read them.
+    pass_marks: Option<Arc<PassMarks>>,
     /// What went wrong since the last `check`.
     fault: Arc<Mutex<Option<Error>>>,
 }
@@ -121,6 +125,9 @@ fn open_vulkan(validation: bool) -> wgpu::Instance {
     description.backends = wgpu::Backends::VULKAN;
     description.flags = if validation {
         wgpu::InstanceFlags::debugging()
+    } else if renderdoc::is_attached() {
+        // Names what a capture shows.
+        wgpu::InstanceFlags::DEBUG
     } else {
         wgpu::InstanceFlags::empty()
     };
@@ -227,6 +234,7 @@ impl Gpu {
                 note_fault(&faults, unusable(message));
             }
         });
+        let pass_marks = PassMarks::new(&device)?.map(Arc::new);
         let pipeline_cache = config
             .pipeline_cache_file
             .and_then(|file| PipelineCacheFile::open(&device, file));
@@ -249,6 +257,7 @@ impl Gpu {
             layouts: Mutex::default(),
             pipeline_cache,
             frames_in_flight: FramesInFlight::default(),
+            pass_marks,
             fault,
         })
     }
@@ -265,7 +274,31 @@ impl Gpu {
     /// a new `Gpu` can draw.
     pub fn check(&self) -> Result<()> {
         let mut fault = self.fault.lock().unwrap_or_else(PoisonError::into_inner);
-        fault.take().map_or(Ok(()), Err)
+        match fault.take() {
+            Some(fault) if fault.code == ErrorCode::DeviceLost => {
+                Err(self.explain_loss(&fault.message))
+            }
+            fault => fault.map_or(Ok(()), Err),
+        }
+    }
+
+    /// With what the driver knows of it, which may only be asked for a device that is lost.
+    fn explain_loss(&self, message: &str) -> Error {
+        let fault = vulkan::describe_fault(&self.device);
+        self.explain_stop(message, fault)
+    }
+
+    /// With where the graphics card stopped.
+    fn explain_stop(&self, message: &str, fault: Option<String>) -> Error {
+        let place = self.pass_marks.as_ref().map(|marks| marks.describe());
+        let message = std::iter::once(message.trim_end_matches('.').to_owned());
+        let message = message.chain(place).chain(fault);
+        unusable(message.collect::<Vec<_>>().join(". "))
+    }
+
+    /// For the commands of a frame whose passes a `GpuTimer` tells apart.
+    pub fn frame_encoder(&self) -> FrameEncoder {
+        FrameEncoder::new(&self.device, self.pass_marks.clone())
     }
 
     /// Waits until the graphics card is less than `FRAMES_IN_FLIGHT` frames behind. Takes what the last `submit` of the
@@ -285,6 +318,13 @@ impl Gpu {
         self.check()
     }
 
+    /// In place of `end_frame`: waits until the graphics card has nothing left to do.
+    pub fn finish_frame(&self, last_commands: Option<wgpu::SubmissionIndex>) -> Result<()> {
+        self.end_frame(last_commands)?;
+        self.poll(wgpu::PollType::wait_indefinitely())?;
+        self.check()
+    }
+
     /// Lets wgpu notice what the graphics card has finished. It panics on a lost device.
     pub(crate) fn poll(&self, poll: wgpu::PollType) -> Result<()> {
         let polled = catch_panic(|| self.device.poll(poll)).and_then(|polled| {
@@ -293,9 +333,8 @@ impl Gpu {
         polled.map(drop).or_else(|error| {
             self.check()?;
             let error = error.message;
-            Err(unusable(format!(
-                "The graphics device did not answer: {error}"
-            )))
+            let message = format!("The graphics device did not answer: {error}");
+            Err(self.explain_stop(&message, None))
         })
     }
 
