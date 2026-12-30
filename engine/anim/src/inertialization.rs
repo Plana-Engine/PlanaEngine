@@ -1,16 +1,12 @@
 //! Lets the difference to an old pose fade away on top of a new one, instead of blending two poses.
 
-use std::f32::consts::LN_2;
+use std::f32::consts::{LN_2, TAU};
+use std::mem::take;
 use std::ops::{Add, Mul, Sub};
 
 use plana_core::math::{Quat, Vec3};
 
 use crate::pose::JointTransform;
-
-const SETTLED_ROTATION_RAD: f32 = 1e-3;
-const SETTLED_TRANSLATION_M: f32 = 1e-4;
-const SETTLED_ROTATION_RAD_PER_SEC: f32 = 1e-2;
-const SETTLED_TRANSLATION_MPS: f32 = 1e-3;
 
 pub fn half_life_to_damping(half_life_sec: f32) -> f32 {
     4.0 * LN_2 / (half_life_sec.max(0.0) + 1e-5)
@@ -82,123 +78,152 @@ pub fn from_scaled_axis(scaled_axis: Vec3) -> Quat {
     }
 }
 
+/// What is left of an offset some time after it began to fade: the shares of the offset and of its velocity back then.
+/// Speed and acceleration have no step at the start or the end. A spring jerks a limb as it takes hold.
+pub fn fade_shares(elapsed_sec: f32, half_life_sec: f32) -> [f32; 2] {
+    const OFFSET_HALF_LIVES: f32 = 3.5;
+    /// A limb that keeps its old speed for longer swings far past any pose of the clips.
+    const VELOCITY_HALF_LIVES: f32 = 2.0;
+    if half_life_sec <= 0.0 {
+        return [0.0; 2];
+    }
+    let progress = |half_lives: f32| (elapsed_sec / (half_life_sec * half_lives)).min(1.0);
+    let (u, v) = (progress(OFFSET_HALF_LIVES), progress(VELOCITY_HALF_LIVES));
+    [
+        1.0 - u * u * u * (10.0 - u * (15.0 - u * 6.0)),
+        (v - v * v * v * (6.0 - v * (8.0 - v * 3.0))) * half_life_sec * VELOCITY_HALF_LIVES,
+    ]
+}
+
+/// How one joint leaves the old motion for the new one.
 #[derive(Clone, Copy, Debug, Default)]
-struct JointOffset {
+struct JointFade {
+    /// Goes on the way it moved, until the speed of the new motion is known.
+    leaving: JointTransform,
+    leaving_spin: Vec3,
+    leaving_velocity: Vec3,
     rotation: Vec3,
     rotation_velocity: Vec3,
     translation: Vec3,
     translation_velocity: Vec3,
+    half_life_sec: f32,
 }
 
-/// What of an old pose is still shown on top of the pose that plays.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum FadeStage {
+    #[default]
+    Begun,
+    KnowsNewPose,
+    KnowsNewSpeed,
+}
+
+/// What of an old motion is still shown on top of the one that plays.
 #[derive(Clone, Debug, Default)]
 pub struct Inertialization {
     pub active: bool,
-    joints: Vec<JointOffset>,
+    joints: Vec<JointFade>,
+    stage: FadeStage,
+    elapsed_sec: f32,
 }
 
-/// The poses on both sides of a change. A previous pose of another length is taken as unknown.
+/// The last two poses that were shown and the time between them. A previous pose of another length is taken as unknown.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct PoseChange<'a> {
-    pub shown: &'a [JointTransform],
-    pub previously_shown: &'a [JointTransform],
-    pub destination: &'a [JointTransform],
-    pub previous_destination: &'a [JointTransform],
+pub struct ShownMotion<'a> {
+    pub pose: &'a [JointTransform],
+    pub previous_pose: &'a [JointTransform],
     pub delta_sec: f32,
-    /// `previously_shown` leaves out how the difference to an older pose faded meanwhile.
-    pub adds_last_fade: bool,
 }
 
 impl Inertialization {
-    pub fn begin(&mut self, change: PoseChange) {
-        let joint_count = change.destination.len();
-        if change.shown.len() != joint_count || joint_count == 0 {
+    /// `joint_half_life_sec` holds one for each joint, or nothing: then all take `half_life_sec`.
+    pub fn begin(&mut self, shown: ShownMotion, joint_half_life_sec: &[f32], half_life_sec: f32) {
+        let moved = shown.previous_pose.len() == shown.pose.len() && shown.delta_sec > 1e-5;
+        *self = Self {
+            active: !shown.pose.is_empty(),
+            joints: take(&mut self.joints),
+            ..Self::default()
+        };
+        self.joints.clear();
+        self.joints
+            .extend(shown.pose.iter().enumerate().map(|(joint, &leaving)| {
+                let (spin, velocity) = if moved {
+                    offset_between(shown.previous_pose[joint], leaving)
+                } else {
+                    (Vec3::ZERO, Vec3::ZERO)
+                };
+                JointFade {
+                    leaving,
+                    leaving_spin: spin / shown.delta_sec.max(1e-5),
+                    leaving_velocity: velocity / shown.delta_sec.max(1e-5),
+                    half_life_sec: *joint_half_life_sec.get(joint).unwrap_or(&half_life_sec),
+                    ..JointFade::default()
+                }
+            }));
+    }
+
+    /// Lays what is left of the old motion over the pose of the new one, `delta_sec` after the last one.
+    pub fn apply(&mut self, pose: &mut [JointTransform], delta_sec: f32) {
+        if !self.active || self.joints.len() != pose.len() {
             self.active = false;
             return;
         }
-        let has_velocity = change.previously_shown.len() == joint_count && change.delta_sec > 1e-5;
-        let destination_moves = has_velocity && change.previous_destination.len() == joint_count;
-        let base = if destination_moves {
-            change.previous_destination
+        if self.stage == FadeStage::KnowsNewSpeed {
+            self.elapsed_sec += delta_sec;
         } else {
-            change.destination
-        };
-        let fades = change.adds_last_fade && self.active && self.joints.len() == joint_count;
-        self.joints.resize(joint_count, JointOffset::default());
-        for (joint, last) in self.joints.iter_mut().enumerate() {
-            let (shown, base) = (change.shown[joint], base[joint]);
-            let mut offset = JointOffset {
-                rotation: to_scaled_axis(shown.rotation * base.rotation.inverse()),
-                translation: shown.translation - base.translation,
-                ..JointOffset::default()
-            };
-            if has_velocity {
-                let per_sec = 1.0 / change.delta_sec;
-                let (turned, moved) = step_between(change.previously_shown[joint], shown);
-                offset.rotation_velocity = turned * per_sec;
-                offset.translation_velocity = moved * per_sec;
-                if destination_moves {
-                    let (turned, moved) = step_between(base, change.destination[joint]);
-                    offset.rotation_velocity -= turned * per_sec;
-                    offset.translation_velocity -= moved * per_sec;
-                }
+            for (joint, destination) in self.joints.iter_mut().zip(&*pose) {
+                joint.leave_for(*destination, self.stage, delta_sec);
             }
-            if fades {
-                offset.rotation_velocity += last.rotation_velocity;
-                offset.translation_velocity += last.translation_velocity;
+            if delta_sec > 0.0 && self.stage == FadeStage::KnowsNewPose {
+                self.elapsed_sec = delta_sec;
+                self.stage = FadeStage::KnowsNewSpeed;
+            } else if delta_sec > 0.0 {
+                self.stage = FadeStage::KnowsNewPose;
             }
-            *last = offset;
         }
-        self.active = true;
-    }
-
-    /// `joint_half_life_sec` holds one for each joint, or nothing: then all take `half_life_sec`.
-    pub fn step(&mut self, joint_half_life_sec: &[f32], half_life_sec: f32, delta_sec: f32) {
-        if !self.active || delta_sec.is_nan() || delta_sec <= 0.0 {
-            return;
-        }
-        let per_joint = joint_half_life_sec.len() == self.joints.len();
-        let mut settled = true;
-        for (index, joint) in self.joints.iter_mut().enumerate() {
-            let half_life = if per_joint {
-                joint_half_life_sec[index]
-            } else {
-                half_life_sec
-            };
-            decay_spring(
-                &mut joint.rotation,
-                &mut joint.rotation_velocity,
-                half_life,
-                delta_sec,
-            );
-            decay_spring(
-                &mut joint.translation,
-                &mut joint.translation_velocity,
-                half_life,
-                delta_sec,
-            );
-            settled &= joint.rotation.length() < SETTLED_ROTATION_RAD
-                && joint.rotation_velocity.length() < SETTLED_ROTATION_RAD_PER_SEC
-                && joint.translation.length() < SETTLED_TRANSLATION_M
-                && joint.translation_velocity.length() < SETTLED_TRANSLATION_MPS;
-        }
-        self.active = !settled;
-    }
-
-    pub fn apply(&self, pose: &mut [JointTransform]) {
-        if !self.active || self.joints.len() != pose.len() {
-            return;
-        }
-        for (shown, offset) in pose.iter_mut().zip(&self.joints) {
-            shown.rotation = (from_scaled_axis(offset.rotation) * shown.rotation).normalize();
-            shown.translation += offset.translation;
+        self.active = false;
+        for (shown, joint) in pose.iter_mut().zip(&self.joints) {
+            let [start, velocity] = fade_shares(self.elapsed_sec, joint.half_life_sec);
+            self.active |= start > 0.0;
+            let rotation = joint.rotation * start + joint.rotation_velocity * velocity;
+            shown.rotation = (from_scaled_axis(rotation) * shown.rotation).normalize();
+            shown.translation += joint.translation * start + joint.translation_velocity * velocity;
         }
     }
 }
 
-fn step_between(from: JointTransform, to: JointTransform) -> (Vec3, Vec3) {
+impl JointFade {
+    fn leave_for(&mut self, destination: JointTransform, stage: FadeStage, delta_sec: f32) {
+        let spin = from_scaled_axis(self.leaving_spin * delta_sec);
+        self.leaving.rotation = (spin * self.leaving.rotation).normalize();
+        self.leaving.translation += self.leaving_velocity * delta_sec;
+        let (rotation, translation) = offset_between(destination, self.leaving);
+        if stage == FadeStage::Begun {
+            (self.rotation, self.translation) = (rotation, translation);
+        } else if delta_sec > 0.0 {
+            let rotation = same_way_round(rotation, self.rotation);
+            self.rotation_velocity = (rotation - self.rotation) / delta_sec;
+            self.translation_velocity = (translation - self.translation) / delta_sec;
+        }
+    }
+}
+
+fn offset_between(from: JointTransform, to: JointTransform) -> (Vec3, Vec3) {
     (
         to_scaled_axis(to.rotation * from.rotation.inverse()),
         to.translation - from.translation,
     )
+}
+
+/// The short way around flips at half a turn: the other way around, where that is nearer to `other`.
+fn same_way_round(scaled_axis: Vec3, other: Vec3) -> Vec3 {
+    let angle = scaled_axis.length();
+    if angle < 1e-4 || scaled_axis.dot(other) >= 0.0 {
+        return scaled_axis;
+    }
+    let around = scaled_axis * (1.0 - TAU / angle);
+    if around.distance(other) < scaled_axis.distance(other) {
+        around
+    } else {
+        scaled_axis
+    }
 }

@@ -11,9 +11,9 @@ use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
 use crate::evaluation::{EntityPlace, WorkItem};
 use crate::graph::{AnimationGraph, Foot, MotionMatchingDescription};
-use crate::inertialization::{PoseChange, share_left};
+use crate::inertialization::share_left;
 use crate::locomotion_pose::{
-    feature_joints, hips_and_feet, land_clip_starts_to_fade, start_transition, step_pose_back,
+    feature_joints, hips_and_feet, land_clip_starts_to_fade, start_transition,
 };
 use crate::motion::{
     ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, LastSearch, MotionDatabase,
@@ -70,17 +70,13 @@ impl<'a> Matching<'a> {
         root.remove_from(skeleton, hips, model_matrices, pose);
     }
 
-    /// Where the root is at the start and at the end of the part of the clip that one tick plays.
+    /// Where the root is at the start and at the end of the part of the clip that one tick plays. At the very start of a
+    /// clip it is the tick after.
     fn step_of(&self, at: ClipMoment, clip_delta_sec: f32) -> [MotionRoot; 2] {
-        step_ending_at(at.time_sec, clip_delta_sec)
+        let from_sec = (at.time_sec - clip_delta_sec).max(0.0);
+        [from_sec, from_sec + clip_delta_sec]
             .map(|time_sec| self.database.root_at(at.clip, time_sec))
     }
-}
-
-/// The part of the clip that one tick plays. At the very start of a clip it is the tick after.
-fn step_ending_at(clip_time_sec: f32, step_sec: f32) -> [f32; 2] {
-    let from_sec = (clip_time_sec - step_sec).max(0.0);
-    [from_sec, from_sec + step_sec]
 }
 
 fn ground_of(position: WorldPosition) -> DVec2 {
@@ -309,7 +305,6 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
     let velocity_mps = item.input.local_move_velocity_xz_mps / motion.gait_scale.speed();
     let wall_ahead_m = (item.input.wall_ahead_m).map(|wall_m| wall_m / motion.gait_scale.travel);
     motion.situation = motion.situation.next(velocity_mps, &goal, wall_ahead_m);
-    motion.jump_pending = false;
     if settings.weights.past_trajectory_weight > 0.0 {
         trajectory.past = motion.history.past(motion.gait_scale.travel);
     }
@@ -343,7 +338,12 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
             playing,
             shown,
         };
-        search.jump_to_better_frame(&mut item.run.motion_matching)
+        let jump_count = item.run.motion_matching.jump_count;
+        let frame = search.jump_to_better_frame(&mut item.run.motion_matching);
+        if item.run.motion_matching.jump_count != jump_count {
+            start_transition(item);
+        }
+        frame
     } else {
         playing.frame
     };
@@ -573,8 +573,6 @@ impl Search<'_> {
             .map_or(0.0, |(at, compared)| {
                 at.time_sec - frames[compared].time_sec
             });
-        motion.jump_pending = true;
-        motion.jump_from = self.playing.clip;
         motion.playing = Some(ClipMoment {
             clip: target.clip,
             time_sec: (target.time_sec + past_frame_sec).max(0.0),
@@ -595,51 +593,6 @@ impl Search<'_> {
             }
         });
     }
-}
-
-pub fn jumps_between_motions(item: &WorkItem) -> bool {
-    let motion = &item.run.motion_matching;
-    motion.jump_pending
-        && motion.jump_from.is_some()
-        && motion.playing.is_some()
-        && item.playback_delta_sec > 0.0
-}
-
-/// Both clips move through the jump, so the pose blends from the step of the left clip to that of the entered one.
-pub fn begin_motion_jump_inertialization(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let motion = &item.run.motion_matching;
-    let (Some(matching), Some(left), Some(entered)) =
-        (Matching::of(item), motion.jump_from, motion.playing)
-    else {
-        return;
-    };
-    let mut clip_now = take(&mut scratch.pose_a);
-    let mut clip_previous = take(&mut scratch.pose_b);
-    let mut left_previous = take(&mut scratch.pose_c);
-    let mut entered_previous = take(&mut scratch.pose_d);
-    let step_sec = item.playback_delta_sec * motion.playback();
-    let mut step_back = |at: ClipMoment, shown: &[JointTransform], previous: &mut Vec<_>| {
-        let [from, to] =
-            step_ending_at(at.time_sec, step_sec).map(|time_sec| ClipMoment { time_sec, ..at });
-        matching.sample(item, to, &mut clip_now, scratch);
-        matching.sample(item, from, &mut clip_previous, scratch);
-        step_pose_back(&clip_now, &clip_previous, shown, previous);
-    };
-    step_back(left, &item.run.base_poses, &mut left_previous);
-    step_back(entered, &item.mesh_run.local_poses, &mut entered_previous);
-    let run = &mut *item.run;
-    run.inertialization.begin(PoseChange {
-        shown: &run.base_poses,
-        previously_shown: &left_previous,
-        destination: &item.mesh_run.local_poses,
-        previous_destination: &entered_previous,
-        delta_sec: item.playback_delta_sec,
-        adds_last_fade: true,
-    });
-    scratch.pose_a = clip_now;
-    scratch.pose_b = clip_previous;
-    scratch.pose_c = left_previous;
-    scratch.pose_d = entered_previous;
 }
 
 pub(crate) fn sample_motion_matching_pose(

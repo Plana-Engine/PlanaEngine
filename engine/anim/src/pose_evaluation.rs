@@ -1,5 +1,7 @@
 //! What a character goes through in one tick, from the state it is in to the pose it shows.
 
+use std::mem::take;
+
 use plana_asset::humanoid::ExpressionPreset;
 use plana_core::math::{FloatExt, Mat4, Quat, Vec3, extract_rotation};
 use plana_core::string_id::StringId;
@@ -9,7 +11,7 @@ use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, Posture};
 use crate::evaluation::{Player, Posing, RootMotionSpan, WorkItem};
 use crate::graph::upper_body_mask;
-use crate::inertialization::PoseChange;
+use crate::inertialization::ShownMotion;
 use crate::locomotion_adjustment::LocomotionAdjustmentState;
 use crate::locomotion_pose::{
     advance_graph, blend_land_pose, choose_moving_state_clip, end_landing, leave_landing_early,
@@ -18,10 +20,7 @@ use crate::locomotion_pose::{
 };
 use crate::mmd_rig_solver::{apply_appends_again, sample_mmd_ik_enabled, solve_mmd_rig};
 use crate::motion::{MotionRoot, RootHistory, TrajectoryState};
-use crate::motion_matching_pose::{
-    advance_motion_matching, begin_motion_jump_inertialization, jumps_between_motions,
-    predict_trajectory,
-};
+use crate::motion_matching_pose::{advance_motion_matching, predict_trajectory};
 use crate::pose::{compute_model_matrices, compute_skinning_matrices};
 use crate::pose_adjustment::{
     advance_upper_body_layer, apply_locomotion_adjustments, apply_look_at_and_hand_ik,
@@ -125,9 +124,6 @@ fn leave_out_pose(item: &mut WorkItem) {
         item.run.locomotion.fall_speed_mps = fall_speed_mps;
     }
     if item.posing == Posing::NextTick {
-        if jumps_between_motions(item) && !item.run.pending_inertialization {
-            start_transition(item);
-        }
         return;
     }
     // Shown again, it starts from the pose it has then, as after a teleport.
@@ -138,7 +134,6 @@ fn leave_out_pose(item: &mut WorkItem) {
     };
     run.base_poses.clear();
     run.previous_base_poses.clear();
-    run.frozen_transition_pose.clear();
     run.pending_inertialization = false;
     run.inertialization.active = false;
     if let Some(spring) = &mut item.spring {
@@ -244,11 +239,10 @@ fn advance_clocks(item: &mut WorkItem) {
 }
 
 fn switch_to_target_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let shown = item.last_base_pose().to_vec();
+    start_transition(item);
     let run = &mut *item.run;
     run.full_body_montage_restarts = false;
-    run.frozen_transition_pose = shown;
-    run.pending_inertialization = !item.mesh_run.local_poses.is_empty();
+    run.shown_air_fraction = None;
     let landed = run.active_state != Posture::Grounded && run.target_state == Posture::Grounded;
     if landed && run.state_moving_clip.is_some() {
         match_phase_to_shown_pose(item, scratch);
@@ -290,7 +284,8 @@ fn use_moving_state_clip(item: &mut WorkItem) {
 
 /// The pose of the clips, with what an old pose leaves on it, the upper body layer and the rig of an MMD model.
 fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    keep_previous_base_pose(item);
+    let half_lives = &mut scratch.joint_half_life_sec;
+    leave_last_pose(item, half_lives);
     item.cache.last_active_clip_path.clear();
     match item.animated.as_ref().map(|animated| &animated.player) {
         Some(Player::Clip(_)) => sample_played_clip(item, scratch),
@@ -305,7 +300,9 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         show_pending_step(item, scratch);
     }
 
-    blend_transition(item, scratch);
+    item.run
+        .inertialization
+        .apply(&mut item.mesh_run.local_poses, item.pose_playback_delta_sec);
     item.run.base_poses.clone_from(&item.mesh_run.local_poses);
     offset_from_entity(item, scratch);
     apply_upper_body_layer(item, scratch);
@@ -318,18 +315,33 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         run.motion_matching.jump_count + run.motion_matching.source_switch_count;
 }
 
-/// The two last poses tell how the shown character moves.
-fn keep_previous_base_pose(item: &mut WorkItem) {
-    if item.pose_playback_delta_sec <= 0.0 {
+/// The two last poses tell how the shown character moves. A new motion takes over from there.
+fn leave_last_pose(item: &mut WorkItem, joint_half_life_sec: &mut Vec<f32>) {
+    let starts = take(&mut item.run.pending_inertialization);
+    if starts && item.held_by_tools {
+        item.run.inertialization.active = false;
+        item.run.previous_base_poses.clear();
         return;
     }
-    if !item.run.pending_inertialization {
-        let mut previous = std::mem::take(&mut item.run.previous_base_poses);
+    if starts {
+        let half_life_sec = transition_half_life_sec(item);
+        spread_half_life(item, half_life_sec, joint_half_life_sec);
+        let run = &mut *item.run;
+        let shown = ShownMotion {
+            pose: &run.base_poses,
+            previous_pose: &run.previous_base_poses,
+            delta_sec: run.since_previous_base_pose_sec,
+        };
+        run.inertialization
+            .begin(shown, joint_half_life_sec, half_life_sec);
+    }
+    if item.pose_playback_delta_sec > 0.0 {
+        let mut previous = take(&mut item.run.previous_base_poses);
         previous.clear();
         previous.extend_from_slice(item.last_base_pose());
         item.run.previous_base_poses = previous;
+        item.run.since_previous_base_pose_sec = item.pose_playback_delta_sec;
     }
-    item.run.since_previous_base_pose_sec = item.pose_playback_delta_sec;
 }
 
 /// A character goes on as it stands until its next clip is loaded, instead of showing the bind pose.
@@ -407,42 +419,13 @@ fn finish_full_body_montage(item: &mut WorkItem) {
     item.run.full_body_montage = next;
 }
 
-fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    if item.held_by_tools
-        && (item.run.motion_matching.jump_pending || item.run.pending_inertialization)
-    {
-        item.run.inertialization.active = false;
-        item.run.previous_base_poses.clear();
-        item.run.pending_inertialization = false;
-        item.run.motion_matching.jump_pending = false;
-    }
-    if jumps_between_motions(item) && !item.run.pending_inertialization {
-        begin_motion_jump_inertialization(item, scratch);
-    }
-    let delta_sec = item.pose_playback_delta_sec;
-    let run = &mut *item.run;
-    run.motion_matching.jump_pending = false;
-    if run.pending_inertialization {
-        run.inertialization.begin(PoseChange {
-            shown: &run.frozen_transition_pose,
-            previously_shown: &run.previous_base_poses,
-            destination: &item.mesh_run.local_poses,
-            previous_destination: &[],
-            delta_sec,
-            adds_last_fade: false,
-        });
-        run.previous_base_poses
-            .clone_from(&run.frozen_transition_pose);
-        run.pending_inertialization = false;
-    }
-    let half_life_sec = transition_half_life_sec(item);
-    let joint_half_life_sec = &mut scratch.joint_half_life_sec;
+/// The upper body may take longer than the legs. Fills in nothing when it does not.
+fn spread_half_life(item: &WorkItem, half_life_sec: f32, joint_half_life_sec: &mut Vec<f32>) {
     joint_half_life_sec.clear();
     let upper_body_half_life_sec = item
         .motion_settings()
         .map_or(0.0, |settings| settings.upper_body_pose_jump_half_life_sec);
     if let Some(animated) = &item.animated
-        && item.run.inertialization.active
         && !item.run.turn_around.started_last_transition()
         && upper_body_half_life_sec > 0.0
     {
@@ -454,13 +437,10 @@ fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {
             layer.chest_feather_weight,
             joint_half_life_sec,
         );
-        for value in &mut *joint_half_life_sec {
+        for value in joint_half_life_sec {
             *value = half_life_sec.lerp(upper_body_half_life_sec, *value);
         }
     }
-    let blend = &mut item.run.inertialization;
-    blend.step(joint_half_life_sec, half_life_sec, delta_sec);
-    blend.apply(&mut item.mesh_run.local_poses);
 }
 
 fn transition_half_life_sec(item: &WorkItem) -> f32 {

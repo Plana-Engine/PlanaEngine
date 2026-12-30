@@ -121,7 +121,6 @@ pub struct AnimatorRuntime {
     pub active_upper_body_layer: Option<StringId>,
 
     #[field(skip)]
-    pub frozen_transition_pose: Vec<JointTransform>,
     // The pose of the clips alone. The adjustments start from it, so that they never add up.
     #[field(skip)]
     pub base_poses: Vec<JointTransform>,
@@ -131,6 +130,8 @@ pub struct AnimatorRuntime {
     #[field(skip)]
     pub inertialization: Inertialization,
     pub pending_inertialization: bool,
+    /// How far into the clip of the air the character is.
+    pub shown_air_fraction: Option<f32>,
     #[field(skip)]
     pub pose_output: LocomotionPoseOutput,
     #[field(skip)]
@@ -209,7 +210,6 @@ impl AnimatorRuntime {
     /// Forgets what the character showed on another skeleton; its clock and its state go on.
     pub fn forget_poses(&mut self) {
         self.reset_grounded_motion();
-        self.frozen_transition_pose.clear();
         self.base_poses.clear();
         self.previous_base_poses.clear();
         self.turn_around = TurnAroundState::default();

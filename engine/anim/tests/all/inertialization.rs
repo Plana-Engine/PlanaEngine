@@ -1,8 +1,9 @@
 use std::f32::consts::PI;
+use std::slice;
 
 use plana_anim::components::{AnimationRagdollPoseRequest, Posture, RagdollLimbPose};
 use plana_anim::inertialization::{
-    Inertialization, PoseChange, damp_spring, decay_spring, from_scaled_axis, to_scaled_axis,
+    Inertialization, ShownMotion, damp_spring, decay_spring, from_scaled_axis, to_scaled_axis,
 };
 use plana_anim::pose::JointTransform;
 use plana_anim::runtime::SkinnedMeshRuntime;
@@ -28,17 +29,26 @@ fn turned(angle_rad: f32) -> JointTransform {
         ..JointTransform::default()
     }
 }
-fn shown_on(state: &Inertialization, destination: &[JointTransform]) -> Vec<JointTransform> {
-    let mut pose = destination.to_vec();
-    state.apply(&mut pose);
-    pose
-}
-fn begun(change: PoseChange) -> Inertialization {
-    let mut state = Inertialization::default();
-    state.begin(PoseChange {
-        delta_sec: TICK_SEC,
-        ..change
+/// The poses shown over a motion that goes through `destinations`, one a tick.
+fn shown_over(
+    state: &mut Inertialization,
+    destinations: &[Vec<JointTransform>],
+) -> Vec<Vec<JointTransform>> {
+    let shown = destinations.iter().map(|destination| {
+        let mut pose = destination.clone();
+        state.apply(&mut pose, TICK_SEC);
+        pose
     });
+    shown.collect()
+}
+fn left_from(previous_pose: &[JointTransform], pose: &[JointTransform]) -> Inertialization {
+    let mut state = Inertialization::default();
+    let shown = ShownMotion {
+        pose,
+        previous_pose,
+        delta_sec: TICK_SEC,
+    };
+    state.begin(shown, &[], HALF_LIFE_SEC);
     state
 }
 
@@ -91,117 +101,97 @@ fn a_rotation_goes_through_a_scaled_axis_the_short_way() {
 }
 
 #[test]
-fn a_new_pose_starts_from_the_shown_one_and_settles() {
-    let previous = [turned(0.38), moved(0.0, 0.99, 0.0)];
-    let shown = [turned(0.40), moved(0.0, 1.0, 0.0)];
-    let destination = [turned(-0.6), moved(0.0, 0.8, 0.1)];
-    let change = PoseChange {
-        shown: &shown,
-        previously_shown: &previous,
-        destination: &destination,
-        ..PoseChange::default()
-    };
-    let mut state = begun(change);
+fn a_new_motion_starts_from_the_shown_pose_and_settles() {
+    let shown = [turned(0.4), moved(0.0, 1.0, 0.0)];
+    let destination = vec![turned(-0.6), moved(0.0, 0.8, 0.1)];
+    let mut state = left_from(&[], &shown);
     assert!(state.active);
-    let first = shown_on(&state, &destination);
-    assert!(angle_rad(first[0].rotation, shown[0].rotation) < 1e-5);
-    assert!(distance(first[1].translation, shown[1].translation) < 1e-6);
-
-    state.step(&[], HALF_LIFE_SEC, TICK_SEC);
-    let second = shown_on(&state, &destination);
-    assert!(second[1].translation.y > shown[1].translation.y - 0.05);
-    assert!(angle_rad(second[0].rotation, shown[0].rotation) < 0.15);
-
-    for _ in 0..60 {
-        state.step(&[], HALF_LIFE_SEC, TICK_SEC);
+    let mut paused = destination.clone();
+    state.apply(&mut paused, 0.0);
+    let poses = shown_over(&mut state, &vec![destination.clone(); 60]);
+    for pose in [&paused, &poses[0]] {
+        assert!(angle_rad(pose[0].rotation, shown[0].rotation) < 1e-5);
+        assert!(distance(pose[1].translation, shown[1].translation) < 1e-6);
     }
     assert!(!state.active);
-    assert_eq!(shown_on(&state, &destination), destination);
+    assert_eq!(poses[59], destination);
 
-    let mut state = begun(change);
-    state.step(&[], HALF_LIFE_SEC, TICK_SEC * 3.0);
-    let half_way = shown_on(&state, &destination);
-    let restarted = begun(PoseChange {
-        shown: &half_way,
-        destination: &previous,
-        ..PoseChange::default()
-    });
-    let again = shown_on(&restarted, &previous);
-    assert!(angle_rad(again[0].rotation, half_way[0].rotation) < 1e-5);
+    let mut of_another_skeleton = left_from(&[], &[JointTransform::default(); 3]);
+    assert_eq!(
+        shown_over(&mut of_another_skeleton, slice::from_ref(&destination))[0],
+        destination
+    );
+    assert!(!of_another_skeleton.active);
+}
 
-    let of_another_skeleton = [JointTransform::default(); 3];
-    let mismatched = begun(PoseChange {
-        destination: &of_another_skeleton,
-        ..change
-    });
-    assert!(!mismatched.active);
+/// How far the speed of a joint may change within one tick, as a share of the speed.
+fn largest_kink(before: [f32; 2], shown: &[f32]) -> f32 {
+    let path: Vec<f32> = before.into_iter().chain(shown.iter().copied()).collect();
+    let speed = path[1] - path[0];
+    let kinks = path.windows(3).map(|at| at[2] - 2.0 * at[1] + at[0]);
+    kinks.map(|kink| (kink / speed).abs()).fold(0.0, f32::max)
 }
 
 #[test]
-fn a_change_between_two_moving_poses_keeps_the_shown_speed() {
-    let step_m = 0.6 * TICK_SEC;
-    let at = |steps: f32| [moved(0.0, 0.0, steps * step_m)];
-    let steps_m = |previous_destination: &[JointTransform]| {
-        let mut state = begun(PoseChange {
-            shown: &at(0.0),
-            previously_shown: &at(-1.0),
-            destination: &at(1.0),
-            previous_destination,
-            ..PoseChange::default()
-        });
-        let mut shown_z = |destination: f32| {
-            state.step(&[], HALF_LIFE_SEC, TICK_SEC);
-            shown_on(&state, &at(destination))[0].translation.z
-        };
-        let (first, second) = (shown_z(1.0), shown_z(2.0));
-        [first, second - first]
-    };
-    for step in steps_m(&at(0.0)) {
-        assert_near(step, step_m, step_m * 0.01);
+fn a_change_between_two_moving_poses_has_no_jerk() {
+    let step_m = 0.03;
+    for destination_steps in [2.0, 0.0, -1.0_f32] {
+        let mut state = left_from(&[moved(0.0, 0.0, -step_m)], &[moved(0.0, 0.0, 0.0)]);
+        let destinations: Vec<_> = (0..30)
+            .map(|tick| {
+                vec![moved(
+                    0.0,
+                    0.0,
+                    0.05 + tick as f32 * destination_steps * step_m,
+                )]
+            })
+            .collect();
+        let shown = shown_over(&mut state, &destinations);
+        let z: Vec<f32> = shown.iter().map(|pose| pose[0].translation.z).collect();
+        assert_near(z[0], step_m, 5e-4);
+        let kink = largest_kink([-step_m, 0.0], &z);
+        let change = (destination_steps - 1.0).abs();
+        assert!(kink < change * 0.75, "{destination_steps}: {kink}");
     }
-    assert!(steps_m(&[])[1] > step_m * 1.25);
 }
 
 #[test]
-fn a_change_while_an_older_one_fades_keeps_the_shown_speed() {
-    let still = [JointTransform::default()];
-    let mut state = begun(PoseChange {
-        shown: &[moved(0.0, 0.0, 0.3)],
-        destination: &still,
-        ..PoseChange::default()
-    });
-    let next_z = |state: &mut Inertialization| {
-        state.step(&[], HALF_LIFE_SEC, TICK_SEC);
-        shown_on(state, &still)[0].translation.z
-    };
-    let before = [0, 1, 2, 3].map(|_| next_z(&mut state));
-    let step_m = before[3] - before[2];
-    let shown = shown_on(&state, &still);
-    state.begin(PoseChange {
-        shown: &shown,
-        previously_shown: &shown,
-        destination: &still,
-        previous_destination: &still,
-        delta_sec: TICK_SEC,
-        adds_last_fade: true,
-    });
-    assert_near(next_z(&mut state) - before[3], step_m, step_m.abs() * 0.25);
+fn a_change_between_poses_almost_half_a_turn_apart_keeps_the_shown_speed() {
+    let step_rad = 0.1;
+    let mut state = left_from(&[turned(3.0 - step_rad)], &[turned(3.0)]);
+    let shown = shown_over(&mut state, &vec![vec![turned(0.0)]; 2]);
+    let mut previous = turned(3.0);
+    for pose in shown {
+        let step = to_scaled_axis(pose[0].rotation * previous.rotation.inverse());
+        assert!(step.x > step_rad * 0.5 && step.x < step_rad * 1.1, "{step}");
+        previous = pose[0];
+    }
+}
+
+#[test]
+fn a_change_while_an_older_one_fades_has_no_jerk() {
+    let still = vec![JointTransform::default()];
+    let mut state = left_from(&[], &[moved(0.0, 0.0, 0.3)]);
+    let before = shown_over(&mut state, &vec![still.clone(); 5]);
+    let mut state = left_from(&before[3], &before[4]);
+    let after = shown_over(&mut state, &vec![still; 30]);
+    let z = |pose: &Vec<JointTransform>| pose[0].translation.z;
+    let after: Vec<f32> = after.iter().map(z).collect();
+    assert!(largest_kink([z(&before[3]), z(&before[4])], &after) < 0.5);
 }
 
 #[test]
 fn each_joint_may_fade_with_its_own_half_life() {
     let shown = [moved(0.1, 0.0, 0.0); 2];
-    let destination = [JointTransform::default(); 2];
     let left_after = |joint_half_life_sec: &[f32]| {
-        let mut state = begun(PoseChange {
-            shown: &shown,
-            destination: &destination,
-            ..PoseChange::default()
-        });
-        for _ in 0..15 {
-            state.step(joint_half_life_sec, HALF_LIFE_SEC, TICK_SEC);
-        }
-        shown_on(&state, &destination)
+        let mut state = Inertialization::default();
+        let shown = ShownMotion {
+            pose: &shown,
+            ..ShownMotion::default()
+        };
+        state.begin(shown, joint_half_life_sec, HALF_LIFE_SEC);
+        let poses = shown_over(&mut state, &vec![vec![JointTransform::default(); 2]; 15]);
+        poses[14]
             .iter()
             .map(|joint| joint.translation.x)
             .collect::<Vec<_>>()
