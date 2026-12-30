@@ -6,10 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rayon::prelude::*;
+
 use crate::asset_path::SCENE_SUFFIX;
 use crate::bail;
 use crate::error::{Error, Result, ResultContext as _};
-use crate::files::Files;
+use crate::files::{Files, parse_json};
 use crate::json::Json;
 use crate::json_object;
 use crate::names::file_name;
@@ -142,8 +144,8 @@ fn name_files(entries: &[Json]) -> Vec<String> {
     tops.iter().map(name_file).collect()
 }
 
-fn read_entity_file(files: &dyn Files, path: &str) -> Result<Vec<Json>> {
-    let mut file = files.read_json(path)?;
+fn parse_entity_file(path: &str, bytes: Result<Vec<u8>>) -> Result<Vec<Json>> {
+    let mut file = parse_json(path, &bytes?)?;
     let is_known = file.members().keys().eq(["entities"]);
     match file.get_mut("entities") {
         Some(Json::Array(entries)) if is_known => Ok(std::mem::take(entries)),
@@ -206,8 +208,13 @@ pub fn read_scene(files: &dyn Files, path: &str) -> Result<Json> {
     let entity_files = files.list(&folder, ENTITY_SUFFIX);
     let mut entries = Vec::new();
     let mut paths = Vec::new();
-    for file in &entity_files {
-        entries.append(&mut read_entity_file(files, file)?);
+    let read = files.read_all(&entity_files).into_par_iter();
+    let parsed: Vec<_> = read
+        .zip(&entity_files)
+        .map(|(bytes, file)| parse_entity_file(file, bytes))
+        .collect();
+    for (file, in_file) in entity_files.iter().zip(parsed) {
+        entries.append(&mut in_file?);
         paths.resize(entries.len(), file.as_str());
     }
     check_places(&folder, &entries, &paths)?;

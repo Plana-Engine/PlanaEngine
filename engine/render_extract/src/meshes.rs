@@ -1,12 +1,13 @@
 //! Meshes without a skeleton.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use plana_anim::components::SkinnedMesh;
 use plana_asset::builtin_primitives::CHECKER_MATERIAL_PATH;
 use plana_asset::fracture::{Fracture, fracture_key};
 use plana_asset::mesh::Mesh as MeshAsset;
-use plana_core::math::Vec3;
+use plana_core::math::{Mat4, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::breakable::Breakable;
 use plana_physics::physics_world::{DrawnPiece, PhysicsWorld};
@@ -15,6 +16,7 @@ use plana_render::scene::{
     BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject, ShadingOverride,
 };
 use plana_world::SystemParam;
+use plana_world::changes::SeenChanges;
 use plana_world::components::{
     Camera, GlobalTransform, GlobalVisibility, MaterialOverride, Mesh, RuntimeSpawned,
     ShadingModelOverride,
@@ -22,6 +24,7 @@ use plana_world::components::{
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
 use plana_world::world::params::Res;
+use rustc_hash::FxHashMap;
 
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems, each_visible, placement_of};
 use crate::ground_cover::GrowingThings;
@@ -35,11 +38,13 @@ type RigidMesh = (
     &'static Mesh,
     Option<&'static MaterialOverride>,
 );
+type Names = (&'static Mesh, Option<&'static MaterialOverride>);
 type PlainCamera = (Without<RuntimeSpawned>, Without<Mesh>, Without<SkinnedMesh>);
 
 #[derive(SystemParam)]
 pub(crate) struct RigidMeshes<'w> {
     meshes: Query<'w, RigidMesh, Without<SkinnedMesh>>,
+    names: Query<'w, Names>,
     cameras: Query<
         'w,
         (
@@ -54,13 +59,77 @@ pub(crate) struct RigidMeshes<'w> {
     breakables: Query<'w, (&'static GlobalVisibility, &'static Mesh), With<Breakable>>,
 }
 
+/// One of the meshes of a model, or the one mesh that a path names.
+struct NamedPart {
+    mesh: StringId,
+    mesh_to_model: Option<Mat4>,
+}
+
+/// What the paths in the components of an entity name.
+struct NamedMesh {
+    path: StringId,
+    material: Option<StringId>,
+    builtin: Option<BuiltinMesh>,
+    is_skinned: bool,
+    parts: Arc<[NamedPart]>,
+}
+
+/// Remembers what paths name, as nearly all stay the same from frame to frame.
+#[derive(Default)]
+pub(crate) struct NamedMeshes {
+    seen: SeenChanges,
+    manifest_revision: u64,
+    by_index: FxHashMap<u32, NamedMesh>,
+}
+
+impl NamedMeshes {
+    fn follow(&mut self, names: &Query<'_, Names>, assets: &AssetAccess) {
+        let revision = assets.manager.manifest_revision();
+        if std::mem::replace(&mut self.manifest_revision, revision) != revision {
+            self.by_index.clear();
+        }
+        for block in self.seen.take_changed(&[names]) {
+            for index in block.indices() {
+                self.by_index.remove(&index);
+            }
+        }
+    }
+
+    fn get(
+        &mut self,
+        entity: EntityId,
+        path: &str,
+        material: Option<&MaterialOverride>,
+        assets: &AssetAccess,
+    ) -> &NamedMesh {
+        self.by_index.entry(entity.index).or_insert_with(|| {
+            let model = assets.manager.cooked_model(path);
+            NamedMesh {
+                path: StringId::new(path),
+                material: material_of(material),
+                builtin: BuiltinMesh::from_path(path),
+                is_skinned: model.is_some_and(|model| model.skeleton_path.is_some()),
+                parts: named_parts(assets, path),
+            }
+        })
+    }
+}
+
+fn material_of(material: Option<&MaterialOverride>) -> Option<StringId> {
+    let path = material?.material_asset_path.as_ref()?;
+    Some(StringId::new(path.as_str()))
+}
+
 /// Puts the look of a MaterialOverride on an object.
 pub fn apply_material(material: Option<&MaterialOverride>, object: &mut SceneObject) {
     let Some(material) = material else {
         return;
     };
-    let path = material.material_asset_path.as_ref();
-    object.material = path.map(|path| StringId::new(path.as_str()));
+    object.material = material_of(Some(material));
+    apply_look(material, object);
+}
+
+fn apply_look(material: &MaterialOverride, object: &mut SceneObject) {
     object.tint_color = material.tint_color;
     object.shader_params = material.shader_params;
     object.uv_scale = material.uv_scale;
@@ -97,9 +166,11 @@ impl RigidMeshes<'_> {
         frame: &Frame,
         lights: &LightSources,
         mut growing: GrowingThings,
+        names: &mut NamedMeshes,
         make: &mut ObjectMaker,
     ) {
-        let mut cooked = Vec::new();
+        names.follow(&self.names, make.assets);
+        let mut cooked = Vec::with_capacity(make.motion.previous_object_count());
         for (entity, place, visibility, mesh, material) in &self.meshes {
             let Some(path) = mesh.mesh_asset_path.as_ref().filter(|_| visibility.visible) else {
                 continue;
@@ -107,12 +178,16 @@ impl RigidMeshes<'_> {
             let path = path.as_str();
             let drawn_place = frame.drawn_at(entity, place);
             let id = entity.to_bits();
-            let shape = ObjectShape::Cooked(StringId::new(path));
+            let named = names.get(entity, path, material, make.assets);
+            let shape = ObjectShape::Cooked(named.path);
             let mut object = SceneObject {
                 cast_shadows: mesh.cast_shadows,
+                material: named.material,
                 ..SceneObject::new(id, shape, placement_of(&drawn_place))
             };
-            apply_material(material, &mut object);
+            if let Some(material) = material {
+                apply_look(material, &mut object);
+            }
             if let Some(pieces) = (self.physics.as_ref()).and_then(|it| it.drawn_pieces(entity)) {
                 object.lod_distance_scale = make.detail.lod_distance_scale;
                 object.forced_lod = make.detail.forced_lod;
@@ -136,7 +211,7 @@ impl RigidMeshes<'_> {
                 object.source_of_light = source.light;
             }
 
-            if let Some(builtin) = BuiltinMesh::from_path(path) {
+            if let Some(builtin) = named.builtin {
                 let is_checker = object
                     .material
                     .is_some_and(|material| material.text() == CHECKER_MATERIAL_PATH);
@@ -153,11 +228,7 @@ impl RigidMeshes<'_> {
             }
             object.lod_distance_scale = make.detail.lod_distance_scale;
             object.forced_lod = make.detail.forced_lod;
-            let model = make.assets.manager.cooked_model(path);
-            if model
-                .as_ref()
-                .is_some_and(|model| model.skeleton_path.is_some())
-            {
+            if named.is_skinned {
                 make.problems.report(format!(
                     "Entity '{}' draws the skinned model '{path}' with a Mesh alone: add a SkinnedMesh (its \
                      skeleton_asset_path) to pose it; it is not drawn until then",
@@ -165,10 +236,10 @@ impl RigidMeshes<'_> {
                 ));
                 continue;
             }
-            let first = cooked.len();
-            cooked.extend(parts_of(make.assets, path, &object));
-            for (part, object) in (0..).zip(&mut cooked[first..]) {
-                make.motion.track(object, part);
+            for (index, part) in (0..).zip(&*named.parts) {
+                let mut object = part.place(&object);
+                make.motion.track(&mut object, index);
+                cooked.push(object);
             }
         }
         make.scene.objects.append(&mut cooked);
@@ -202,7 +273,8 @@ impl RigidMeshes<'_> {
                 cast_shadows: false,
                 ..SceneObject::new(entity.to_bits(), shape, placement)
             };
-            let parts = parts_of(make.assets, MODEL_PATH, &object);
+            let parts = named_parts(make.assets, MODEL_PATH);
+            let parts: Vec<_> = parts.iter().map(|part| part.place(&object)).collect();
             let view = &make.scene.camera;
             if !parts
                 .iter()
@@ -218,21 +290,31 @@ impl RigidMeshes<'_> {
     }
 }
 
-/// One object for each mesh of the model at `path`, or the one mesh that the path names.
-fn parts_of(assets: &AssetAccess, path: &str, object: &SceneObject) -> Vec<SceneObject> {
+impl NamedPart {
+    /// `model` is the object that the whole model is.
+    fn place(&self, model: &SceneObject) -> SceneObject {
+        SceneObject {
+            shape: ObjectShape::Cooked(self.mesh),
+            mesh_to_model: self.mesh_to_model,
+            ..model.clone()
+        }
+    }
+}
+
+/// Each mesh of the model at `path`, or the one mesh that the path names.
+fn named_parts(assets: &AssetAccess, path: &str) -> Arc<[NamedPart]> {
     let model = assets.manager.cooked_model(path);
     let Some(model) = model.filter(|model| !model.nodes.is_empty()) else {
-        return vec![SceneObject {
-            shape: ObjectShape::Cooked(StringId::new(path)),
-            ..object.clone()
-        }];
+        let whole = NamedPart {
+            mesh: StringId::new(path),
+            mesh_to_model: None,
+        };
+        return Arc::new([whole]);
     };
     let parts = model.nodes.iter().filter_map(|node| {
-        let mesh = StringId::new(node.mesh_path.as_deref()?);
-        Some(SceneObject {
-            shape: ObjectShape::Cooked(mesh),
+        Some(NamedPart {
+            mesh: StringId::new(node.mesh_path.as_deref()?),
             mesh_to_model: Some(node.local_to_model),
-            ..object.clone()
         })
     });
     parts.collect()

@@ -2,9 +2,11 @@ use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::num::NonZeroU32;
+use std::rc::Rc;
 
 use crate::entity::{EntityId, EntityRef};
-use crate::pool::BLOCK;
+use crate::pool::{BLOCK, Revisions};
+use crate::saved_blocks::SavedBlocks;
 use plana_core::uuid::Uuid;
 use rustc_hash::FxHashMap;
 
@@ -24,7 +26,6 @@ impl Slot {
 }
 
 /// Which entities live, and which UUID each has.
-#[derive(Clone)]
 pub struct Entities {
     slots: Vec<Slot>,
     /// One bit for each slot that somebody lives in, 64 to a block as in the component pools.
@@ -33,12 +34,21 @@ pub struct Entities {
     /// The parked ones too, so that nobody else gets their UUIDs.
     by_uuid: FxHashMap<Uuid, EntityId>,
     parked_count: usize,
+    revisions: Revisions,
+    saved: SavedBlocks<Vec<Slot>>,
     /// A cell, because a system that queues a prefab spawn takes a UUID while others read the entities.
     pub(super) uuid_counter: Cell<u64>,
     pub(super) seed: u64,
     pub(super) local_peer: u32,
     /// Entities looked at so far by queries and searches: work that tests can count.
     pub(crate) visited: Cell<u64>,
+}
+
+/// The entities at the time of a snapshot.
+pub(super) struct SavedEntities {
+    blocks: Vec<Option<Rc<Vec<Slot>>>>,
+    free: BinaryHeap<Reverse<u32>>,
+    uuid_counter: u64,
 }
 
 /// The machine that hosts a multiplayer game. A game nobody else joined is hosted here too.
@@ -52,6 +62,8 @@ impl Entities {
             free: BinaryHeap::new(),
             by_uuid: FxHashMap::default(),
             parked_count: 0,
+            revisions: Revisions::default(),
+            saved: SavedBlocks::default(),
             uuid_counter: Cell::new(0),
             seed,
             local_peer: HOST_PEER,
@@ -193,7 +205,9 @@ impl Entities {
         let block = index as usize / BLOCK;
         if block >= self.living.len() {
             self.living.push(0);
+            self.revisions.grow(block + 1);
         }
+        self.revisions.note(block);
         self.living[block] |= 1 << (index as usize % BLOCK);
         let entity = EntityId {
             index,
@@ -218,6 +232,7 @@ impl Entities {
         Self::release(&mut self.slots[index]);
         self.living[index / BLOCK] &= !(1 << (index % BLOCK));
         self.free.push(Reverse(entity.index));
+        self.revisions.note(index / BLOCK);
     }
 
     pub(super) fn set_parked(&mut self, entity: EntityId, is_parked: bool) {
@@ -231,6 +246,7 @@ impl Entities {
         }
         slot.is_parked = is_parked;
         self.living[index / BLOCK] ^= 1 << (index % BLOCK);
+        self.revisions.note(index / BLOCK);
         if is_parked {
             self.parked_count += 1;
         } else {
@@ -239,13 +255,45 @@ impl Entities {
     }
 
     /// Takes the saved entities; the seed, the machine and the visited count stay as they are now.
-    pub(super) fn restore(&mut self, saved: &Self) {
-        *self = Self {
-            seed: self.seed,
-            local_peer: self.local_peer,
-            visited: self.visited.clone(),
-            ..saved.clone()
+    pub(super) fn restore(&mut self, saved: &SavedEntities) {
+        self.slots = saved
+            .blocks
+            .iter()
+            .flatten()
+            .flat_map(|block| block.iter().copied())
+            .collect();
+        self.free.clone_from(&saved.free);
+        self.uuid_counter.set(saved.uuid_counter);
+        self.living = vec![0; saved.blocks.len()];
+        self.by_uuid.clear();
+        self.parked_count = 0;
+        for (index, slot) in self.slots.iter().enumerate() {
+            let Some(uuid) = slot.uuid else {
+                continue;
+            };
+            let entity = self.at(index);
+            self.by_uuid.insert(uuid, entity);
+            if slot.is_parked {
+                self.parked_count += 1;
+            } else {
+                self.living[index / BLOCK] |= 1 << (index % BLOCK);
+            }
+        }
+        self.revisions.grow(saved.blocks.len());
+        self.revisions.note_everywhere();
+    }
+
+    pub(super) fn save(&self) -> SavedEntities {
+        let copy = |block: usize| {
+            let slots = self.slots.chunks(BLOCK).nth(block)?;
+            Some(slots.to_vec())
         };
+        let revision = |block: usize| self.revisions.of(block);
+        SavedEntities {
+            blocks: self.saved.save(self.living.len(), revision, copy),
+            free: self.free.clone(),
+            uuid_counter: self.uuid_counter.get(),
+        }
     }
 
     pub(super) fn clear(&mut self) {
@@ -254,6 +302,7 @@ impl Entities {
             .filter(|slot| slot.uuid.is_some())
             .for_each(Self::release);
         self.living.fill(0);
+        self.revisions.note_everywhere();
         self.free = (0..)
             .zip(&self.slots)
             .map(|(index, _)| Reverse(index))

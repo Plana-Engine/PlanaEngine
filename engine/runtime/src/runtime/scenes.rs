@@ -164,8 +164,21 @@ impl Runtime {
     }
 
     pub(super) fn read_scene(&self, path: &str) -> Result<SceneFile> {
-        let text = self.read_scene_text(path).context("scene")?;
-        self.scene_file(Some(path.to_owned()), text)
+        if is_prefab_file(path) || is_effect_file(path) {
+            let text = self.read_scene_text(path).context("scene")?;
+            return self.scene_file(Some(path.to_owned()), text);
+        }
+        let root = plana_core::scene_files::read_scene(&*self.files, path).context("scene")?;
+        self.scene_of(path.to_owned(), root.to_canonical_text(), root)
+    }
+
+    fn scene_of(&self, path: String, text: String, mut root: Json) -> Result<SceneFile> {
+        resolve_file_names(&self.world, &mut root, "").context(&path)?;
+        Ok(SceneFile {
+            path: Some(path),
+            text,
+            root,
+        })
     }
 
     pub(super) fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
@@ -179,13 +192,12 @@ impl Runtime {
                 empty_scene(file_name(path).trim_end_matches(EFFECT_SUFFIX), None)
             }
             Some(path) => {
-                let mut root = Json::parse(text.as_bytes())
+                let root = Json::parse(text.as_bytes())
                     .context(format!("scene: '{path}' is not valid JSON"))?;
                 if !root.is_object() {
                     bail!("scene: '{path}' must hold a JSON object");
                 }
-                resolve_file_names(&self.world, &mut root, "").context(path)?;
-                root
+                return self.scene_of(path.clone(), text, root);
             }
         };
         Ok(SceneFile { path, text, root })

@@ -95,6 +95,57 @@ fn a_mesh_is_drawn_with_its_material_override_and_a_hidden_parent_hides_it() {
 }
 
 #[test]
+fn a_mesh_and_a_material_that_change_after_a_picture_are_in_the_next_one() {
+    let (mut stage, _) = Stage::with_camera();
+    let first = stage.spawn("First", [0.0; 3], box_mesh());
+    let material = |path| MaterialOverride {
+        material_asset_path: Some(MaterialPath::new(path)),
+        ..MaterialOverride::default()
+    };
+    let sphere = Mesh {
+        mesh_asset_path: Some(MeshPath::new("engine://primitives/sphere")),
+        ..Mesh::default()
+    };
+    let mut draw = |change: &dyn Fn(&mut Stage) -> EntityId| {
+        let entity = change(&mut stage);
+        stage.tick();
+        let scene = stage.draw();
+        let [object] = objects_of(&scene, entity)[..] else {
+            panic!("one object");
+        };
+        let ObjectShape::Builtin { mesh, .. } = object.shape else {
+            panic!("a built-in mesh");
+        };
+        (mesh, object.material)
+    };
+    let red = StringId::new("game://red.material.json");
+    let blue = StringId::new("game://blue.material.json");
+    assert_eq!(draw(&|_| first), (BuiltinMesh::Box, None));
+    let shown = draw(&|stage| {
+        stage
+            .world
+            .insert(first, material("game://red.material.json"));
+        first
+    });
+    assert_eq!(shown, (BuiltinMesh::Box, Some(red)));
+    let shown = draw(&|stage| {
+        stage.world.insert(first, sphere.clone());
+        stage
+            .world
+            .insert(first, material("game://blue.material.json"));
+        first
+    });
+    assert_eq!(shown, (BuiltinMesh::Sphere, Some(blue)));
+    let shown = draw(&|stage| {
+        stage.world.despawn(first);
+        let second = stage.spawn("Second", [0.0; 3], box_mesh());
+        assert_eq!(second.index, first.index);
+        second
+    });
+    assert_eq!(shown, (BuiltinMesh::Box, None));
+}
+
+#[test]
 fn the_exposure_of_the_camera_scales_every_light_of_the_scene_and_the_fog() {
     let (mut stage, camera) = Stage::with_camera();
     let sky = stage.spawn("Sky", [0.0; 3], Environment::default());

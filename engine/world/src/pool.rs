@@ -4,9 +4,11 @@ use std::any::Any;
 use std::cell::Cell;
 use std::num::NonZeroU32;
 use std::ops::Deref;
+use std::rc::Rc;
 
 use crate::changes::Changing;
 use crate::entity::EntityId;
+use crate::saved_blocks::SavedBlocks;
 use crate::world::World;
 use crate::world::sharing::{PeerValue, unpack_checked};
 use plana_core::bits::BitWriter;
@@ -61,26 +63,26 @@ macro_rules! write_key {
 
 /// How often something changed, in all and in each block of 64 entities.
 #[derive(Clone, Default)]
-struct Revisions {
+pub(crate) struct Revisions {
     total: Cell<u64>,
     blocks: Vec<Cell<u64>>,
 }
 
 impl Revisions {
-    fn of(&self, block: usize) -> u64 {
+    pub fn of(&self, block: usize) -> u64 {
         self.blocks.get(block).map_or(0, Cell::get)
     }
-    fn note(&self, block: usize) {
+    pub fn note(&self, block: usize) {
         self.total.set(self.total.get() + 1);
         self.blocks[block].set(self.blocks[block].get() + 1);
     }
-    fn grow(&mut self, blocks: usize) {
+    pub fn grow(&mut self, blocks: usize) {
         if blocks > self.blocks.len() {
             self.blocks.resize_with(blocks, Cell::default);
         }
     }
     /// Goes past what `other` had reached too, so that nobody who followed either one takes this for what they know.
-    fn go_past(&mut self, other: &Self) {
+    pub fn go_past(&mut self, other: &Self) {
         self.grow(other.blocks.len());
         let past = |own: &Cell<u64>, other: u64| own.set(own.get().max(other) + 1);
         past(&self.total, other.total.get());
@@ -88,7 +90,7 @@ impl Revisions {
             past(own, other.of(block));
         }
     }
-    fn note_everywhere(&mut self) {
+    pub fn note_everywhere(&mut self) {
         self.go_past(&Self::default());
     }
 }
@@ -150,7 +152,7 @@ fn block_and_bit(entity: EntityId) -> (usize, u32) {
 
 /// Which entities have the component. Entities are kept in blocks of 64 indices, so that a value's place in its block is
 /// the number of members before it: there is no order to keep and nothing to look up.
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Members {
     masks: Vec<u64>,
     /// One bit for each block that has members, so that a search for a rare component skips 4,096 entities at a time.
@@ -253,14 +255,6 @@ impl Members {
             ..Self::default()
         };
     }
-    fn restore_from(&mut self, saved: &Self) {
-        let mut revisions = std::mem::take(&mut self.revisions);
-        revisions.go_past(&saved.revisions);
-        *self = Self {
-            revisions,
-            ..saved.clone()
-        };
-    }
 }
 
 impl Changing for Members {
@@ -277,6 +271,20 @@ pub struct Pool<T> {
     members: Members,
     /// Of each block, by entity.
     values: Vec<Vec<T>>,
+    changes: Revisions,
+    saved: SavedBlocks<SavedBlock<T>>,
+}
+
+struct SavedBlock<T> {
+    mask: u64,
+    generations: Vec<NonZeroU32>,
+    values: Vec<T>,
+}
+
+/// What a pool held.
+struct SavedPool<T> {
+    blocks: Vec<Option<Rc<SavedBlock<T>>>>,
+    member_revisions: Revisions,
     changes: Revisions,
 }
 
@@ -427,9 +435,10 @@ pub trait AnyPool: Any {
     ) -> Result<Box<dyn Any>>;
     fn store(&mut self, entity: EntityId, value: Box<dyn Any>);
     fn clone_empty(&self) -> Box<dyn AnyPool>;
-    fn clone_full(&self) -> Box<dyn AnyPool>;
+    /// A copy of all members and values, for `restore`.
+    fn save(&self) -> Box<dyn Any>;
     /// Takes the members and values of a saved copy; the revisions still go on, so that caches notice.
-    fn restore_from(&mut self, saved: &dyn AnyPool);
+    fn restore(&mut self, saved: &dyn Any);
     fn remove(&mut self, entity: EntityId);
     fn clear(&mut self);
     /// Whether some values make the engine move their entity.
@@ -532,22 +541,51 @@ impl<T: Component> AnyPool for Pool<T> {
             members: Members::default(),
             values: Vec::new(),
             changes: Revisions::default(),
+            saved: SavedBlocks::default(),
         })
     }
-    fn clone_full(&self) -> Box<dyn AnyPool> {
-        Box::new(Self {
-            members: self.members.clone(),
-            values: self.values.clone(),
+    fn save(&self) -> Box<dyn Any> {
+        let copy = |block: usize| {
+            let mask = self.members.mask(block);
+            (mask != 0).then(|| SavedBlock {
+                mask,
+                generations: self.members.generations[block].clone(),
+                values: self.values[block].clone(),
+            })
+        };
+        let count = self.members.masks.len();
+        Box::new(SavedPool {
+            blocks: self
+                .saved
+                .save(count, |block| self.block_revision(block), copy),
+            member_revisions: self.members.revisions.clone(),
             changes: self.changes.clone(),
         })
     }
-    fn restore_from(&mut self, saved: &dyn AnyPool) {
-        let saved = (saved as &dyn Any)
-            .downcast_ref::<Self>()
+    fn restore(&mut self, saved: &dyn Any) {
+        let saved = saved
+            .downcast_ref::<SavedPool<T>>()
             .expect("a copy of the same component's pool");
-        // Copied before anything changes, as a component's own `clone` can panic: queries rely on a value for each member.
-        let values = saved.values.clone();
-        self.members.restore_from(&saved.members);
+        let mut members = Members::default();
+        let mut values = Vec::with_capacity(saved.blocks.len());
+        members.used_blocks = vec![0; saved.blocks.len().div_ceil(BLOCK)];
+        for (index, block) in saved.blocks.iter().enumerate() {
+            let Some(block) = block else {
+                members.masks.push(0);
+                members.generations.push(Vec::new());
+                values.push(Vec::new());
+                continue;
+            };
+            members.masks.push(block.mask);
+            members.used_blocks[index / BLOCK] |= 1 << (index % BLOCK);
+            members.generations.push(block.generations.clone());
+            members.count += block.values.len();
+            values.push(block.values.clone());
+        }
+        // Nothing changes before here, as a component's own `clone` can panic: queries rely on a value for each member.
+        members.revisions = std::mem::take(&mut self.members.revisions);
+        members.revisions.go_past(&saved.member_revisions);
+        self.members = members;
         self.values = values;
         self.changes.go_past(&saved.changes);
     }

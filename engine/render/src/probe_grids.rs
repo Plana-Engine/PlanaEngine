@@ -66,12 +66,13 @@ impl ProbeGrid {
         let first_probe = self.first_probe().offset_from(camera).as_vec3();
         // A surface reads the probes at the corners of its cell.
         let reach_m = 3.0_f32.sqrt() * self.spacing_m;
-        let is_seen = |slot: &u32| {
-            let cell = self.cell_at(*slot).map(|cell| cell as f32);
-            let center = first_probe + Vec3::from_array(cell) * self.spacing_m;
+        let is_seen = |(_, cell): &(u32, [u32; 3])| {
+            let cell = Vec3::from_array(cell.map(|cell| cell as f32));
+            let center = first_probe + cell * self.spacing_m;
             view.sees(center.extend(reach_m))
         };
-        (0..self.probe_count()).filter(is_seen).collect()
+        let seen = self.cells().filter(is_seen);
+        seen.map(|(slot, _)| slot).collect()
     }
 
     /// Marks the places in memory of the probes that a surface in this box reads, or a ray that hits it. `camera` is
@@ -110,34 +111,32 @@ impl ProbeGrid {
         })
     }
 
-    /// Which cell of the grid, counted from the first, a place in memory holds.
-    fn cell_at(&self, slot: u32) -> [u32; 3] {
-        let ([x, y, _], wrap) = (self.probe_counts, self.wrap());
-        let place = [slot % x, slot / x % y, slot / (x * y)];
-        std::array::from_fn(|axis| {
-            let count = self.probe_counts[axis];
-            (place[axis] + count - wrap[axis]) % count
-        })
+    /// The places in memory in their order, each with the cell of the grid that it holds, counted from the first.
+    fn cells(&self) -> impl Iterator<Item = (u32, [u32; 3])> + use<> {
+        let (counts, wrap) = (self.probe_counts, self.wrap());
+        let along = move |axis: usize| {
+            let (count, wrap) = (counts[axis], wrap[axis]);
+            (count - wrap..count).chain(0..count - wrap)
+        };
+        let rows = along(2).flat_map(move |z| along(1).map(move |y| (y, z)));
+        let cells = rows.flat_map(move |(y, z)| along(0).map(move |x| [x, y, z]));
+        (0..).zip(cells)
     }
 
     /// The places in memory of the probes that were not there when the grid stood at `before`.
     pub fn entered_since<'a>(&'a self, before: &Self) -> impl Iterator<Item = u32> + 'a {
         let moved: [i64; 3] =
             std::array::from_fn(|axis| self.first_cell[axis] - before.first_cell[axis]);
-        let is_new = move |slot: &u32| {
-            let cell = self.cell_at(*slot);
+        let is_new = move |(_, cell): &(u32, [u32; 3])| {
             let was_in = |axis: usize| {
                 let before = i64::from(cell[axis]) + moved[axis];
                 (0..i64::from(self.probe_counts[axis])).contains(&before)
             };
             !(0..3).all(was_in)
         };
-        let probes = if moved == [0; 3] {
-            0
-        } else {
-            self.probe_count()
-        };
-        (0..probes).filter(is_new)
+        let cells = (moved != [0; 3]).then(|| self.cells());
+        let new = cells.into_iter().flatten().filter(is_new);
+        new.map(|(slot, _)| slot)
     }
 }
 

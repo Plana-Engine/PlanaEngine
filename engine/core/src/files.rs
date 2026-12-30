@@ -7,8 +7,16 @@ use std::sync::Arc;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 
+pub(crate) fn parse_json(path: &str, bytes: &[u8]) -> Result<Json> {
+    Json::parse(bytes).context(format_args!("'{path}' is not valid JSON"))
+}
+
 pub trait Files {
     fn read(&self, path: &str) -> Result<Vec<u8>>;
+    /// Each of the files. For many small ones this is far faster than one after the other.
+    fn read_all(&self, paths: &[String]) -> Vec<Result<Vec<u8>>> {
+        paths.iter().map(|path| self.read(path)).collect()
+    }
     /// The first bytes of the file, at most this many.
     fn read_start(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
         let mut bytes = self.read(path)?;
@@ -26,13 +34,16 @@ pub trait Files {
         self.read(path).is_ok()
     }
     fn read_json(&self, path: &str) -> Result<Json> {
-        Json::parse(&self.read(path)?).context(format!("'{path}' is not valid JSON"))
+        parse_json(path, &self.read(path)?)
     }
 }
 
 impl<T: Files + ?Sized> Files for Arc<T> {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         (**self).read(path)
+    }
+    fn read_all(&self, paths: &[String]) -> Vec<Result<Vec<u8>>> {
+        (**self).read_all(paths)
     }
     fn read_start(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
         (**self).read_start(path, most_bytes)

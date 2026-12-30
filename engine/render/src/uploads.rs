@@ -31,6 +31,20 @@ pub enum Urgency {
     Now,
 }
 
+/// When something was last looked up, and how.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LookedUp(Option<(u64, Urgency)>);
+
+impl LookedUp {
+    pub fn at(frame: u64, urgency: Urgency) -> Self {
+        Self(Some((frame, urgency)))
+    }
+    pub fn is_enough_for(self, frame: u64, urgency: Urgency) -> bool {
+        self.0
+            .is_some_and(|(last, how)| last == frame && (how == Urgency::Now || how == urgency))
+    }
+}
+
 /// What it takes to upload assets.
 pub struct Uploads<'a> {
     pub gpu: &'a Gpu,
