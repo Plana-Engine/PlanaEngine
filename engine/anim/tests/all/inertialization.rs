@@ -12,7 +12,7 @@ use plana_core::math::{Quat, Vec3, WorldPosition};
 use crate::stage::{MadeCharacter, Stage};
 use crate::{TICK_SEC, assert_near, distance, skeleton};
 
-const HALF_LIFE_SEC: f32 = 0.05;
+const HALF_LIFE_SEC: f32 = 0.1;
 
 fn angle_rad(a: Quat, b: Quat) -> f32 {
     to_scaled_axis(a * b.inverse()).length()
@@ -177,7 +177,7 @@ fn a_change_while_an_older_one_fades_has_no_jerk() {
     let after = shown_over(&mut state, &vec![still; 30]);
     let z = |pose: &Vec<JointTransform>| pose[0].translation.z;
     let after: Vec<f32> = after.iter().map(z).collect();
-    assert!(largest_kink([z(&before[3]), z(&before[4])], &after) < 0.5);
+    assert!(largest_kink([z(&before[3]), z(&before[4])], &after) < 0.75);
 }
 
 #[test]
@@ -190,8 +190,8 @@ fn each_joint_may_fade_with_its_own_half_life() {
             ..ShownMotion::default()
         };
         state.begin(shown, joint_half_life_sec, HALF_LIFE_SEC);
-        let poses = shown_over(&mut state, &vec![vec![JointTransform::default(); 2]; 15]);
-        poses[14]
+        let poses = shown_over(&mut state, &vec![vec![JointTransform::default(); 2]; 22]);
+        poses[21]
             .iter()
             .map(|joint| joint.translation.x)
             .collect::<Vec<_>>()

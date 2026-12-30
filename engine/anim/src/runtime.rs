@@ -120,7 +120,6 @@ pub struct AnimatorRuntime {
     pub landing: Option<Landing>,
     pub active_upper_body_layer: Option<StringId>,
 
-    #[field(skip)]
     // The pose of the clips alone. The adjustments start from it, so that they never add up.
     #[field(skip)]
     pub base_poses: Vec<JointTransform>,

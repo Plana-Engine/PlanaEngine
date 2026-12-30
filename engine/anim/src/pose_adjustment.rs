@@ -11,7 +11,9 @@ use plana_core::string_id::StringId;
 
 use crate::clip_channels::precise_loop_time_sec;
 use crate::clips::ClipRef;
-use crate::components::{AnimationNotifyMessage, FootPlacementRuntime, HandIk, Posture};
+use crate::components::{
+    AnimationNotifyMessage, FootPlacementRuntime, HandIk, LocomotionInputRuntime, Posture,
+};
 use crate::evaluation::{RootMotionSpan, WorkItem};
 use crate::foot_placement::{FootPlacementSettings, rise_along_slope_m};
 use crate::graph::upper_body_mask;
@@ -26,7 +28,7 @@ use crate::motion::MotionRoot;
 use crate::pose::{
     JointTransform, PoseEdit, compute_model_matrices, safe_inverse_scale, turn_joint,
 };
-use crate::runtime::{RootStep, RootYawBase};
+use crate::runtime::{LocomotionPoseOutput, RootStep, RootYawBase};
 use crate::sampling::{hips_position, hips_yaw_rad, to_joint_delta};
 use crate::scratch::WorkerScratch;
 use crate::two_bone_ik::{
@@ -685,22 +687,12 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
     }
 
     let shown = &item.run.pose_output;
-    let mut way = shown.clip_direction;
-    if way == Vec2::ZERO {
-        let travel = frame.entity_rotation.inverse() * velocity_mps;
-        let speed_mps = travel.x.hypot(travel.z);
-        way = if speed_mps > 1e-4 {
-            Vec2::new(travel.x, travel.z) / speed_mps
-        } else {
-            yaw_forward_xz(0.0)
-        };
-    }
-    state.warp_stride(
-        &StrideWarpingSettings::default(),
+    fit_steps_to_travel(
+        state,
+        item.input,
+        shown,
         &frame,
         velocity_mps,
-        way,
-        shown.clip_speed_mps,
         &joints,
         pose,
     );
@@ -718,6 +710,39 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
         );
     }
     state.lock_feet(&foot_lock_settings(humanoid), &frame, &joints, pose);
+}
+
+fn fit_steps_to_travel(
+    state: &mut LocomotionAdjustmentState,
+    input: &LocomotionInputRuntime,
+    shown: &LocomotionPoseOutput,
+    frame: &LocomotionFrame,
+    velocity_mps: Vec3,
+    joints: &LocomotionJoints,
+    pose: &mut PoseEdit,
+) {
+    let mut way = shown.clip_direction;
+    if way == Vec2::ZERO {
+        let travel = frame.entity_rotation.inverse() * velocity_mps;
+        way = Vec2::new(travel.x, travel.z)
+            .try_normalize()
+            .unwrap_or(yaw_forward_xz(0.0));
+    }
+    let mut settings = StrideWarpingSettings::default();
+    if input.wall_ahead_m.is_some() {
+        // A longer step would end in the wall.
+        settings.max_stride_ratio = 1.0;
+    }
+    let clip_speed_mps = shown.clip_speed_mps;
+    state.warp_stride(
+        &settings,
+        frame,
+        velocity_mps,
+        way,
+        clip_speed_mps,
+        joints,
+        pose,
+    );
 }
 
 pub fn apply_look_at_and_hand_ik(item: &mut WorkItem) {

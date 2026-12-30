@@ -83,7 +83,7 @@ pub fn from_scaled_axis(scaled_axis: Vec3) -> Quat {
 pub fn fade_shares(elapsed_sec: f32, half_life_sec: f32) -> [f32; 2] {
     const OFFSET_HALF_LIVES: f32 = 3.5;
     /// A limb that keeps its old speed for longer swings far past any pose of the clips.
-    const VELOCITY_HALF_LIVES: f32 = 2.0;
+    const VELOCITY_HALF_LIVES: f32 = 1.4;
     if half_life_sec <= 0.0 {
         return [0.0; 2];
     }
