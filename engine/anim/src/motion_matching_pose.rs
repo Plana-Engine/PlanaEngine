@@ -435,12 +435,13 @@ pub(crate) fn wanted_gait<'a>(
     goal: &Goal,
     state: &SituationState,
 ) -> GaitQuery<'a> {
-    const BEFORE_WALL_M: f32 = 0.1;
+    /// The body goes on at its speed for about this long before it has that of the clip.
+    const TAKEOVER_SEC: f32 = 0.05;
     const STANDING_WAY_M: f32 = 0.1;
     let mut gait = GaitQuery {
         min_remaining_sec: settings.min_remaining_sec,
         max_way_left_m: (state.wall_ahead_m)
-            .map(|wall_m| (wall_m - BEFORE_WALL_M).max(STANDING_WAY_M)),
+            .map(|wall_m| (wall_m - state.speed_mps * TAKEOVER_SEC).max(STANDING_WAY_M)),
         clips: &settings.clips,
         situation: state.situation,
         aims: goal.travel_rad.is_some() && settings.has_aim_clips(),

@@ -320,7 +320,7 @@ impl Mover<'_> {
     ) {
         // The animation of a standing character moves it no faster.
         const SWAY_MPS: f32 = 0.3;
-        const LOOK_AHEAD_SEC: f32 = 0.5;
+        const LOOK_AHEAD_SEC: f32 = 0.3;
         const LEAST_LOOK_M: f32 = 0.6;
         let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;

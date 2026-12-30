@@ -255,7 +255,7 @@ fn write_locomotion_input(
     characters: Query<&CharacterMovement>,
 ) {
     // In front of a wall it stops on a way as long as it goes in this time.
-    const BRAKING_SEC: f32 = 0.4;
+    const BRAKING_SEC: f32 = 0.22;
     for (entity, transform, input, ragdoll) in &mut animated {
         let Some((character, run, asked, held)) = movers.get(entity) else {
             if ragdoll.is_some() && !characters.contains(entity) {
