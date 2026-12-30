@@ -1509,7 +1509,7 @@
           "parent": "controls"
         },
         "ImageNode": {
-          "image": "engine://ui/input_prompts/keyboard/a.png"
+          "image": "engine://ui/input_prompts/keyboard/a.svg"
         },
         "Node": {
           "height": "38px",
@@ -1524,7 +1524,7 @@
           "parent": "controls"
         },
         "ImageNode": {
-          "image": "engine://ui/input_prompts/keyboard/d.png"
+          "image": "engine://ui/input_prompts/keyboard/d.svg"
         },
         "Node": {
           "height": "38px",

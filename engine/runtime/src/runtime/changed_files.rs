@@ -7,6 +7,7 @@ use log::{info, warn};
 use plana_ai::behavior::BehaviorService;
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
+use plana_core::asset_path::VECTOR_IMAGE_SUFFIX;
 use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::json::Json;
@@ -351,6 +352,7 @@ impl Runtime {
         let mut paths = self.world.prefabs.take_newly_read();
         paths.extend(self.surface_code_paths());
         paths.extend(self.color_table_path().map(str::to_owned));
+        paths.extend(self.ui_images().take_newly_read_paths(&self.files));
         for_each_library(&mut self.world, |library| {
             paths.extend(library.take_newly_read_paths(&*self.files));
         });
@@ -395,6 +397,14 @@ impl Runtime {
             let table = parse_cube_lut(&String::from_utf8_lossy(&content));
             let loaded = table.map(drop);
             self.content.report_reload("color table", &path, &loaded);
+            return loaded.is_ok();
+        }
+        if path.ends_with(VECTOR_IMAGE_SUFFIX) {
+            let images = self.ui_images();
+            let Some(loaded) = images.reload(&self.files, &path, &content) else {
+                return false;
+            };
+            self.content.report_reload("UI image", &path, &loaded);
             return loaded.is_ok();
         }
         let tuning = find_tuning_by_file_path(&self.world, &path).map(|slot| slot.name);

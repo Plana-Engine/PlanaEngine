@@ -2,8 +2,7 @@
 
 use std::path::Path;
 
-use plana_asset::format::{PixelFormat, TextureHeader};
-use plana_asset::texture::{Mip, Texture};
+use plana_asset::texture::Texture;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_platform::platform::PlatformMode;
@@ -74,6 +73,7 @@ fn open(size: (u32, u32)) -> Option<Play> {
     open_with(disk, PlatformMode::Headless, |config| {
         config.platform.window.width = size.0;
         config.platform.window.height = size.1;
+        config.hot_reload = true;
     })
 }
 
@@ -142,30 +142,7 @@ fn text_of_two_scripts_is_wrapped_and_aligned() {
 
 fn made_image(side: u32, paint: impl Fn(u32, u32) -> [u8; 4]) -> Texture {
     let pixels = (0..side * side).flat_map(|at| paint(at % side, at / side));
-    let header = TextureHeader {
-        width: side,
-        height: side,
-        array_layers: 1,
-        mip_levels: 1,
-        pixel_format: PixelFormat::Rgba8Srgb,
-        is_cubemap: 0,
-        is_normal_map: 0,
-        is_srgb: 1,
-        is_opaque: 0,
-        reserved: [0; 2],
-    };
-    Texture {
-        header,
-        mips: vec![Mip {
-            level: 0,
-            layer: 0,
-            width: side,
-            height: side,
-            pixels: pixels.collect(),
-        }],
-        logical_path: String::new(),
-        content_hash: None,
-    }
+    Texture::from_rgba8(String::new(), (side, side), pixels.collect())
 }
 
 #[test]
@@ -324,4 +301,53 @@ fn a_fill_fades_a_gauge_sweeps_like_a_clock_and_letters_get_an_outline() {
     assert!(count(RED) > 3, "the letter has {} pixels", count(RED));
     let outline = count(GREEN);
     assert!((16..=22).contains(&outline), "{outline} pixels of outline");
+}
+
+const ICON: &str = "game://ui/icon.svg";
+
+fn icon(shapes: &str) -> String {
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">{shapes}</svg>"#)
+}
+
+fn show_icon(play: &mut Play, side: u32) -> Picture {
+    let node = json_object! {
+        "Node": json_object! { "width": format!("{side}px"), "height": format!("{side}px") },
+        "ImageNode": json_object! { "image": ICON },
+    };
+    show(play, "night", Json::object(), vec![("icon", "root", node)])
+}
+
+#[test]
+fn a_vector_image_is_drawn_sharp_at_its_size_and_anew_when_its_file_changes() {
+    let Some(mut play) = open((480, 270)) else {
+        return;
+    };
+    let halves = r##"<rect width="4" height="8" fill="#ff0000"/><rect x="4" width="4" height="8" fill="#0000ff"/>"##;
+    play.disk.write("game/ui/icon.svg", icon(halves));
+    let picture = show_icon(&mut play, 800);
+    assert_eq!(play.ui_images().sizes_of(ICON), [(200, 200)]);
+    let pixel = |picture: &Picture, x: u32, y: u32| {
+        let first = ((y * picture.width + x) * 4) as usize;
+        [0, 1, 2].map(|channel| picture.rgba8[first + channel])
+    };
+    assert_eq!(pixel(&picture, 99, 100), [255, 0, 0]);
+    assert_eq!(pixel(&picture, 100, 100), [0, 0, 255]);
+
+    let text = r##"<text x="4" y="7" font-size="8" text-anchor="middle" fill="#00ff00">M</text>"##;
+    play.disk.write("game/ui/icon.svg", icon(text));
+    play.frames(2);
+    let picture = play.draw_settled_picture().unwrap();
+    let count = |color| {
+        let places = (0..200).flat_map(|y| (0..200).map(move |x| (x, y)));
+        places
+            .filter(|(x, y)| pixel(&picture, *x, *y) == color)
+            .count()
+    };
+    assert_eq!(count([255, 0, 0]), 0);
+    assert!(count([0, 255, 0]) > 4000, "{} pixels", count([0, 255, 0]));
+
+    play.disk.write("game/ui/icon.svg", "<svg");
+    play.frames(2);
+    assert_eq!(play.draw_settled_picture().unwrap().rgba8, picture.rgba8);
+    assert!(play.file_problems().contains_key(ICON));
 }

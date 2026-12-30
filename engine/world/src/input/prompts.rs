@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 
 use plana_core::NamedEnum;
 use plana_core::Reflect;
-use plana_core::asset_path::TexturePath;
-use plana_core::engine_assets::INPUT_PROMPT_IMAGE_FOLDER;
+use plana_core::asset_path::UiImagePath;
 use plana_core::string_id::StringId;
 
 use crate::input::actions::{InputBindingsParams, InputContextBindings};
@@ -62,8 +61,8 @@ pub fn resolve_input_device(frame: &InputFrame, previous: InputDeviceKind) -> In
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct InputPromptImage {
     pub key: KeyCode,
-    /// Cooked image key (engine:// or game://)
-    pub image: TexturePath,
+    /// An .svg or .png image (engine:// or game://)
+    pub image: UiImagePath,
 }
 
 /// The image of each key and gamepad button in on-screen input prompts, per device
@@ -83,8 +82,7 @@ pub struct InputPromptParams {
     pub switch: Vec<InputPromptImage>,
 }
 
-/// "left_stick_up" for `GamepadLeftStickUp` without "gamepad_": the file names that
-/// scripts/content/generate_input_prompt_icons.py writes.
+/// "left_stick_up" for `GamepadLeftStickUp` without "gamepad_".
 fn file_stem(key: KeyCode, prefix: &str) -> String {
     let mut snake = String::new();
     for letter in key.name().chars() {
@@ -99,8 +97,8 @@ fn file_stem(key: KeyCode, prefix: &str) -> String {
 }
 
 fn engine_image(key: KeyCode, folder: &str, prefix: &str) -> InputPromptImage {
-    let image = TexturePath::from_text(format!(
-        "{INPUT_PROMPT_IMAGE_FOLDER}{folder}/{}.png",
+    let image = UiImagePath::from_text(format!(
+        "engine://ui/input_prompts/{folder}/{}.svg",
         file_stem(key, prefix)
     ));
     InputPromptImage { key, image }
@@ -133,7 +131,7 @@ impl InputPromptParams {
         device: InputDeviceKind,
         family: GamepadFamily,
         key: KeyCode,
-    ) -> Option<&TexturePath> {
+    ) -> Option<&UiImagePath> {
         let images = match (device, family) {
             (InputDeviceKind::KeyboardMouse, _) => &self.keyboard_mouse,
             (InputDeviceKind::Gamepad, GamepadFamily::Xbox) => &self.xbox,
@@ -155,7 +153,7 @@ pub fn resolve_action_images(
     images: &InputPromptParams,
     device: InputDeviceKind,
     family: GamepadFamily,
-) -> BTreeMap<StringId, TexturePath> {
+) -> BTreeMap<StringId, UiImagePath> {
     let image_of = |action: StringId| {
         let keys = bindings.find_action_keys(context, action);
         keys.iter()

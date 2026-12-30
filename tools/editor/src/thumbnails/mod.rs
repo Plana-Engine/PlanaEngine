@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use log::warn;
 use plana_agent::own_program::content_arguments;
-use plana_asset::format::{PixelFormat, TextureHeader, content_hash};
-use plana_asset::texture::{Mip, Texture};
+use plana_asset::format::content_hash;
+use plana_asset::texture::Texture;
 use plana_core::asset_path::PREFAB_SUFFIX;
 use plana_core::error::Result;
 use plana_core::files::Files as _;
@@ -156,29 +156,11 @@ fn list_older_pictures(picture: &Path, name: &str) -> Vec<PathBuf> {
 
 fn read_image(file: &Path) -> Result<Arc<Texture>> {
     let picture = read_png(file)?;
-    let (width, height) = (picture.width, picture.height);
+    let size = (picture.width, picture.height);
+    let content_hash = Some(content_hash(&picture.rgba8));
     Ok(Arc::new(Texture {
-        logical_path: path_text(file),
-        content_hash: Some(content_hash(&picture.rgba8)),
-        header: TextureHeader {
-            width,
-            height,
-            array_layers: 1,
-            mip_levels: 1,
-            pixel_format: PixelFormat::Rgba8Unorm,
-            is_cubemap: 0,
-            is_normal_map: 0,
-            is_srgb: 0,
-            is_opaque: 0,
-            reserved: [0; 2],
-        },
-        mips: vec![Mip {
-            level: 0,
-            layer: 0,
-            width,
-            height,
-            pixels: picture.rgba8,
-        }],
+        content_hash,
+        ..Texture::from_rgba8(path_text(file), size, picture.rgba8)
     }))
 }
 

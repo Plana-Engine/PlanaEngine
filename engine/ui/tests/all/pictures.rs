@@ -1,6 +1,6 @@
 //! Videos, pictures of keys, and nodes over a point of the game world.
 
-use plana_core::asset_path::TexturePath;
+use plana_core::asset_path::UiImagePath;
 use plana_core::math::{Mat4, Vec4, WorldPosition};
 use plana_core::reflect::Reflect;
 use plana_core::ui_draw::UiShape;
@@ -79,13 +79,13 @@ fn an_input_prompt_shows_the_picture_of_its_action_for_the_device_in_use() {
     test.update();
     assert_eq!(shown(&test), "");
     for image in [
-        "engine://ui/input_prompts/keyboard/e.png",
-        "engine://ui/input_prompts/xbox/west.png",
+        "engine://ui/input_prompts/keyboard/e.svg",
+        "engine://ui/input_prompts/xbox/west.svg",
     ] {
         let mut prompts = InputPrompts::default();
         prompts
             .action_images
-            .insert(id("interact"), TexturePath::new(image));
+            .insert(id("interact"), UiImagePath::new(image));
         test.game.as_mut().unwrap().set_resource(prompts);
         test.update();
         assert_eq!(shown(&test), image);

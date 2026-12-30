@@ -316,7 +316,7 @@ pub struct ScrollPosition {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Node))]
 pub struct ImageNode {
-    /// Cooked texture key
+    /// An .svg, drawn at the size it is shown at, or the key of a cooked texture
     pub image: String,
     /// Palette color (ui style files) the image is multiplied with; empty = as it is
     pub color: Option<StringId>,

@@ -113,7 +113,7 @@
           "parent": "bench_part"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/check.png"
+          "image": "game://ui/ui_showcase/icons/check.svg"
         },
         "Node": {
           "height": "30px",
@@ -157,7 +157,7 @@
           "parent": "price"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/scrap.png"
+          "image": "game://ui/ui_showcase/icons/scrap.svg"
         },
         "Node": {
           "height": "24px",
