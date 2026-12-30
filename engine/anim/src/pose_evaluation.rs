@@ -161,6 +161,7 @@ fn forget_motion_before_teleport(item: &mut WorkItem) {
     motion.root_follow = None;
     motion.leftover_mps = Vec2::default();
     motion.travel_mps = Vec2::default();
+    motion.way_off_rad = 0.0;
     motion.commitment = None;
     if let Some(spring) = &mut item.spring {
         spring.run.simulation.reset();
