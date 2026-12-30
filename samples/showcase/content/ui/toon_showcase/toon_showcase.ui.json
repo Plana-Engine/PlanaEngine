@@ -78,7 +78,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStageViewModel.lights",
+          "from": "ToonLooksViewModel.lights",
           "template": "game://ui/toon_showcase/light_tab.ui.json"
         }
       }
@@ -113,7 +113,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStageViewModel.views",
+          "from": "ToonLooksViewModel.views",
           "template": "game://ui/toon_showcase/view_tab.ui.json"
         }
       }
@@ -158,12 +158,12 @@
           "value": 0.0
         },
         "UiAction": {
-          "name": "toon_stage.turn_light"
+          "name": "toon_looks.turn_light"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "ToonStageViewModel.light_turn",
+              "from": "ToonLooksViewModel.light_turn",
               "to": "Slider.value"
             }
           ]
@@ -235,7 +235,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStageViewModel.moods",
+          "from": "ToonLooksViewModel.moods",
           "template": "game://ui/toon_showcase/mood_tab.ui.json"
         }
       }
@@ -270,7 +270,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStageViewModel.poses",
+          "from": "ToonLooksViewModel.poses",
           "template": "game://ui/toon_showcase/pose_tab.ui.json"
         }
       }
@@ -329,7 +329,7 @@
           "row_gap": "2px"
         },
         "UiList": {
-          "from": "ToonStageViewModel.characters",
+          "from": "ToonLooksViewModel.characters",
           "template": "game://ui/toon_showcase/character_tab.ui.json"
         }
       }

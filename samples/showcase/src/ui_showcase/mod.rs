@@ -3,7 +3,8 @@
 pub mod bag;
 pub mod bag_view_model;
 pub mod hero;
-pub mod hero_view_3d;
+pub mod hero_acting;
+pub mod hero_stage;
 pub mod hero_view_model;
 pub mod report;
 pub mod report_view_model;
@@ -18,7 +19,7 @@ pub mod storage_view_model;
 pub mod ui_pages;
 pub mod ui_pages_view_model;
 pub mod workbench;
-pub mod workbench_view_3d;
+pub mod workbench_stage;
 pub mod workbench_view_model;
 
 use plana_core::string_id::StringId;

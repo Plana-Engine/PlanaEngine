@@ -16,7 +16,7 @@
           "padding.right": "22px"
         },
         "UiAction": {
-          "name": "toon_stage.choose_mood"
+          "name": "toon_looks.choose_mood"
         },
         "UiTransition": {
           "duration_sec": 0.12
