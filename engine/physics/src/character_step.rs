@@ -353,6 +353,11 @@ impl Mover<'_> {
             self.turn_by(turn_rad);
         }
 
+        if direction.dot(runtime.blocked_velocity_mps) < 0.0 {
+            // Turned away from a wall, it need not brake the speed that the wall already held back.
+            let held_back_mps = std::mem::take(&mut runtime.blocked_velocity_mps);
+            self.set_velocity(self.simulation.characters[&entity].velocity_mps - held_back_mps);
+        }
         let departure = self.choose_velocity(runtime, &intent, &footing, wants_jump);
         if departure.leaves_ground {
             runtime.jump_buffer_remaining_sec = 0.0;
@@ -444,11 +449,7 @@ impl Mover<'_> {
                 displacement_m * (1.0 / self.delta_sec)
             }
             _ => {
-                let mut own_mps = previous - ground_mps;
-                // What a wall held back is not there to be braked when the character turns away from it.
-                if own_mps.dot(intent.direction) < 0.0 {
-                    own_mps -= runtime.blocked_velocity_mps;
-                }
+                let own_mps = previous - ground_mps;
                 let next_mps = self.accelerate(intent, footing.touched, own_mps);
                 let too_fast_mps = runtime.wall_ahead_m.map_or(0.0, |wall_m| {
                     let max_mps = (2.0 * self.movement.wall_deceleration_mps2 * wall_m).sqrt();

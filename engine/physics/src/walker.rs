@@ -561,7 +561,7 @@ impl Simulation {
             .and_then(|body| self.rapier.bodies.get(body));
         let is_wall =
             -hit.normal.dot(ahead) > MAX_SLANT_COS && body.is_none_or(RigidBody::is_fixed);
-        is_wall.then(|| (hit.time_of_impact - radius_m).max(0.0) as f32)
+        is_wall.then(|| (hit.time_of_impact - radius_m - GAP_M).max(0.0) as f32)
     }
 
     /// Moves as far as the world allows. Bodies and characters in the way get pushed.
