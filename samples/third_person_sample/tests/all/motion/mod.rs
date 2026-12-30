@@ -181,10 +181,10 @@ fn an_aiming_motion_matching_player_runs_any_way_with_its_aim_clips_and_faces_th
 
 #[test]
 fn a_player_that_circles_its_target_keeps_its_face_on_it() {
-    const NEAR_M: f64 = 3.0;
+    const NEAR_M: f32 = 3.0;
     let mut session = follow_session();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 12.0], 0.0);
-    let target = session.at() + Vec3::new(0.0, 0.0, -NEAR_M as f32);
+    let target = session.at().translated(Vec3::NEG_Z * NEAR_M);
     for (keys, most_deg) in [(&[][..], 15.0), (&[KeyCode::LeftShift][..], 30.0)] {
         for tick in 0..150 {
             let yaw_rad = yaw_rad_of(target.offset_from(session.at()).as_vec3());
