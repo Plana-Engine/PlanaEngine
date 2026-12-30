@@ -166,12 +166,16 @@ impl Fog {
             .map_or(BindResource::Nothing, |cells| (&cells.integrated).into())
     }
 
+    pub fn is_wanted(scene: &RenderScene) -> bool {
+        scene.volumetrics.enabled || scene.weather.air_density_per_m() > 0.0
+    }
+
     /// `beams` are the spot lights whose cones are seen. Before the groups that the passes share.
     pub fn prepare(&mut self, gpu: &Gpu, scene: &RenderScene, view: &FrameView, beams: &[u32]) {
         let fog = &scene.volumetrics;
         let weather_density = scene.weather.air_density_per_m();
         let camera = &view.camera;
-        if (!fog.enabled && weather_density <= 0.0) || !view.shows_air {
+        if !Self::is_wanted(scene) || !view.shows_air {
             self.cells = None;
             return;
         }

@@ -15,6 +15,13 @@ pub struct ProbeGrid {
     first_cell: [i64; 3],
 }
 
+/// Along the axes of the world, with its center counted from the camera.
+#[derive(Clone, Copy, Debug)]
+pub struct AxisBox {
+    pub center: Vec3,
+    pub half_sides: Vec3,
+}
+
 impl ProbeGrid {
     /// It moves by whole cells, so that a probe stays where it is.
     pub fn around(camera: WorldPosition, grid: &GiGrid) -> Self {
@@ -65,6 +72,35 @@ impl ProbeGrid {
             view.sees(center.extend(reach_m))
         };
         (0..self.probe_count()).filter(is_seen).collect()
+    }
+
+    /// Marks the places in memory of the probes that a surface in this box reads, or a ray that hits it. `camera` is
+    /// where the box is counted from, and `bias` how far in front of itself a surface reads, in cells.
+    pub fn mark_read(&self, camera: WorldPosition, of: &AxisBox, bias: f32, is_read: &mut [bool]) {
+        let first_probe = self.first_probe().offset_from(camera).as_vec3();
+        let center = (of.center - first_probe) / self.spacing_m;
+        let reach = of.half_sides / self.spacing_m + bias;
+        let (low, high) = ((center - reach).floor(), (center + reach).floor() + 1.0);
+        let (low, high) = (low.to_array(), high.to_array());
+        let cells: [_; 3] = std::array::from_fn(|axis| {
+            low[axis].max(0.0) as u32..(high[axis] + 1.0).max(0.0) as u32
+        });
+        let [xs, ys, zs] = cells;
+        let [x_count, y_count, z_count] = self.probe_counts;
+        let wrap = self.wrap();
+        for z in zs.start..zs.end.min(z_count) {
+            for y in ys.start..ys.end.min(y_count) {
+                for x in xs.start..xs.end.min(x_count) {
+                    let slot = [
+                        (x + wrap[0]) % x_count,
+                        (y + wrap[1]) % y_count,
+                        (z + wrap[2]) % z_count,
+                    ];
+                    let slot = slot[0] + x_count * (slot[1] + y_count * slot[2]);
+                    is_read[slot as usize] = true;
+                }
+            }
+        }
     }
 
     /// Where the first probe lies in the memory of the grid, along each axis.
@@ -196,6 +232,37 @@ impl ProbeSchedule {
         &self.due
     }
 
+    /// Whether the probe has gathered no light yet.
+    pub fn is_unlit(&self, probe: u32) -> bool {
+        self.updates[probe as usize] == 0
+    }
+
+    pub fn list_unlit(&self) -> Vec<u32> {
+        (0..self.probe_count())
+            .filter(|probe| self.is_unlit(*probe))
+            .collect()
+    }
+
+    /// For a still picture, which reads no probes but `read`: they take equal turns.
+    pub fn next_settling_frame(&mut self, entered: &[u32], read: &[u32], probes_per_frame: u32) {
+        self.begin_frame(entered);
+        let turn = ProbeUpdate::of_frame(read.len() as u32, probes_per_frame, self.frame);
+        for index in 0..turn.probe_count {
+            let probe = read[(turn.first_probe + index) as usize % read.len()];
+            self.call(probe, false);
+        }
+        self.frame += 1;
+    }
+
+    fn begin_frame(&mut self, entered: &[u32]) {
+        for due in self.due.drain(..) {
+            self.is_due[due.probe as usize] = false;
+        }
+        for &probe in entered {
+            self.call(probe, true);
+        }
+    }
+
     fn call(&mut self, probe: u32, is_new: bool) {
         let index = probe as usize;
         if self.is_due[index] {
@@ -217,12 +284,7 @@ impl ProbeSchedule {
     /// for each grid from the finest on, get up to three quarters of the turns: when a lamp goes on, the light around
     /// it follows soon. All others share the rest.
     pub fn next_frame(&mut self, entered: &[u32], in_view: &[Vec<u32>], probes_per_frame: u32) {
-        for due in self.due.drain(..) {
-            self.is_due[due.probe as usize] = false;
-        }
-        for &probe in entered {
-            self.call(probe, true);
-        }
+        self.begin_frame(entered);
         let probes_per_frame = probes_per_frame.min(self.probe_count());
         let is_full = |due: &[DueProbe], limit: u32| due.len() as u32 >= limit;
         for probes in in_view {
