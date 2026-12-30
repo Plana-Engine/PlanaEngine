@@ -8,6 +8,7 @@ use plana_core::asset_path::AnimationGraphPath;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3};
+use plana_core::string_id::StringId;
 use plana_world::components::ANIMATION_WRITE;
 
 use crate::mannequin::Mannequin;
@@ -138,6 +139,28 @@ fn a_jump_starts_as_long_before_the_flight_as_the_body_leaves_the_ground() {
     assert_near(start_sec_of(false, 0.05), flight_sec - 0.05, 1e-5);
     assert_eq!(start_sec_of(false, 1.0), 0.0);
     assert!(start_sec_of(true, 0.0) >= flight_sec);
+}
+
+#[test]
+fn only_a_fall_steps_off_a_ledge() {
+    let mut falls_with_step = 0;
+    for more_ticks in [0, 7, 14, 21, 28, 35] {
+        for falling in [false, true] {
+            let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
+            mannequin.steps(60 + more_ticks, WALK_MPS);
+            mannequin.steer(|input| {
+                input.posture = Posture::Jumping;
+                input.falling = falling;
+            });
+            let chosen = mannequin.step(WALK_MPS).state_moving_clip.unwrap();
+            let graph = mannequin.stage.graph(MOTION_MATCHING_GRAPH);
+            let jump = &graph.states[&StringId::new("Jumping")];
+            let is_step = jump.moving_clips[chosen].only_falls;
+            assert!(falling || !is_step, "{more_ticks}: {chosen}");
+            falls_with_step += u32::from(is_step);
+        }
+    }
+    assert!(falls_with_step > 3, "{falls_with_step}");
 }
 
 #[test]

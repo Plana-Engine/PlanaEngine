@@ -306,11 +306,11 @@ pub fn choose_moving_state_clip(
         return None;
     }
     let shown = shown_foot_pose(item, joints, scratch);
-    let clips = played.moving_clips.iter().map(|moving| &moving.clip);
-    clips
-        .enumerate()
-        .filter(|(_, clip)| clip.is_loaded())
-        .map(|(index, clip)| {
+    (played.moving_clips.iter().enumerate())
+        .filter(|(_, moving)| moving.clip.is_loaded())
+        .filter(|(_, moving)| item.input.falling || !moving.only_falls)
+        .map(|(index, moving)| {
+            let clip = &moving.clip;
             let times_sec = [start_sec, start_sec + CLIP_PROBE_STEP_SEC];
             let step_sec = CLIP_PROBE_STEP_SEC;
             let start = clip_foot_pose(item, joints, clip, times_sec, false, step_sec, scratch);
