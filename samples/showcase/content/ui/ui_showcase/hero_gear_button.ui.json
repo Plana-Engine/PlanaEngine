@@ -18,7 +18,7 @@
           "width": "118px"
         },
         "UiAction": {
-          "name": "hero.select_gear"
+          "name": "hero_gear.select"
         },
         "UiTransition": {
           "duration_sec": 0.12

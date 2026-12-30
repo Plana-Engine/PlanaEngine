@@ -1,10 +1,10 @@
-//! The Model of the bench's stage: the camera moves to the selected part, and the light grows with the parts that are built.
+//! The camera of the workbench: it moves to the selected part.
 
 use plana_core::angle::Radians;
 use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};
 use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_world::components::{Camera, DepthOfField, PointLight, Transform};
+use plana_world::components::{Camera, DepthOfField, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
@@ -12,22 +12,13 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::Res;
 use plana_world::{Component, Reflect};
 
-use super::scan_stage::turn_scan_camera;
+use super::hero::pose_heroes;
+use super::scan_camera::turn_scan_camera;
 use super::ui_pages::UiPages;
 use super::workbench::{BenchWork, Workbench};
 
 /// The page whose camera films the bench.
 pub(super) const PAGE: &str = "workbench";
-
-/// UI showcase: a light that grows with the parts that are built
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(PointLight))]
-pub struct BenchLight {
-    /// Without any part
-    pub intensity_lm: f32,
-    #[field(default = 2.0)]
-    pub follow_per_sec: f32,
-}
 
 /// UI showcase: a camera that moves to the chosen part
 #[derive(Clone, Debug, Reflect, Component)]
@@ -40,22 +31,6 @@ pub struct BenchCamera {
     /// The first time it does not travel
     #[field(transient)]
     pub placed: bool,
-}
-
-fn light_bench(
-    time: Res<FixedTime>,
-    benches: Query<&Workbench>,
-    mut lights: Query<(&BenchLight, &mut PointLight)>,
-) {
-    let Some(bench) = benches.first() else {
-        return;
-    };
-    let built = bench.parts.iter().filter(|part| part.built);
-    let scale: f32 = built.map(|part| part.light_scale).product();
-    for (light, point) in &mut lights {
-        let blend = smoothing_blend(light.follow_per_sec, time.delta_sec);
-        point.intensity_lm = point.intensity_lm.lerp(light.intensity_lm * scale, blend);
-    }
 }
 
 /// Looks at the chosen part from its own side, and keeps it off the middle so that the text has room.
@@ -105,14 +80,13 @@ pub(super) fn film_bench(
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.component::<BenchLight>();
     types.component::<BenchCamera>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems.add(SystemStage::Gameplay, light_bench);
     systems
         .add(SystemStage::Gameplay, film_bench)
         .after(step_camera_rigs)
-        .after(turn_scan_camera);
+        .after(turn_scan_camera)
+        .before(pose_heroes);
 }

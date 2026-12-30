@@ -129,12 +129,10 @@
             }
           ]
         },
-        "HeroFace": {
+        "HeroPose": {
+          "greeting": "Greeting",
           "smile": 0.35,
           "yaw": 174.0
-        },
-        "HeroGreeting": {
-          "state_name": "Greeting"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/avatar_flora/avatar_flora.vrm"

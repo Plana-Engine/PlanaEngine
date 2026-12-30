@@ -1,6 +1,6 @@
 //! A mage shoots an arcane bolt that breaks a statue, filmed in shots.
 
-pub mod caster_acting;
+pub mod caster_hands;
 pub mod film_shots;
 pub mod spell_cast;
 pub mod timed_effects;

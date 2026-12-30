@@ -5,9 +5,9 @@ use plana_anim::runtime::SkinnedMeshRuntime;
 use plana_core::angle::Degrees;
 use plana_core::math::Quat;
 use plana_world::components::{DirectionalLight, Environment, Exposure, Mesh, Transform};
+use showcase::toon_showcase::toon_camera::ToonCamera;
 use showcase::toon_showcase::toon_looks::ToonLooks;
 use showcase::toon_showcase::toon_looks_view_model::ToonLooksViewModel;
-use showcase::toon_showcase::toon_stage::ToonCamera;
 
 use crate::Level;
 

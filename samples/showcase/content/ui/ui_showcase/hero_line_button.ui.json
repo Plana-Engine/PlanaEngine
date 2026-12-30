@@ -15,7 +15,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "hero.play_line"
+          "name": "hero_line.play"
         },
         "UiTransition": {
           "duration_sec": 0.12
