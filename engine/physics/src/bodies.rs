@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use plana_asset::terrain::Terrain;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::changes::{EntityBlock, SeenChanges};
@@ -13,8 +12,8 @@ use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{
     ActiveEvents, CCDSolver, CoefficientCombineRule, ColliderBuilder, ColliderHandle,
     CollisionPipeline, Group, InteractionGroups, InteractionTestMode, PhysicsPipeline,
-    PhysicsWorld as RapierWorld, QueryFilter, RigidBodyActivation, RigidBodyBuilder,
-    RigidBodyHandle, Vector,
+    PhysicsWorld as RapierWorld, Pose, QueryFilter, RigidBodyActivation, RigidBodyBuilder,
+    RigidBodyHandle, SharedShape, Vector,
 };
 
 use crate::breaking::Breaking;
@@ -25,7 +24,8 @@ use crate::components::{
 use crate::convert::{pose, vector};
 use crate::layers::Layers;
 use crate::limbs::ActiveRagdoll;
-use crate::shapes::{ColliderShape, ShapeBuilder};
+use crate::shapes::{ColliderShape, ShapeBuilder, ShapePart};
+use crate::surface::SurfaceMaterialsParams;
 use crate::tag::Tag;
 use crate::walker::Character;
 
@@ -51,8 +51,10 @@ pub(crate) struct WantedBody {
 pub(crate) struct Body {
     pub handle: RigidBodyHandle,
     pub collider: ColliderHandle,
+    /// The other meshes of a terrain.
+    more_colliders: Vec<ColliderHandle>,
     pub wanted: WantedBody,
-    shape: ColliderShape,
+    pub shape: ColliderShape,
     component: Collider,
     /// What the entity's Transform said or was given last.
     pub position: WorldPosition,
@@ -76,8 +78,9 @@ impl Body {
     pub fn motion(&self) -> BodyMotionKind {
         self.wanted.settings.body.motion_kind
     }
-    pub fn terrain(&self) -> Option<&Terrain> {
-        self.shape.terrain()
+    pub fn colliders(&self) -> impl Iterator<Item = ColliderHandle> + use<> {
+        // A copy, so that the colliders can be changed on the way.
+        std::iter::once(self.collider).chain(self.more_colliders.clone())
     }
 }
 
@@ -87,6 +90,8 @@ pub struct Simulation {
     pub(crate) bodies: BTreeMap<EntityId, Body>,
     /// The bodies that are not static.
     pub(crate) moving: BTreeSet<EntityId>,
+    /// The grounds in which feet can sink when it rains.
+    pub(crate) muddy: BTreeSet<EntityId>,
     /// What of the components the bodies follow already.
     pub(crate) seen: SeenChanges,
     /// Their body no longer follows the components, though these did not change.
@@ -127,6 +132,7 @@ impl Clone for Simulation {
             rapier,
             bodies: self.bodies.clone(),
             moving: self.moving.clone(),
+            muddy: self.muddy.clone(),
             seen: self.seen.clone(),
             unsynced: self.unsynced.clone(),
             characters: self.characters.clone(),
@@ -146,6 +152,7 @@ impl Default for Simulation {
             rapier: RapierWorld::new(),
             bodies: BTreeMap::new(),
             moving: BTreeSet::new(),
+            muddy: BTreeSet::new(),
             seen: SeenChanges::default(),
             unsynced: BTreeSet::new(),
             characters: BTreeMap::new(),
@@ -211,15 +218,41 @@ pub(crate) fn groups_of(layers: &Layers, layer: u8, is_sensor: bool) -> Interact
     InteractionGroups::new(layer, collides_with, InteractionTestMode::And)
 }
 
+/// Friction and restitution.
+fn slide_and_bounce(
+    part: &ShapePart,
+    component: &Collider,
+    settings: &BodySettings,
+    surfaces: &SurfaceMaterialsParams,
+) -> (f32, f32) {
+    let own = part.surface.map(|surface| surfaces.of(surface));
+    let of = |overridden: f32, own: Option<f32>, whole: f32| {
+        own.filter(|_| overridden < 0.0).unwrap_or(whole)
+    };
+    (
+        of(
+            component.override_friction,
+            own.map(|own| own.friction),
+            settings.friction,
+        ),
+        of(
+            component.override_restitution,
+            own.map(|own| own.restitution),
+            settings.restitution,
+        ),
+    )
+}
+
 /// A capsule, box and so on that belongs to an entity.
 pub(crate) fn collider_for(
-    shape: &ColliderShape,
+    shape: &SharedShape,
+    pose: Pose,
     tag: Tag,
     (friction, restitution): (f32, f32),
     groups: InteractionGroups,
 ) -> ColliderBuilder {
-    ColliderBuilder::new(shape.shape.clone())
-        .position(shape.pose)
+    ColliderBuilder::new(shape.clone())
+        .position(pose)
         .user_data(tag.to_bits())
         .collision_groups(groups)
         // Of the pair ice and rubber, neither decides alone; the livelier one makes a pair bounce.
@@ -251,12 +284,7 @@ impl Simulation {
         runtime: Option<&mut RigidBodyRuntime>,
         shapes: &mut ShapeBuilder,
     ) {
-        let BodySettings {
-            body,
-            locked,
-            friction,
-            restitution,
-        } = &wanted.settings;
+        let BodySettings { body, locked, .. } = &wanted.settings;
         let place = pose(transform.position, transform.rotation);
         let mut builder = match body.motion_kind {
             BodyMotionKind::Static => RigidBodyBuilder::fixed(),
@@ -290,19 +318,26 @@ impl Simulation {
             runtime.had_body = true;
         }
         let shape = shapes.build(component, transform.scale, body.motion_kind);
-        let tag = Tag {
-            entity,
-            surface: component.surface,
+        let make = |part: &ShapePart| {
+            let tag = Tag {
+                entity,
+                surface: part.surface.unwrap_or(component.surface),
+            };
+            let material = slide_and_bounce(part, component, &wanted.settings, shapes.surfaces);
+            collider_for(&part.shape, shape.pose, tag, material, wanted.groups)
+                .sensor(wanted.is_sensor)
         };
-        let collider = collider_for(&shape, tag, (*friction, *restitution), wanted.groups)
-            .sensor(wanted.is_sensor)
-            .mass(body.mass_kg.into());
-        let (handle, collider) = self.rapier.insert(builder, collider);
+        let first = make(&shape.parts[0]).mass(body.mass_kg.into());
+        let (handle, collider) = self.rapier.insert(builder, first);
+        let more = shape.parts[1..].iter().map(make);
+        let more_colliders = more
+            .map(|more| self.rapier.insert_collider(more, Some(handle)))
+            .collect();
         stop_along_locked_axes(&mut self.rapier.bodies[handle]);
-        self.show_to_queries(collider);
         let body = Body {
             handle,
             collider,
+            more_colliders,
             wanted,
             shape,
             component: component.clone(),
@@ -312,10 +347,22 @@ impl Simulation {
             teleport_serial: transform.teleport_serial,
             starts_at_step,
         };
+        for collider in body.colliders() {
+            self.show_to_queries(collider);
+        }
         if body.motion() != BodyMotionKind::Static {
             self.moving.insert(entity);
         }
+        self.note_mud(entity, &body.shape);
         self.bodies.insert(entity, body);
+    }
+
+    fn note_mud(&mut self, entity: EntityId, shape: &ColliderShape) {
+        if shape.meshes().any(|mesh| mesh.has_mud()) {
+            self.muddy.insert(entity);
+        } else {
+            self.muddy.remove(&entity);
+        }
     }
 
     /// Rapier itself shows a change to queries only in the next step.
@@ -345,10 +392,13 @@ impl Simulation {
             return;
         };
         self.moving.remove(&entity);
+        self.muddy.remove(&entity);
         if let Some(runtime) = runtime.filter(|_| self.waits_for_first_step(&body)) {
             runtime.had_body = false;
         }
-        self.wake_touching(body.collider);
+        for collider in body.colliders() {
+            self.wake_touching(collider);
+        }
         self.rapier.remove_body(body.handle);
     }
 
@@ -373,11 +423,15 @@ impl Simulation {
         };
         body.position = position;
         body.rotation = rotation;
-        let (handle, collider) = (body.handle, body.collider);
-        self.wake_touching(collider);
+        let (handle, colliders) = (body.handle, body.colliders());
+        for collider in body.colliders() {
+            self.wake_touching(collider);
+        }
         self.rapier.bodies[handle].set_position(pose(position, rotation), true);
-        self.show_to_queries(collider);
-        self.wake_touching(collider);
+        for collider in colliders {
+            self.show_to_queries(collider);
+            self.wake_touching(collider);
+        }
     }
 
     /// Whether the body that is there can become the wanted one.
@@ -414,6 +468,7 @@ impl Simulation {
         if self.bodies[&entity].wanted != wanted {
             self.apply_settings(entity, wanted);
         }
+        self.apply_surfaces(entity, component, shapes.surfaces);
         self.follow_transform(entity, transform, delta_sec);
     }
 
@@ -424,32 +479,78 @@ impl Simulation {
         scale: Vec3,
         shape: ColliderShape,
     ) {
-        let collider = self.bodies[&entity].collider;
-        self.wake_touching(collider);
-        let changed = &mut self.rapier.colliders[collider];
-        changed.set_shape(shape.shape.clone());
-        changed.set_position_wrt_parent(shape.pose);
-        let surface = component.surface;
-        changed.user_data = Tag { entity, surface }.to_bits();
-        self.show_to_queries(collider);
-        self.wake_touching(collider);
+        let body = &self.bodies[&entity];
+        let (handle, wanted) = (body.handle, body.wanted.clone());
+        let before: Vec<ColliderHandle> = body.colliders().collect();
+        let mut colliders = Vec::new();
+        for &collider in &before {
+            self.wake_touching(collider);
+        }
+        for (index, part) in shape.parts.iter().enumerate() {
+            let surface = part.surface.unwrap_or(component.surface);
+            let tag = Tag { entity, surface };
+            let collider = if let Some(&collider) = before.get(index) {
+                let changed = &mut self.rapier.colliders[collider];
+                changed.set_shape(part.shape.clone());
+                changed.set_position_wrt_parent(shape.pose);
+                changed.user_data = tag.to_bits();
+                collider
+            } else {
+                let settings = &wanted.settings;
+                let material = (settings.friction, settings.restitution);
+                let more = collider_for(&part.shape, shape.pose, tag, material, wanted.groups);
+                let more = more.sensor(wanted.is_sensor);
+                self.rapier.insert_collider(more, Some(handle))
+            };
+            colliders.push(collider);
+            self.show_to_queries(collider);
+            self.wake_touching(collider);
+        }
+        self.note_mud(entity, &shape);
+        for &unneeded in before.iter().skip(shape.parts.len()) {
+            self.rapier.remove_collider(unneeded);
+        }
         if let Some(body) = self.bodies.get_mut(&entity) {
             self.rapier.wake_up(body.handle, true);
             body.component = component.clone();
             body.scale = scale;
             body.shape = shape;
+            body.more_colliders = colliders.split_off(1);
         }
     }
 
     /// Whom it touches from now on. Those that rested on it wake.
     fn replace_layer(&mut self, entity: EntityId, wanted: &WantedBody) {
         let body = &self.bodies[&entity];
-        let (handle, collider) = (body.handle, body.collider);
-        let changed = &mut self.rapier.colliders[collider];
-        changed.set_collision_groups(wanted.groups);
-        changed.set_sensor(wanted.is_sensor);
-        self.wake_touching(collider);
+        let handle = body.handle;
+        for collider in body.colliders() {
+            let changed = &mut self.rapier.colliders[collider];
+            changed.set_collision_groups(wanted.groups);
+            changed.set_sensor(wanted.is_sensor);
+            self.wake_touching(collider);
+        }
         self.rapier.wake_up(handle, true);
+    }
+
+    /// How the parts of a body slide and bounce.
+    fn apply_surfaces(
+        &mut self,
+        entity: EntityId,
+        component: &Collider,
+        surfaces: &SurfaceMaterialsParams,
+    ) {
+        let body = &self.bodies[&entity];
+        for (collider, part) in body.colliders().zip(&body.shape.parts) {
+            let settings = &body.wanted.settings;
+            let (friction, restitution) = slide_and_bounce(part, component, settings, surfaces);
+            let (friction, restitution) = (friction.into(), restitution.into());
+            let known = &self.rapier.colliders[collider];
+            if known.friction() != friction || known.restitution() != restitution {
+                let changed = &mut self.rapier.colliders[collider];
+                changed.set_friction(friction);
+                changed.set_restitution(restitution);
+            }
+        }
     }
 
     fn apply_settings(&mut self, entity: EntityId, wanted_body: WantedBody) {
@@ -460,8 +561,6 @@ impl Simulation {
         let settings = &wanted_body.settings;
         let (wanted, last) = (&settings.body, &body.wanted.settings);
         let collider = &mut self.rapier.colliders[body.collider];
-        collider.set_friction(settings.friction.into());
-        collider.set_restitution(settings.restitution.into());
         if wanted.mass_kg != last.body.mass_kg {
             collider.set_mass(wanted.mass_kg.into());
         }
@@ -527,5 +626,4 @@ fn has_same_shape(a: &Collider, b: &Collider) -> bool {
         && a.local_rotation == b.local_rotation
         && a.surface == b.surface
         && a.mesh_asset_path == b.mesh_asset_path
-        && a.terrain_asset_path == b.terrain_asset_path
 }

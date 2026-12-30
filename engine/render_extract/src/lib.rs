@@ -7,18 +7,19 @@ mod environment;
 mod extractor;
 mod far_lights;
 mod frame;
+mod ground;
 mod ground_cover;
 mod lights;
 mod meshes;
 mod motion_history;
+mod on_ground;
 mod particles;
 mod post_process;
 mod render_tuning;
 mod skinned_meshes;
 mod sky;
+mod snow_ground;
 mod soft_ground;
-mod terrain;
-mod terrain_mesh;
 mod toon;
 mod viewer_camera;
 mod water;
@@ -37,9 +38,6 @@ pub use post_process::{
     PostProcess, PostProcessVolume, ScreenEffectOverrides,
 };
 pub use render_tuning::RenderTuning;
-pub use terrain_mesh::{
-    is_same_tile, make_terrain_material, make_terrain_tile, make_weights_texture,
-};
 pub use toon::Toon;
 pub use viewer_camera::{FlightInput, FlightKeys, ViewerCamera};
 

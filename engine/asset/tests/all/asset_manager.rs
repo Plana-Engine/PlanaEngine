@@ -9,7 +9,6 @@ use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_asset::mesh_geometry::MeshGeometry;
 use plana_asset::skeleton::{Joint, Skeleton};
-use plana_asset::terrain::Terrain;
 use plana_asset::texture::Texture;
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
@@ -65,7 +64,6 @@ fn every_kind_of_asset_is_shared_and_unloaded_the_same_way() {
     check_cache_of(Material::default);
     check_cache_of(Skeleton::default);
     check_cache_of(AnimationClip::default);
-    check_cache_of(Terrain::default);
 }
 
 #[test]

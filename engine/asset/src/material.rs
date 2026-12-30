@@ -48,7 +48,7 @@ pub struct Material {
     pub custom_shader: Option<String>,
     /// The folds of the garment, for `cloth_folds::ClothFolds`.
     pub cloth_folds: Option<String>,
-    /// Whole materials that the custom shader mixes. Only a material made at run time has them, such as a terrain's.
+    /// Whole materials that the custom shader mixes. Only the material of a terrain has them.
     pub layer_materials: [String; MAX_MATERIAL_LAYERS],
 }
 
@@ -76,6 +76,10 @@ impl Material {
                 })?;
                 material.custom_shader = meta.get("custom_shader_path")?.filter(given);
                 material.cloth_folds = meta.get("cloth_folds_path")?.filter(given);
+                let layers: Vec<String> = meta.get_or_default("layer_material_paths")?;
+                for (layer, path) in material.layer_materials.iter_mut().zip(layers) {
+                    *layer = path;
+                }
                 Ok(())
             })?;
         }

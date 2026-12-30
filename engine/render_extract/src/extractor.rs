@@ -26,15 +26,17 @@ use crate::camera::{Lenses, SceneToon};
 use crate::color_lut::ColorLutCache;
 use crate::decals_and_probes::DecalsAndProbes;
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems};
+use crate::ground::GroundMeshes;
+use crate::ground_cover::Covers;
 use crate::lights::{LightSourceMeshes, Lights, SourceReader, apply_shadow_tuning};
 use crate::meshes::{ObjectMaker, RigidMeshes};
 use crate::motion_history::MotionHistory;
+use crate::on_ground::OnGround;
 use crate::particles::{ParticleInstances, extract_particles};
 use crate::render_tuning::RenderTuning;
 use crate::skinned_meshes::SkinnedMeshes;
 use crate::sky::Sky;
 use crate::soft_ground::{DrawnMarks, SoftGround};
-use crate::terrain::{DrawnTerrains, Terrains};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
 use plana_core::asset_path::ColorLutPath;
@@ -87,7 +89,7 @@ pub struct RenderExtractor {
     problems: Problems,
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
-    terrains: DrawnTerrains,
+    on_ground: OnGround,
     drawn_marks: DrawnMarks,
     drawn_water_tick: u64,
     /// Empty, with the memory of an earlier scene.
@@ -120,7 +122,7 @@ impl RenderExtractor {
             problems: Problems::default(),
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
-            terrains: DrawnTerrains::default(),
+            on_ground: OnGround::default(),
             drawn_marks: DrawnMarks::default(),
             drawn_water_tick: 0,
             spare_objects: Vec::new(),
@@ -160,7 +162,8 @@ pub(crate) struct SceneParts<'w> {
     particles: Res<'w, ParticleInstances>,
     sky: Sky<'w>,
     toon: SceneToon<'w>,
-    terrains: Terrains<'w>,
+    ground_meshes: GroundMeshes<'w>,
+    covers: Covers<'w>,
     water: Water<'w>,
     soft_ground: SoftGround<'w>,
     rigid_meshes: RigidMeshes<'w>,
@@ -292,10 +295,8 @@ impl RenderExtractor {
             motion,
             scene: &mut scene,
         };
-        let terrains = &mut self.terrains;
-        terrains.forget_removed(&parts.terrains);
-        parts.terrains.extract_terrains(frame, terrains, &mut make);
-        let on_ground = (&parts.terrains, terrains);
+        let (meshes, covers) = (&parts.ground_meshes, &parts.covers);
+        let on_ground = self.on_ground.follow(meshes, covers, &assets, make.scene);
         parts
             .rigid_meshes
             .extract(frame, &light_sources, on_ground, &mut make);

@@ -10,7 +10,7 @@ use plana_core::uuid::Uuid;
 use crate::format::{SCHEMA_VERSION, content_hash};
 
 /// Another number for another way to merge: nothing that was merged before counts then.
-const WAY_TO_MERGE: u32 = 1;
+const WAY_TO_MERGE: u32 = 2;
 
 /// A mesh where one thing stands.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,6 +1,6 @@
-// Up to four ground materials mixed over a terrain. The engine makes its material: CustomTexture holds how much of
-// each layer lies where, CustomParams the size of one repeat of each layer in meters, ShaderParams 1 for layers of mud,
-// where snow melts.
+// Up to four ground materials mixed over a terrain. The cooker makes its material and its meshes: the vertex color says
+// how much of each layer lies where, the second value of Uv1 which part of the ground is mud, where snow melts, and
+// CustomParams the size of one repeat of each layer in meters.
 //
 // The layers lie in world space, from above on flat ground and from the side on slopes. The alpha of a layer's base
 // color is its height, 0 low to 1 high: where two layers meet, the higher parts of one stick out of the other.
@@ -140,8 +140,7 @@ public struct CustomSurface : ISurfaceMaterial {
         const float3 Dx = ddx(Input.CameraRelativePosition);
         const float3 Dy = ddy(Input.CameraRelativePosition);
         const float3 N = Input.GeomNormal;
-        const float4 Weights =
-            TableTexture(Input.Material.CustomBindlessIndex).Sample(Input.Uv0);
+        const float4 Weights = Input.VertexColor;
 
         const float3 Up = float3(0.0, 1.0, 0.0);
         const Projection FromAbove = Project(P, Dx, Dy, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, -1.0));
@@ -189,7 +188,7 @@ public struct CustomSurface : ISurfaceMaterial {
         Out.Roughness = Mixed.Roughness;
         Out.Ao = Mixed.Ao;
         Out.DielectricF0 = Mixed.DielectricF0;
-        Out.SnowHold = 1.0 - saturate(dot(Shares / dot(Shares, float4(1.0, 1.0, 1.0, 1.0)), Input.ShaderParams));
+        Out.SnowHold = 1.0 - saturate(Input.Uv1.y);
         return Out;
     }
 };

@@ -6,13 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::lease::Lease;
 use plana_asset::mesh_geometry::MeshGeometry;
-use plana_asset::terrain::Terrain;
-use plana_core::math::{DVec3, Vec2, WorldPosition};
+use plana_asset::terrain::{Terrain, is_terrain};
+use plana_core::math::{DVec3, WorldPosition};
 use plana_physics::character::CharacterMovement;
-use plana_physics::components::{BodyMotionKind, Collider, RigidBody};
-use plana_physics::terrain::{GroundCover, Terrain as TerrainLook};
+use plana_physics::components::{BodyMotionKind, RigidBody};
+use plana_physics::ground_cover::GroundCover;
 use plana_world::components::{GlobalTransform, Mesh};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -63,7 +62,7 @@ fn find_top(world: &World, entity: EntityId) -> EntityId {
     top
 }
 
-/// Every drawn thing by its top, without those that have a skinned part: a skinned mesh is not in the pose it shows.
+/// Every drawn thing by its top, without the ground and without those that have a skinned part: a skinned mesh is not in the pose it shows.
 fn collect_things(world: &World, assets: &AssetManager) -> BTreeMap<EntityId, Thing> {
     let mut things = BTreeMap::<_, Thing>::new();
     let mut skinned = BTreeSet::new();
@@ -71,8 +70,11 @@ fn collect_things(world: &World, assets: &AssetManager) -> BTreeMap<EntityId, Th
         if world.has::<GroundCover>(entity) || !world.is_shown(entity) {
             continue;
         }
-        let top = find_top(world, entity);
         let path = mesh.mesh_asset_path.as_deref();
+        if path.is_some_and(is_terrain) {
+            continue;
+        }
+        let top = find_top(world, entity);
         let model = path.and_then(|path| assets.cooked_model(path));
         if model.is_some_and(|model| model.skeleton_path.is_some()) {
             skinned.insert(top);
@@ -99,20 +101,19 @@ fn collect_things(world: &World, assets: &AssetManager) -> BTreeMap<EntityId, Th
 struct Ground {
     entity: EntityId,
     place: GlobalTransform,
-    terrain: Lease<Terrain>,
+    terrain: Terrain,
 }
 
 fn collect_grounds(world: &World, assets: &AssetManager) -> Vec<Ground> {
     let mut grounds = Vec::new();
-    for (entity, _, collider, place) in
-        &world.query::<(EntityId, &TerrainLook, &Collider, &GlobalTransform)>()
-    {
-        let path = collider.terrain_asset_path.as_deref();
-        let Some(path) = path.filter(|_| world.is_shown(entity)) else {
+    for (entity, mesh, place) in &world.query::<(EntityId, &Mesh, &GlobalTransform)>() {
+        let path = mesh.mesh_asset_path.as_deref();
+        let path = path.filter(|path| is_terrain(path) && world.is_shown(entity));
+        let Some(terrain) = path.and_then(|path| Terrain::load(assets, path)) else {
             continue;
         };
-        let terrain = assets.load_now::<Terrain>(path);
-        if terrain.get().is_some() {
+        terrain.wait();
+        if terrain.loaded().next().is_some() {
             grounds.push(Ground {
                 entity,
                 place: place.clone(),
@@ -137,7 +138,7 @@ impl Ground {
         let place = &self.place;
         let from_origin = (WorldPosition::default() + point).offset_from(place.position);
         let local = place.rotation.conjugate() * from_origin.as_vec3() / place.scale;
-        let surface = self.terrain.get()?.sample(Vec2::new(local.x, local.z))?;
+        let surface = self.terrain.nearest_to(local)?;
         Some(f64::from((local.y - surface.height_m) * place.scale.y))
     }
 

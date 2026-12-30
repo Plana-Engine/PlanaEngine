@@ -42,11 +42,10 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
 // everything else too dark and too colourful.
 static const float RoughSpecularShare = 0.45;
 
-// The mean colour of the materials that a layered material mixes at Uv: a hit is seen from too far for their detail.
-float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2 Uv) {
+// The mean colour of the materials that a layered material mixes: a hit is seen from too far for their detail.
+float3 MixedLayerColor(GpuMaterialData Material, float4 Weights) {
     static const float SmallestMip = 16.0;
-    float4 Weights =
-        TableTexture(Material.CustomBindlessIndex).SampleLevel(Uv, 0.0);
+    static const float2 Uv = float2(0.5, 0.5);
     float3 Color = float3(0.0, 0.0, 0.0);
     float Total = 1e-4;
     for (uint Layer = 0u; Layer < 4u; ++Layer) {
@@ -110,12 +109,13 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
 
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
     float2 Uv = SurfaceUv(Globals, Material, HitUv(Globals, Corners), HitP, GeomN) * Instance.UvScale;
+    const float4 Tint = HitTint(Globals, Instance, Corners);
     float3 BaseColor = TableTexture(Material.AlbedoBindlessIndex)
                            .SampleLevel(Uv, TextureLod)
                            .rgb *
-                       Material.BaseColorFactor.rgb * HitTint(Globals, Instance, Corners).rgb;
+                       Material.BaseColorFactor.rgb * Tint.rgb;
     if (Material.LayerMaterials[0] != InvalidBindlessIndex) {
-        BaseColor = MixedLayerColor(Globals, Material, Uv);
+        BaseColor = MixedLayerColor(Material, Tint);
     }
     float3 Emissive = Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
     // Most surfaces do not glow. Reading the texture only for those that do also avoids a crash of Mesa 25.2.8's

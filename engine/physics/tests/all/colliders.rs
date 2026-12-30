@@ -6,11 +6,10 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::{LodSlice, StaticVertex, SubmeshRecord, TerrainHeader};
+use plana_asset::format::{LodSlice, StaticVertex, SubmeshRecord};
 use plana_asset::mesh::Mesh;
-use plana_asset::terrain::Terrain;
 use plana_core::NamedEnum;
-use plana_core::asset_path::{MeshPath, TerrainPath};
+use plana_core::asset_path::MeshPath;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
@@ -23,6 +22,7 @@ use plana_physics::surface::{SurfaceMaterialsParams, SurfaceType};
 use plana_world::tuning_file::{load_tuning_file, save_tuning_file};
 
 use crate::bodies::draw;
+use crate::terrain::{grid_mesh, hill_m};
 use crate::{Stage, assert_near, place};
 
 #[derive(Default)]
@@ -57,13 +57,13 @@ impl Files for NoFiles {
     }
 }
 
-fn stage_with_assets() -> (Stage, Arc<AssetManager>) {
+pub fn stage_with_assets() -> (Stage, Arc<AssetManager>) {
     let assets = Arc::new(AssetManager::new(Arc::new(NoFiles)));
     let stage = Stage::with(PhysicsWorld::new(Some(assets.clone())));
     (stage, assets)
 }
 
-fn mesh_of(points: impl IntoIterator<Item = [f32; 3]>, indices: &[u32]) -> Mesh {
+pub fn mesh_of(points: impl IntoIterator<Item = [f32; 3]>, indices: &[u32]) -> Mesh {
     let vertices: Vec<_> = (points.into_iter())
         .map(|position| StaticVertex {
             position,
@@ -93,7 +93,7 @@ fn lods(levels: [(u32, u32); 2]) -> [LodSlice; plana_asset::format::MAX_MESH_LOD
     lods
 }
 
-fn mesh_collider(shape: ColliderShapeKind, path: &str) -> Collider {
+pub fn mesh_collider(shape: ColliderShapeKind, path: &str) -> Collider {
     Collider {
         shape,
         mesh_asset_path: Some(MeshPath::from_text(path)),
@@ -188,40 +188,15 @@ fn a_triangle_mesh_has_the_finest_level_of_every_submesh() {
     assert_near(drop_at(&stage, 5.0, 0.1).unwrap().position.y, 0.0, 1e-3);
 }
 
-/// 64 m by 128 m of round hills up to 12 m high.
-fn hills() -> Terrain {
-    let header = TerrainHeader {
-        sample_count_x: 65,
-        sample_count_z: 129,
-        cell_size_m: 1.0,
-        lowest_m: -2.0,
-        highest_m: 12.0,
-    };
-    let share = |x: u32, z: u32| 0.5 + 0.5 * (x as f32 * 0.13).sin() * (z as f32 * 0.09).cos();
-    let samples = (0..header.sample_count_z)
-        .flat_map(|z| (0..header.sample_count_x).map(move |x| share(x, z)));
-    Terrain {
-        header,
-        layer_weights_rgba8: vec![255; (header.sample_count_x * header.sample_count_z) as usize],
-        heights: samples
-            .map(|share| (share * 65535.0).round() as u16)
-            .collect(),
-        ..Terrain::default()
-    }
-}
-
 #[test]
-fn a_terrain_collides_where_it_is_sampled_after_an_edit_as_well() {
+fn a_terrain_collides_where_it_is_drawn_after_an_edit_as_well() {
     let (mut stage, assets) = stage_with_assets();
     let path = "game://test/hills.terrain.json";
-    let ground = Collider {
-        shape: ColliderShapeKind::Terrain,
-        terrain_asset_path: Some(TerrainPath::from_text(path)),
-        ..Collider::default()
-    };
+    let ground = mesh_collider(ColliderShapeKind::StaticTriangleMesh, path);
     stage.spawn([100.0, 5.0, 0.0], ground);
-    let mut hills = hills();
-    for _ in 0..2 {
+    let heights: [fn(f32, f32) -> f32; 2] = [hill_m, |x, z| hill_m(-x, -z) - 1.0];
+    for height_m in heights {
+        let hills = grid_mesh(-32..32, -64..64, height_m);
         let _lease = assets.add_made(path, hills.clone());
         stage.step(1);
         for (x, z) in [
@@ -231,13 +206,13 @@ fn a_terrain_collides_where_it_is_sampled_after_an_edit_as_well() {
             (17.25, -41.5),
             (-8.1, 12.9),
         ] {
-            let expected = hills.sample(Vec2::new(x, z)).unwrap().height_m;
+            let expected = hills.ground_at(Vec2::new(x, z)).next().unwrap().height_m;
+            assert_near(expected.into(), height_m(x, z).into(), 0.02);
             let origin = [100.0 + f64::from(x), 55.0, z.into()];
             let hit = cast(&stage, origin, Vec3::NEG_Y).unwrap();
             assert_near(50.0 - hit.distance_m, expected.into(), 0.002);
         }
         assert_eq!(cast(&stage, [140.0, 55.0, 0.0], Vec3::NEG_Y), None);
-        hills.heights.reverse();
     }
 }
 

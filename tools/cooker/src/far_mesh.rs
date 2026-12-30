@@ -124,8 +124,17 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
         return Ok(indices.to_vec());
     }
     let left_m = allowed_m - level.simplify_error_relative * sides.max_element();
-    let vertices = submesh.base_vertex as usize..;
-    let vertices = &mesh.vertices[vertices][..submesh.vertex_count as usize];
+    let first = submesh.base_vertex as usize;
+    let of_submesh = first..first + submesh.vertex_count as usize;
+    let vertices = &mesh.vertices[of_submesh.clone()];
+    let colors: Vec<_> = if mesh.has_colors() {
+        let extra = mesh.extra_vertices[of_submesh].iter();
+        extra
+            .map(|extra| unpack_color(extra.color0_rgba8))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let as_it_is = Placer::new(Mat4::IDENTITY);
     let vertices = vertices.iter().map(|it| as_it_is.vertex(it, Vec2::ONE));
     let vertices: Vec<_> = vertices.collect();
@@ -135,7 +144,7 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
     };
     let triangles = indices.as_chunks::<3>().0.iter();
     let uv_size_m = meters_per_uv(triangles.map(|corners| corners.map(corner))).unwrap_or(0.0);
-    let fewer = simplify_to_error(indices, &vertices, left_m, uv_size_m)?;
+    let fewer = simplify_to_error(indices, &vertices, &colors, left_m, uv_size_m)?;
     // Many loose pieces, like leaves, either stay or vanish all together. Then only the rough shape is kept.
     let most = usize::max(12, (0.5 * size_m / allowed_m).powi(2) as usize);
     if fewer.is_empty() || fewer.len() > 3 * most {

@@ -2,15 +2,18 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use log::{info, warn};
+use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::scene_files::read_scene;
 use plana_core::string_id::StringId;
+use plana_physics::physics_world::{PhysicsWorld, TriangleShape};
 use plana_platform::disk::path_text;
 use plana_render_extract::FrameRequest;
 use plana_world::draw_pose::DrawnCamera;
@@ -25,18 +28,24 @@ use crate::asset_cooking::{CookProcess, find_cooker};
 use crate::config::GAME_MANIFEST;
 use crate::far_view::mesh_of;
 use crate::scene_assets::SceneAssets;
-use crate::streaming::{DividedLevel, FileNeed};
+use crate::streaming::{DividedLevel, UnitNeed, UnitNeeds};
 
 /// What is loaded for the units of the divided level, by their place in it.
 #[derive(Default)]
-pub(super) struct UnitAssets(Vec<Option<SceneAssets>>);
+pub(super) struct UnitAssets(Vec<Option<LoadedUnit>>);
+
+struct LoadedUnit {
+    assets: SceneAssets,
+    /// Made once the assets are there.
+    shapes: Option<Vec<Arc<TriangleShape>>>,
+}
 
 impl UnitAssets {
     pub fn clear(&mut self) {
         self.0.clear();
     }
     pub fn iter(&self) -> impl Iterator<Item = &SceneAssets> {
-        self.0.iter().flatten()
+        self.0.iter().flatten().map(|unit| &unit.assets)
     }
 }
 
@@ -48,6 +57,25 @@ pub(super) struct FarViewWork {
     cooking: Option<CookProcess>,
     /// Those that the last picture had or prepared.
     meshes: FxHashSet<StringId>,
+}
+
+/// The tick that needs a shape waits for it.
+fn make_shapes(
+    world: &World,
+    assets: &Arc<AssetManager>,
+    needs: &UnitNeeds,
+) -> Vec<Arc<TriangleShape>> {
+    let Some(physics) = world.resource::<PhysicsWorld>() else {
+        return Vec::new();
+    };
+    let meshes = needs.triangle_meshes.iter();
+    let shapes = meshes.flat_map(|(collider, scale)| physics.triangle_shapes(collider, *scale));
+    let shapes: Vec<_> = shapes.collect();
+    for shape in &shapes {
+        let (shape, assets) = (shape.clone(), assets.clone());
+        rayon::spawn(move || shape.make(Some(&assets)));
+    }
+    shapes
 }
 
 impl Runtime {
@@ -73,7 +101,7 @@ impl Runtime {
     pub(super) fn divide_level(&mut self) {
         self.world.sync_transforms();
         let scene = self.scene.path_or_empty();
-        let (level, mut order) = DividedLevel::divide(&self.world, &self.assets, scene);
+        let (level, mut order) = DividedLevel::divide(&mut self.world, &self.assets, scene);
         self.world.set_resource(level);
         if self.has_graphics() && self.far_view.ordered != order.all_keys {
             self.far_view.ordered.clone_from(&order.all_keys);
@@ -254,32 +282,39 @@ impl Runtime {
             return true;
         }
         let play_began = self.has_play_begun_in_scene();
-        let needs = self.divided_level().list_needed_files(
-            &self.world,
-            play_began,
-            self.is_in_multiplayer_game(),
-        );
+        let needs =
+            self.divided_level()
+                .list_needs(&self.world, play_began, self.is_in_multiplayer_game());
         let units = &mut self.loading.units.0;
         units.resize_with(needs.len().max(units.len()), || None);
         let mut is_ready = true;
         let mut has_unloaded = false;
-        for (assets, need) in units.iter_mut().zip(needs) {
-            let (files, is_needed_now) = match need {
-                FileNeed::Now(files) => (Some(files), true),
-                FileNeed::Soon(files) => (Some(files), false),
-                FileNeed::Kept => (None, false),
-                FileNeed::None => {
-                    has_unloaded |= assets.take().is_some();
+        for (loaded, need) in units.iter_mut().zip(needs) {
+            let (needs, is_needed_now) = match need {
+                UnitNeed::Now(needs) => (Some(needs), true),
+                UnitNeed::Soon(needs) => (Some(needs), false),
+                UnitNeed::Kept => (None, false),
+                UnitNeed::None => {
+                    has_unloaded |= loaded.take().is_some();
                     continue;
                 }
             };
-            if let (None, Some(files)) = (&assets, files) {
-                let mut new = self.loading.assets.new_beside();
-                new.add_files(&*files);
-                *assets = Some(new);
+            if let (None, Some(needs)) = (&loaded, &needs) {
+                let mut assets = self.loading.assets.new_beside();
+                assets.add_files(&needs.files);
+                *loaded = Some(LoadedUnit {
+                    assets,
+                    shapes: None,
+                });
             }
-            let is_loaded = assets.as_mut().is_none_or(SceneAssets::update);
+            let Some(loaded) = loaded else {
+                continue;
+            };
+            let is_loaded = loaded.assets.update();
             is_ready &= is_loaded || !is_needed_now;
+            if let (true, None, Some(needs)) = (is_loaded, &loaded.shapes, needs) {
+                loaded.shapes = Some(make_shapes(&self.world, &self.assets, &needs));
+            }
         }
         if has_unloaded {
             self.assets.unload_unused();

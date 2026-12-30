@@ -628,11 +628,10 @@ impl Filler<'_> {
                 };
                 match self.assets.geometry.snow_grid(source.gpu) {
                     Ok(mut part) => {
-                        let header = &ground.terrain.header;
                         part.center = snow_mesh::grid_center(ground, source.camera.world_origin);
-                        part.center.y = f32::midpoint(header.lowest_m, header.highest_m);
+                        part.center.y = f32::midpoint(ground.lowest_m, ground.highest_m);
                         part.radius_m = snow_mesh::grid_radius_m()
-                            + 0.5 * (header.highest_m - header.lowest_m)
+                            + 0.5 * (ground.highest_m - ground.lowest_m)
                             + source.scene.weather.snow_depth_m;
                         self.add_parts(&mut prepared, &[part]);
                     }

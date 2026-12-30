@@ -1,21 +1,31 @@
 //! Where the copies of a GroundCover stand.
 
+use std::collections::BTreeMap;
 use std::f32::consts::TAU;
+use std::sync::{Arc, OnceLock};
 
-use plana_asset::terrain::Terrain;
+use plana_asset::mesh::Mesh;
+use plana_asset::terrain::GroundPoint;
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, shortest_arc_rotation};
+use plana_core::math::{
+    DVec2, FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, WorldPosition, shortest_arc_rotation,
+};
 use plana_core::random::RandomStream;
-use plana_physics::terrain::GroundCover;
+use plana_physics::ground_cover::GroundCover;
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup};
+use plana_world::components::GlobalTransform;
+use plana_world::entity::EntityId;
+use plana_world::query::Query;
+
+use crate::ground::{GroundPiece, Grounds};
 
 const MAX_COPIES: f32 = 1_000_000.0;
 
-/// The terrain that a GroundCover grows on.
+/// A mesh of the ground that a GroundCover grows on.
 #[derive(Clone, Copy)]
 pub struct GroundUnderCover<'a> {
-    pub terrain: &'a Terrain,
-    pub cover_to_terrain: Mat4,
+    pub mesh: &'a Mesh,
+    pub cover_to_ground: Mat4,
 }
 
 /// The copies come in patches: few enough copies for a draw to be left out as a whole, enough for the draws to stay
@@ -108,37 +118,55 @@ impl Clump {
 }
 
 impl GroundUnderCover<'_> {
-    /// Moves a copy from the XZ plane onto the terrain; none where nothing grows. Beside the terrain it stays.
-    /// `grows_below` is a random number from 0 to 1.
-    fn stand(&self, cover: &GroundCover, grows_below: f32, copy: MeshCopy) -> Option<MeshCopy> {
-        let in_terrain = self.cover_to_terrain.transform_point3(copy.position);
-        let Some(ground) = self.terrain.sample(Vec2::new(in_terrain.x, in_terrain.z)) else {
-            return Some(copy);
-        };
-        let layers = ground.layer_weights.iter();
-        let density: f32 = layers
-            .zip(cover.layer_density_scale.to_array())
-            .map(|(weight, scale)| weight * scale)
-            .sum();
-        let flattest_allowed = Radians::from(cover.max_slope_deg).0.cos();
-        if grows_below >= density || ground.normal.y < flattest_allowed {
-            return None;
-        }
-        let on_ground = Vec3::new(in_terrain.x, ground.height_m, in_terrain.z);
-        let to_cover = Mat3::from_mat4(self.cover_to_terrain).transpose();
-        let normal = (to_cover * ground.normal).normalize();
-        let up = Vec3::Y.lerp(normal, cover.slope_align_weight).normalize();
-        Some(MeshCopy {
-            position: self.cover_to_terrain.inverse().transform_point3(on_ground),
-            rotation: shortest_arc_rotation(Vec3::Y, up) * copy.rotation,
-            ..copy
-        })
+    /// The highest ground above, on or below a place, and where that is; both in the space of the cover.
+    fn top_at(&self, place: Vec3) -> Option<(Vec3, GroundPoint)> {
+        let inside = self.cover_to_ground.transform_point3(place);
+        let to_cover = self.cover_to_ground.inverse();
+        let points = self.mesh.ground_at(Vec2::new(inside.x, inside.z));
+        let points = points.map(|point| {
+            let on_ground = Vec3::new(inside.x, point.height_m, inside.z);
+            let normal = Mat3::from_mat4(self.cover_to_ground).transpose() * point.normal;
+            let normal = normal.normalize();
+            let point = GroundPoint { normal, ..point };
+            (to_cover.transform_point3(on_ground), point)
+        });
+        points.max_by(|a, b| a.0.y.total_cmp(&b.0.y))
     }
+}
+
+/// Moves a copy from the XZ plane onto the ground; none where nothing grows. Beside the ground it stays.
+/// `grows_below` is a random number from 0 to 1.
+fn stand(
+    cover: &GroundCover,
+    grounds: &[GroundUnderCover],
+    grows_below: f32,
+    copy: MeshCopy,
+) -> Option<MeshCopy> {
+    let tops = grounds
+        .iter()
+        .filter_map(|ground| ground.top_at(copy.position));
+    let top = tops.max_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    let Some((position, ground)) = top else {
+        return Some(copy);
+    };
+    let density = ground.layer_weights.dot(cover.layer_density_scale);
+    let flattest_allowed = Radians::from(cover.max_slope_deg).0.cos();
+    if grows_below >= density || ground.normal.y < flattest_allowed {
+        return None;
+    }
+    let up = Vec3::Y
+        .lerp(ground.normal, cover.slope_align_weight)
+        .normalize();
+    Some(MeshCopy {
+        position,
+        rotation: shortest_arc_rotation(Vec3::Y, up) * copy.rotation,
+        ..copy
+    })
 }
 
 fn fill_patch(
     cover: &GroundCover,
-    ground: Option<&GroundUnderCover>,
+    grounds: &[GroundUnderCover],
     grid: &PatchGrid,
     [x, z]: [u32; 2],
     out: &mut MeshCopies,
@@ -179,11 +207,7 @@ fn fill_patch(
             visible_distance_m: view_distance_m.lerp(full_density_distance_m, rank),
         };
         let grows_below = random.next_f32();
-        let copy = match ground {
-            Some(ground) => ground.stand(cover, grows_below, copy),
-            None => Some(copy),
-        };
-        out.copies.extend(copy);
+        out.copies.extend(stand(cover, grounds, grows_below, copy));
     }
     let Some(copy) = out.copies.get(first) else {
         return;
@@ -202,13 +226,156 @@ fn fill_patch(
 }
 
 /// The same for the same input on every machine.
-pub fn place_ground_cover(cover: &GroundCover, ground: Option<&GroundUnderCover>) -> MeshCopies {
+pub fn place_ground_cover(cover: &GroundCover, grounds: &[GroundUnderCover]) -> MeshCopies {
     let grid = PatchGrid::new(cover);
     let mut placed = MeshCopies::default();
     for z in 0..grid.counts[1] {
         for x in 0..grid.counts[0] {
-            fill_patch(cover, ground, &grid, [x, z], &mut placed);
+            fill_patch(cover, grounds, &grid, [x, z], &mut placed);
         }
     }
     placed
+}
+
+pub(crate) type Covers<'w> = Query<'w, &'static GroundCover>;
+
+/// The places of the copies of every GroundCover, kept until it or the ground under it changes.
+#[derive(Default)]
+pub(crate) struct DrawnCovers(BTreeMap<EntityId, DrawnCover>);
+
+struct DrawnCover {
+    made_from: GroundCover,
+    place: GlobalTransform,
+    revision: u64,
+    pieces: Vec<GroundPiece>,
+    /// Filled by a thread in the background.
+    growing: Arc<OnceLock<Arc<MeshCopies>>>,
+    /// The former ones, until the new ones are there.
+    shown: Option<Arc<MeshCopies>>,
+}
+
+impl DrawnCover {
+    fn grow(&mut self) {
+        let growing = Arc::new(OnceLock::new());
+        self.growing = growing.clone();
+        let (cover, place) = (self.made_from.clone(), self.place.clone());
+        let pieces = self.pieces.clone();
+        rayon::spawn(move || {
+            growing.get_or_init(|| place_on_pieces(&cover, &place, &pieces));
+        });
+    }
+
+    /// Empty while nothing is there yet, unless they are to be seen `now`.
+    fn copies(&mut self, now: bool) -> Arc<MeshCopies> {
+        if now {
+            let place = || place_on_pieces(&self.made_from, &self.place, &self.pieces);
+            self.shown = Some(self.growing.get_or_init(place).clone());
+        } else if let Some(grown) = self.growing.get() {
+            self.shown = Some(grown.clone());
+        }
+        self.shown.clone().unwrap_or_default()
+    }
+}
+
+fn place_on_pieces(
+    cover: &GroundCover,
+    place: &GlobalTransform,
+    pieces: &[GroundPiece],
+) -> Arc<MeshCopies> {
+    let under_cover = pieces.iter().map(|piece| GroundUnderCover {
+        mesh: &piece.mesh,
+        cover_to_ground: matrix_from(place, &piece.place),
+    });
+    Arc::new(place_ground_cover(cover, &under_cover.collect::<Vec<_>>()))
+}
+
+fn matrix_from(from: &GlobalTransform, to: &GlobalTransform) -> Mat4 {
+    let between = from.position.offset_from(to.position).as_vec3();
+    let from_to_world = Mat4::from_scale_rotation_translation(from.scale, from.rotation, between);
+    let to_to_world = Mat4::from_scale_rotation_translation(to.scale, to.rotation, Vec3::ZERO);
+    to_to_world.inverse() * from_to_world
+}
+
+fn pieces_under(
+    grounds: &Grounds,
+    cover: &GroundCover,
+    place: &GlobalTransform,
+) -> Vec<GroundPiece> {
+    let half_m = cover.size_m * 0.5;
+    let corners = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)].map(|(x, z)| {
+        let corner = place.transform_point3(Vec3::new(x * half_m.x, 0.0, z * half_m.y));
+        DVec2::new(corner.x, corner.z)
+    });
+    let low = corners.into_iter().fold(DVec2::INFINITY, DVec2::min);
+    let high = corners.into_iter().fold(DVec2::NEG_INFINITY, DVec2::max);
+    grounds.pieces_over(low, high).cloned().collect()
+}
+
+impl DrawnCovers {
+    pub fn forget_removed(&mut self, present: &Covers) {
+        self.0.retain(|&entity, _| present.contains(entity));
+    }
+
+    /// The places of an entity's GroundCover; none without one.
+    pub fn copies_of(
+        &mut self,
+        things: &ThingsAround,
+        entity: EntityId,
+        place: &GlobalTransform,
+    ) -> Option<Arc<MeshCopies>> {
+        let cover = things.covers.get(entity)?;
+        let revision = things.grounds.revision();
+        let known = self.0.entry(entity).or_insert_with(|| DrawnCover {
+            made_from: cover.clone(),
+            place: place.clone(),
+            revision: u64::MAX,
+            pieces: Vec::new(),
+            growing: Arc::default(),
+            shown: None,
+        });
+        let is_same = known.made_from == *cover && known.place == *place;
+        let is_new = known.revision == u64::MAX;
+        if !is_same || known.revision != revision {
+            let pieces = pieces_under(things.grounds, cover, place);
+            if is_new || !is_same || known.pieces != pieces {
+                known.made_from = cover.clone();
+                known.place = place.clone();
+                known.pieces = pieces;
+                known.grow();
+            }
+            known.revision = revision;
+        }
+        let is_visible = || {
+            let outside_m = things.camera.offset_from(place.position).as_vec3().length();
+            let size_m = (cover.size_m * 0.5).length() * place.scale.abs().max_element();
+            outside_m - size_m < cover.view_distance_m
+        };
+        let now = things.wait || (known.shown.is_none() && is_visible());
+        Some(known.copies(now))
+    }
+}
+
+/// What the places of the copies depend on.
+pub(crate) struct ThingsAround<'a, 'w> {
+    pub covers: &'a Covers<'w>,
+    pub grounds: &'a Grounds,
+    pub camera: WorldPosition,
+    /// Else the places appear in a later frame, except where the camera is.
+    pub wait: bool,
+}
+
+/// What finds the places of the copies of a mesh with a GroundCover.
+pub(crate) struct GrowingThings<'a, 'w> {
+    pub drawn: &'a mut DrawnCovers,
+    pub around: ThingsAround<'a, 'w>,
+}
+
+impl GrowingThings<'_, '_> {
+    pub fn copies_of(
+        &mut self,
+        entity: EntityId,
+        place: &GlobalTransform,
+    ) -> Option<Arc<MeshCopies>> {
+        self.drawn.copies_of(&self.around, entity, place)
+    }
 }
