@@ -43,7 +43,9 @@ class BuildReleaseTest(unittest.TestCase):
         self.root = self.folder / "repo"
         write(self.root / "engine/content/scenes/a.scene.json", "{}")
         write(self.root / "engine/render/shaders/pbr.slang", "shader")
-        write(self.root / "scripts/content/make_model.py", "import bpy")
+        for name in ["make_model.py", "model_kit/bake.py", "generate_marsh.py"]:
+            write(self.root / "scripts/content" / name, "import bpy")
+        write(self.root / "samples/showcase/model_recipes/oak_barrel.py", "import model_kit")
         write(self.root / "samples/sample/content/a.scene.json", "{}")
         write(self.root / "samples/sample/sample.plana", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
@@ -121,6 +123,11 @@ class BuildReleaseTest(unittest.TestCase):
                     *sorted(f"slang/bin/{name}" for name in build_release.SLANG_FILES),
                     "std-1234.dll",
                     "vcruntime140.dll",
+                ],
+                "model_maker": [
+                    "model_maker/make_model.py",
+                    "model_maker/model_kit/bake.py",
+                    "model_maker/model_recipes/oak_barrel.py",
                 ],
                 "rust": ["rust/bin/cargo.exe"],
                 "sdk": ["plana_dylib.dll.lib", "sdk/deps/libplana_core.rmeta"],
