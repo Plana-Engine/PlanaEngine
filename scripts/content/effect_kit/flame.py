@@ -30,9 +30,7 @@ class Flame:
     flicker_per_sec: float  # How fast those gaps wander.
     gas_speed: float  # How fast the gas leaves the source.
     burning_sec: float  # Until the gas is out: with the lift this makes the height.
-    thin_gas_burns_faster: (
-        float  # Gas that has mixed with air goes out this many times sooner: more gives sharp tongues.
-    )
+    thin_gas_burns_faster: float  # How much sooner gas mixed with air goes out: more gives sharp tongues.
     lift: float  # Pull upwards on the hottest gas.
     swelling_per_sec: float
     stir_force: float
