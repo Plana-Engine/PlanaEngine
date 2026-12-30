@@ -149,11 +149,17 @@ jobs:
 
       - &toolchain
         name: Install the toolchain
-        run: rustup toolchain install --no-self-update
+        shell: bash
+        run: |
+          rustup toolchain install --no-self-update
+          mkdir -p scratch/cache_key/.cargo
+          cp Cargo.toml scratch/cache_key/.cargo/config.toml
 
       # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. Cargo builds them anew
       # for another set of our crates (other features), so each set (`matrix.crates`) has a cache of its own, saved by the
       # part of the same name.
+      # The action saves a cache only under a new key, and its key leaves out the Cargo.toml of the workspace, where the
+      # features of those crates are. It reads each .cargo/config.toml, so it gets a copy of that name.
       - &cargo-cache
         name: Restore built crates
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -272,6 +278,7 @@ jobs:
           - { part: light, crates: renderer }
           - { part: looks, crates: looks }
           - { part: levels, crates: looks }
+          - { part: effects, crates: looks }
           - { part: runtime, crates: runtime }
           - { part: programs, crates: programs }
           - { part: rest, crates: rest }
@@ -428,17 +435,22 @@ jobs:
       fail-fast: false
       matrix:
         # Mesa keeps no compiled shaders on Windows, so the parts that draw take half an hour each.
-        # These read the caches of the two others.
+        # These read the caches of the others.
         include: >-
           ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[
             { "part": "renderer", "crates": "engine" },
             { "part": "light", "crates": "engine" },
             { "part": "looks", "crates": "games" },
             { "part": "levels", "crates": "games" },
-            { "part": "runtime", "crates": "engine" },
-            { "part": "programs", "crates": "engine" },
+            { "part": "effects", "crates": "games" },
+            { "part": "runtime", "crates": "tools" },
+            { "part": "programs", "crates": "tools" },
             { "part": "rest", "crates": "engine" }
-          ]' || '[{ "part": "games", "crates": "games" }, { "part": "engine", "crates": "engine" }]') }}
+          ]' || '[
+            { "part": "games", "crates": "games" },
+            { "part": "tools", "crates": "tools" },
+            { "part": "engine", "crates": "engine" }
+          ]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:

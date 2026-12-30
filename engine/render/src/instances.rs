@@ -23,9 +23,9 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1,
-    INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND,
-    MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_STANDS_IN_WIND, INSTANCE_FLAG_TOON,
+    INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT,
+    MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
 use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::passes::snow_mesh;
@@ -269,10 +269,13 @@ fn object_flags(object: &SceneObject) -> u32 {
     });
     model
         | translate_flags(
-            u32::from(object.cast_shadows) | u32::from(object.source_of_light.is_some()) << 1,
+            u32::from(object.cast_shadows)
+                | u32::from(object.source_of_light.is_some()) << 1
+                | u32::from(object.stands_in_wind) << 2,
             &[
                 (1, INSTANCE_FLAG_CAST_SHADOW),
                 (1 << 1, INSTANCE_FLAG_LIGHT_SOURCE),
+                (1 << 2, INSTANCE_FLAG_STANDS_IN_WIND),
             ],
         )
 }
@@ -769,7 +772,9 @@ impl Filler<'_> {
         } else {
             (part.center.length() + part.radius_m) * world_scale
         };
-        bounds.radius_m += wind_reach_m(&material, scene, height_m);
+        if !object.stands_in_wind {
+            bounds.radius_m += wind_reach_m(&material, scene, height_m);
+        }
 
         let shading = PartShading::new(object, &material);
         let mut flags = object_flags(object)

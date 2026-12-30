@@ -2,11 +2,8 @@
 
 use std::ops::Range;
 
-use plana_asset::builtin_primitives::{BUILTIN_MESH_PATHS, build_builtin_mesh};
-use plana_asset::format::{
-    ExtraVertex, MAX_MESH_LODS, MorphDelta, OctahedralNormal, OctahedralTangent, SkinnedVertex,
-    StaticVertex,
-};
+use plana_asset::builtin_primitives::{BUILTIN_MESH_PATHS, PrimitiveVertex, build_builtin_mesh};
+use plana_asset::format::{ExtraVertex, MAX_MESH_LODS, MorphDelta, SkinnedVertex, StaticVertex};
 use plana_asset::uv_stretch::meters_per_uv;
 use plana_core::error::Result;
 use plana_core::math::Vec3;
@@ -198,22 +195,7 @@ impl Geometry {
                     },
                 )),
             };
-            made_vertices.extend(mesh.vertices.iter().map(|vertex| {
-                let normal = vertex.normal.normalize();
-                let axis = if normal.y.abs() < 0.99 {
-                    Vec3::Y
-                } else {
-                    Vec3::X
-                };
-                StaticVertex {
-                    position: vertex.position.to_array(),
-                    normal: OctahedralNormal::new(normal),
-                    tangent: OctahedralTangent::new(
-                        axis.cross(normal).normalize().extend(1.0).to_array(),
-                    ),
-                    uv0: vertex.uv.to_array(),
-                }
-            }));
+            made_vertices.extend(mesh.vertices.iter().map(PrimitiveVertex::packed));
             made_indices.extend(mesh.indices);
             part
         });

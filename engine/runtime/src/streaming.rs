@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use plana_ai::navigation::components::NavigationSurface;
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::math::{DVec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, Reflect as _};
 use plana_core::uuid::Uuid;
@@ -33,6 +34,7 @@ use plana_world::world_systems::ActiveCamera;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::entity_bounds::{Bounds, ThingMeasure};
+use crate::far_view::{FarPicture, FarView, FarViewMaker};
 use crate::scene_assets::collect_paths;
 
 /// A level with fewer entities costs little enough to stay whole.
@@ -44,6 +46,7 @@ const STILL: Reach = Reach {
     in_m: 256.0,
     out_m: 288.0,
 };
+pub(crate) const STILL_IN_M: f64 = STILL.in_at_once_m;
 /// Less than `STILL`, so that whatever moves has the ground around it.
 const MOVING: Reach = Reach {
     in_at_once_m: 192.0,
@@ -110,6 +113,7 @@ pub(crate) struct DividedLevel {
     units: Vec<Unit>,
     /// The still units over each square of the ground.
     ground: Rc<FxHashMap<(i64, i64), Vec<usize>>>,
+    far_view: Rc<FarView>,
 }
 
 /// What a tick took out of the world and brought back.
@@ -195,14 +199,24 @@ fn find_viewers(world: &World, play_began: bool) -> Vec<DVec3> {
 }
 
 impl DividedLevel {
-    /// Everything is in the world when this is asked.
-    pub fn divide(world: &World, assets: &AssetManager) -> Self {
+    /// Everything is in the world when this is asked. Also returns which meshes the far view of `scene` is made of.
+    pub fn divide(world: &World, assets: &AssetManager, scene: &str) -> (Self, FarMeshOrder) {
         if world.entities().count() < FEWEST_ENTITIES {
-            return Self::default();
+            return Default::default();
         }
         let mut divider = Divider::new(world);
         divider.read_entities(world);
-        divider.make_level(world, assets)
+        divider.make_level(world, assets, scene)
+    }
+
+    /// What a picture from there shows in place of what is parked.
+    pub fn show_far_view(&self, viewer: WorldPosition) -> FarPicture {
+        let viewer = as_vector(viewer);
+        self.far_view.show(
+            |unit| self.units[unit].parked.is_some(),
+            |bounds| level_distance_m(bounds, viewer),
+            LOAD_M,
+        )
     }
 
     /// The entities that come and go, as long as all of them are in the world.
@@ -543,7 +557,12 @@ impl Divider {
         local
     }
 
-    fn make_level(mut self, world: &World, assets: &AssetManager) -> DividedLevel {
+    fn make_level(
+        mut self,
+        world: &World,
+        assets: &AssetManager,
+        scene: &str,
+    ) -> (DividedLevel, FarMeshOrder) {
         let local = self.find_local_things(world);
         let mut moving = FxHashSet::default();
         self.mark::<CharacterMovement>(world, &mut moving);
@@ -590,11 +609,21 @@ impl Divider {
             Rc::make_mut(&mut cell.files).extend(files);
             cell.bounds = cell.bounds.joined_with(bounds);
         }
+        let cell_count = cells.len();
         let units: Vec<_> = cells.into_values().chain(alone).collect();
-        DividedLevel {
-            ground: Rc::new(map_ground(&units)),
-            units,
+        let mut far_view = FarViewMaker::new(world, assets, scene);
+        for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
+            let things = unit.things.iter().map(|thing| &self.members[&thing.root]);
+            let entities: Vec<_> = things.flatten().copied().collect();
+            far_view.add_unit(index, unit.bounds, &entities, &mut measure);
         }
+        let (far_view, order) = far_view.finish(|unit| unit >= cell_count);
+        let level = DividedLevel {
+            ground: Rc::new(map_ground(&units)),
+            far_view: Rc::new(far_view),
+            units,
+        };
+        (level, order)
     }
 }
 

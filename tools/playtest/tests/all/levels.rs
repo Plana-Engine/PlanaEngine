@@ -54,11 +54,6 @@ fn showcase_ai() {
     draw_showcase("ai");
 }
 
-#[test]
-fn showcase_campfire() {
-    draw_showcase("campfire");
-}
-
 /// With a hole in the wall and a column that falls.
 #[test]
 fn showcase_destruction() {
@@ -94,16 +89,6 @@ fn showcase_escape_outside() {
 }
 
 #[test]
-fn showcase_explosion() {
-    draw_showcase("explosion");
-}
-
-#[test]
-fn showcase_explosion_night() {
-    draw_showcase("explosion/night");
-}
-
-#[test]
 fn showcase_interaction() {
     draw_showcase("interaction");
 }
@@ -114,11 +99,6 @@ fn showcase_marsh() {
 }
 
 #[test]
-fn showcase_magic() {
-    draw_showcase("magic");
-}
-
-#[test]
 fn showcase_material() {
     draw_showcase("material");
 }
@@ -126,16 +106,6 @@ fn showcase_material() {
 #[test]
 fn showcase_sequence() {
     draw_showcase("sequence");
-}
-
-#[test]
-fn showcase_smoke() {
-    draw_showcase("smoke");
-}
-
-#[test]
-fn showcase_smoke_night() {
-    draw_showcase("smoke/night");
 }
 
 #[test]
@@ -151,16 +121,6 @@ fn showcase_toon() {
 #[test]
 fn showcase_ui() {
     draw_showcase("ui");
-}
-
-#[test]
-fn showcase_water() {
-    draw_showcase("water");
-}
-
-#[test]
-fn showcase_weather() {
-    draw_showcase("weather");
 }
 
 #[test]
@@ -189,5 +149,50 @@ fn scenes_of_the_engine() {
     for name in names {
         scene.load_scene(&path(name)).unwrap();
         draw_level(&mut scene, name);
+    }
+}
+
+/// CI draws these beside the others, so that both take about as long (scripts/ci/test.sh).
+mod effects {
+    use super::draw_showcase;
+
+    #[test]
+    fn showcase_campfire() {
+        draw_showcase("campfire");
+    }
+
+    #[test]
+    fn showcase_explosion() {
+        draw_showcase("explosion");
+    }
+
+    #[test]
+    fn showcase_explosion_night() {
+        draw_showcase("explosion/night");
+    }
+
+    #[test]
+    fn showcase_magic() {
+        draw_showcase("magic");
+    }
+
+    #[test]
+    fn showcase_smoke() {
+        draw_showcase("smoke");
+    }
+
+    #[test]
+    fn showcase_smoke_night() {
+        draw_showcase("smoke/night");
+    }
+
+    #[test]
+    fn showcase_water() {
+        draw_showcase("water");
+    }
+
+    #[test]
+    fn showcase_weather() {
+        draw_showcase("weather");
     }
 }
