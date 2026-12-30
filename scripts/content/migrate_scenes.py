@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Rewrite old scenes, prefabs and other content files to the current format, after saving a backup, and rename old
-.cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
+"""Rewrite scenes, prefabs and other content files from before the Rust engine's first release (0.1.80) to the format of
+that release, after saving a backup, and rename old .cook.json files to <file>.cook.json (hero.cook.json to
+hero.glb.cook.json).
 
-CI never sees the gitignored scenes under engine/content/local/, so a format change cannot update them in its own
-commit: run this on them when `plana --content-check` says that their format is old. This is the only scene migrator: a
-change that renames or removes a reflected field, or changes the scene format in another way, adds its step here in the
-same commit. A step is deleted once every committed file has passed it and no uncommitted old file is left. A scene that
-still holds its entities itself is divided by plana, when it opens the content.
+Nothing is added here any more: plana converts what is newer when it opens the content (tools/cli/src/old_content.rs).
 
     python scripts/content/migrate_scenes.py engine/content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json
@@ -176,11 +173,6 @@ REMOVED_COMPONENTS = (
     "StrideWarping",
 )
 
-# {component: {JSON key of today: {old enum value: new value}}}
-RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
-    "Collider": {"shape": {"ConvexHull": "Mesh", "StaticTriangleMesh": "Mesh"}},
-}
-
 
 def drop_removed_components(scene: dict) -> None:
     for entity in scene.get("Entities", []):
@@ -246,14 +238,6 @@ def move_root_motion(scene: dict) -> None:
         is_enabled = components.get("Animator", {}).pop("EnableRootMotion", False)
         if is_enabled and "AnimationClipPlayer" in components:
             components["AnimationClipPlayer"].setdefault("ExtractRootMotion", True)
-
-
-def rename_values(scene: dict) -> None:
-    for entity in scene.get("entities", []):
-        for component, fields in entity.get("components", {}).items():
-            for key, values in RENAMED_VALUES.get(component, {}).items():
-                if fields.get(key) in values:
-                    fields[key] = values[fields[key]]
 
 
 CURRENT_SCHEMA_VERSION = 5  # SCHEMA_VERSION in engine/world/src/scene/mod.rs
@@ -481,19 +465,6 @@ def group_clips_by_situation(graph: dict) -> None:
     matching["Clips"] = clips
 
 
-def list_mirrored_clips_once(graph: dict) -> None:
-    """A clip of motion matching brings its mirror along. A graph that lists no mirror is already like that."""
-    clips = graph.get("motion_matching", {}).get("clips", {})
-    if not any(path.endswith("Mirror") for path in clips):
-        return
-    for path in [path for path in clips if not path.endswith("Mirror")]:
-        mirror = clips.pop(f"{path}Mirror", None)
-        if mirror is None:
-            clips[path]["mirrored"] = False
-        elif mirror != clips[path]:
-            raise ValueError(f"{path} and its mirror differ: make them alike in the file first")
-
-
 def is_content_file(path: Path) -> bool:
     """A file whose keys are field names; not a string table, and no file of another program."""
     return (
@@ -516,10 +487,6 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     elif path.name.endswith(".animgraph.json"):
         group_clips_by_situation(scene)
     scene = name_keys_like_fields(scene)
-    if path.name.endswith((".scene.json", ".entity.json", ".prefab.json")):
-        rename_values(scene)
-    if path.name.endswith(".animgraph.json"):
-        list_mirrored_clips_once(scene)
     contents = contents_of(path)
     scene = name_meshes(name_files_with_extension(scene, contents), contents)
     if json.dumps(scene, sort_keys=True) == before:

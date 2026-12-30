@@ -508,8 +508,8 @@ fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
             return Err(clips.error(
                 path,
                 format!(
-                    "{original} brings its mirror along, so remove this entry; for graphs from before that, run \
-                     scripts/content/migrate_scenes.py"
+                    "{original} brings its mirror along, so remove this entry; plana converts the graphs of a \
+                     game from before that when it opens the game"
                 ),
             ));
         }

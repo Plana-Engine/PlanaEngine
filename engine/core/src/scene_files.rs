@@ -202,7 +202,8 @@ pub fn read_scene(files: &dyn Files, path: &str) -> Result<Json> {
     if is_undivided(&scene) {
         bail!(
             "'{path}' holds its entities itself, but each one without a parent has a file of its own in '{folder}' now; \
-             plana divides the scenes of a game, and those in engine/content/local, when it opens the game"
+             plana divides those of an old game when it opens it: remove 'content_version' from its .plana file for one \
+             that was added later"
         );
     }
     let entity_files = files.list(&folder, ENTITY_SUFFIX);
