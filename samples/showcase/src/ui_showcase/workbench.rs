@@ -1,10 +1,11 @@
-//! The Model of the workbench: a thing on a bench and the parts that are built into it one by one.
+//! The Model of the workbench: a thing on a bench, the parts that are built into it one by one, and the work on the
+//! selected part.
 
 use plana_core::angle::Degrees;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::GameTypes;
 use plana_world::components::Transform;
-use plana_world::{Component, Reflect};
+use plana_world::{Component, Reflect, Resource};
 
 /// UI showcase: a value of the thing on the bench
 #[derive(Clone, Debug, Reflect)]
@@ -74,6 +75,64 @@ impl Workbench {
     }
 }
 
+/// UI showcase: the chosen part and the work on it
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct BenchWork {
+    /// Its place in the list of parts
+    #[field(transient, read_only)]
+    pub selected: u32,
+    #[field(transient, read_only)]
+    pub held_sec: f32,
+    /// A click builds without holding
+    #[field(transient, read_only)]
+    pub building_by_click: bool,
+    #[field(transient, read_only)]
+    pub wait_for_release: bool,
+    /// How often another part was selected
+    #[field(transient, read_only)]
+    pub selections: u32,
+    /// How often a part was built
+    #[field(transient, read_only)]
+    pub builds: u32,
+}
+
+impl BenchWork {
+    pub(super) fn select(&mut self, part: u32) {
+        if part != self.selected {
+            self.selected = part;
+            self.selections += 1;
+            self.building_by_click = false;
+            self.held_sec = 0.0;
+        }
+    }
+
+    pub(super) fn build_by_click(&mut self, bench: &Workbench) {
+        self.building_by_click = bench.can_build(&bench.parts[self.selected as usize]);
+    }
+
+    /// The key has to be let go between two parts, so one long hold never builds twice.
+    pub(super) fn build(&mut self, bench: &mut Workbench, is_held: bool, delta_sec: f32) {
+        let part = &bench.parts[self.selected as usize];
+        self.wait_for_release &= is_held;
+        let is_building =
+            bench.can_build(part) && !self.wait_for_release && (is_held || self.building_by_click);
+        if !is_building {
+            self.held_sec = 0.0;
+            return;
+        }
+        self.held_sec += delta_sec;
+        if self.held_sec >= bench.build_sec {
+            bench.build(self.selected as usize);
+            self.builds += 1;
+            self.held_sec = 0.0;
+            self.building_by_click = false;
+            self.wait_for_release = is_held;
+        }
+    }
+}
+
 pub fn register_types(types: &mut GameTypes) {
     types.component::<Workbench>();
+    types.resource::<BenchWork>();
 }

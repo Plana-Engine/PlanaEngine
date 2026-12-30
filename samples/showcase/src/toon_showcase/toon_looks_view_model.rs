@@ -1,5 +1,4 @@
-//! The ViewModel of the toon level: which light, view, mood, pose and character are chosen, what the buttons do, and the values that
-//! are shown. The Model is `toon_looks`.
+//! The ViewModel of the toon level: what the buttons do, and the values that are shown. The Model is `toon_looks`.
 
 use plana_anim::components::SkinnedMesh;
 use plana_anim::runtime::CharacterModels;
@@ -13,30 +12,10 @@ use plana_world::components::Mesh;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, ResMut};
-use plana_world::{Reflect, Resource, ViewModel};
+use plana_world::{Reflect, ViewModel};
 
 use crate::choice_item::{ChoiceItem, choice_items};
-use crate::toon_showcase::toon_looks::ToonLooks;
-
-/// Toon showcase: the chosen light, view, mood and pose, each by its place in the list
-#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-pub struct ToonChoice {
-    #[field(transient, read_only)]
-    pub light: u32,
-    #[field(transient, read_only)]
-    pub view: u32,
-    #[field(transient, read_only)]
-    pub mood: u32,
-    #[field(transient, read_only)]
-    pub pose: u32,
-    /// Of the slider, added to the side of the light
-    #[field(transient, read_only)]
-    pub light_turn: Degrees,
-    /// `None` for the one that stands in the scene
-    #[field(transient, read_only)]
-    pub character: Option<MeshPath>,
-}
+use crate::toon_showcase::toon_looks::{ToonChoice, ToonLooks};
 
 /// What the player does with the looks.
 #[derive(Clone, Debug, UiActions)]
@@ -63,8 +42,7 @@ fn choose_toon_looks(
     for action in actions.iter() {
         match action {
             ToonLooksAction::ChooseLight(row) if is_in(row, looks.lights.len()) => {
-                choice.light = row.item;
-                choice.light_turn = Degrees(0.0);
+                choice.choose_light(row.item);
             }
             ToonLooksAction::ChooseView(row) if is_in(row, looks.views.len()) => {
                 choice.view = row.item;
@@ -151,7 +129,6 @@ fn toon_looks_view_model(
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.resource::<ToonChoice>();
     types.ui_actions::<ToonLooksAction>();
     types.view_model(toon_looks_view_model);
 }

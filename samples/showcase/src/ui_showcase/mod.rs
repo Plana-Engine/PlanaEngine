@@ -9,6 +9,7 @@ pub mod hero_view_model;
 pub mod report;
 pub mod report_view_model;
 pub mod scan;
+pub mod scan_stage;
 pub mod scan_view_model;
 pub mod schedule;
 pub mod schedule_view_model;

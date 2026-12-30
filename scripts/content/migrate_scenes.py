@@ -176,8 +176,10 @@ REMOVED_COMPONENTS = (
     "StrideWarping",
 )
 
-# {component: {JSON key: {old enum value: new value}}}
-RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {}
+# {component: {JSON key of today: {old enum value: new value}}}
+RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
+    "Collider": {"shape": {"ConvexHull": "Mesh", "StaticTriangleMesh": "Mesh"}},
+}
 
 
 def drop_removed_components(scene: dict) -> None:
@@ -247,8 +249,8 @@ def move_root_motion(scene: dict) -> None:
 
 
 def rename_values(scene: dict) -> None:
-    for entity in scene.get("Entities", []):
-        for component, fields in entity.get("Components", {}).items():
+    for entity in scene.get("entities", []):
+        for component, fields in entity.get("components", {}).items():
             for key, values in RENAMED_VALUES.get(component, {}).items():
                 if fields.get(key) in values:
                     fields[key] = values[fields[key]]
@@ -444,7 +446,6 @@ STEPS = [
     rename_components,
     rename_fields,
     move_root_motion,
-    rename_values,
     replace_cylinder_colliders,
 ]
 
@@ -515,6 +516,8 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     elif path.name.endswith(".animgraph.json"):
         group_clips_by_situation(scene)
     scene = name_keys_like_fields(scene)
+    if path.name.endswith((".scene.json", ".entity.json", ".prefab.json")):
+        rename_values(scene)
     if path.name.endswith(".animgraph.json"):
         list_mirrored_clips_once(scene)
     contents = contents_of(path)

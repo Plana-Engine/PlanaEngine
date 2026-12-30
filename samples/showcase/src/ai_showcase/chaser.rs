@@ -1,7 +1,5 @@
 //! A chaser is two entities, like a player and their character: the body (mesh, senses, navigation) and its AI
-//! controller (`Chaser` and the behavior). A level holds both from the start, or a `ChaserStart`, where they appear the
-//! first time the player picks up a key. That marker may play a cutscene, which the chaser waits for; a loaded
-//! checkpoint brings it back without one.
+//! controller (`Chaser` and the behavior). A level holds both from the start, or a `ChaserStart`, where they appear later.
 //!
 //! The behavior file moves the controller between three states on what the body perceives, and `steer_chaser` walks the
 //! body on the navigation mesh:
@@ -17,38 +15,27 @@ use plana_ai::navigation::components::{
     NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
 };
 use plana_ai::perception::PerceptionRuntime;
-use plana_core::asset_path::PrefabPath;
 use plana_core::game_timer::GameTimer;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::game_state::{SceneLoadRequest, state_name};
 use plana_gameplay::interaction::InteractRequest;
 use plana_gameplay::player::Players;
-use plana_gameplay::save_game::{LoadGameRequest, SaveSlotOperation, SaveSlotResultMessage};
 use plana_physics::character::CharacterMoveInput;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
-use plana_world::components::{
-    GlobalTransform, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
-};
+use plana_world::components::{GlobalTransform, SequencePlayerRuntime, Transform};
 use plana_world::entity::{EntityId, EntityRef};
-use plana_world::prefab::SpawnOptions;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
-use plana_world::time::FixedTime;
-use plana_world::world::params::{MessageWriter, Messages, Res, Sender};
-use plana_world::world::{Commands, Entities};
+use plana_world::world::Entities;
+use plana_world::world::params::{MessageWriter, Sender};
 use plana_world::{Component, Reflect};
 
+use crate::ai_showcase::chaser_arrival::ChaserStart;
 use crate::ai_showcase::hiding::HidingSpot;
 use crate::interaction_showcase::doors::{Door, OPEN};
 use crate::play::PlayState;
-use crate::play::checkpoints::{Checkpoint, checkpoint_slot};
-use crate::play::messages::{KeyPickedUpMessage, PlayerCaughtMessage};
-
-/// Showcase: marker where the chaser appears with the first key
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct ChaserStart {}
+use crate::play::messages::PlayerCaughtMessage;
 
 /// Showcase: a stop of the chaser's patrol and the stop after it
 #[derive(Clone, Debug, Reflect, Component)]
@@ -183,47 +170,6 @@ impl Chaser {
             self.search_spot = 0;
         }
     }
-}
-
-/// A loaded checkpoint brings the chaser back to its marker: where it stood may be too close to a player who starts
-/// over.
-#[allow(clippy::too_many_arguments)]
-fn spawn_chaser(
-    entities: &Entities,
-    keys: Messages<KeyPickedUpMessage>,
-    checkpoint: Res<Checkpoint>,
-    chasers: Query<EntityId, With<Chaser>>,
-    mut starts: Query<(EntityId, &Transform, Option<&mut SequencePlayer>), With<ChaserStart>>,
-    commands: Commands,
-    mut cutscenes: Sender<SequencePlayRequest>,
-) {
-    let is_first_key = !keys.is_empty();
-    if !(is_first_key || checkpoint.reached) || chasers.first().is_some() {
-        return;
-    }
-    let Some((start, place, reveal)) = (&mut starts).into_iter().next() else {
-        return;
-    };
-    let body = commands.spawn_prefab(
-        &PrefabPath::new("game://prefabs/ai_showcase/chaser.prefab.json"),
-        SpawnOptions::at(place.position)
-            .with_rotation(place.rotation)
-            .with_name("Chaser"),
-    );
-    let reveal = reveal.filter(|_| is_first_key);
-    let waits_for_reveal = reveal.is_some();
-    if let Some(reveal) = reveal {
-        // The track "Chaser" of the cutscene moves the body spawned just now.
-        reveal.bindings.insert(StringId::new("Chaser"), body);
-        let cutscene = entities.make_ref(start);
-        cutscenes.send(SequencePlayRequest::play_from_start(cutscene));
-    }
-    commands.spawn_prefab(
-        &PrefabPath::new("game://prefabs/ai_showcase/chaser_controller.prefab.json"),
-        SpawnOptions::default()
-            .edit_root::<AiController>(move |controller| controller.controlled = Some(body))
-            .edit_root::<Chaser>(move |chaser| chaser.waits_for_reveal = waits_for_reveal),
-    );
 }
 
 /// Walks on to the next stop once the walk to this one has ended. `None` in a level without a patrol stop.
@@ -400,53 +346,16 @@ fn catch_player(
     }
 }
 
-fn restart_after_catch(
-    time: Res<FixedTime>,
-    checkpoint: Res<Checkpoint>,
-    save_results: Messages<SaveSlotResultMessage>,
-    mut chasers: Query<&mut Chaser>,
-    mut scenes: Sender<SceneLoadRequest>,
-    mut saves: Sender<LoadGameRequest>,
-) {
-    let has_load_failed = save_results.iter().any(|result| {
-        result.operation == SaveSlotOperation::Load
-            && result.slot == checkpoint_slot()
-            && !result.succeeded()
-    });
-    let mut is_time = has_load_failed;
-    for chaser in &mut chasers {
-        is_time |= chaser.restart_timer.tick(time.delta_sec);
-    }
-    if !is_time {
-        return;
-    }
-    if checkpoint.reached && !has_load_failed {
-        saves.send(LoadGameRequest {
-            slot: checkpoint_slot(),
-        });
-    } else {
-        scenes.send(SceneLoadRequest {
-            next_state: Some(state_name(PlayState::Playing)),
-            ..SceneLoadRequest::default()
-        });
-    }
-}
-
 pub fn register_types(types: &mut GameTypes) {
-    types.component::<ChaserStart>();
     types.component::<ChaserPatrolPoint>();
     types.component::<Chaser>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
     let mut playing = systems.during_state(PlayState::Playing);
-    playing.add(SystemStage::Gameplay, spawn_chaser);
     playing
         .add(SystemStage::Input, steer_chaser)
         .after(control_characters);
     playing.add(SystemStage::PrePhysics, open_doors_for_chaser);
     playing.add(SystemStage::Gameplay, catch_player);
-    systems
-        .during_state(PlayState::Caught)
-        .add(SystemStage::Gameplay, restart_after_catch);
 }

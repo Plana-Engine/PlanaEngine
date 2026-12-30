@@ -4,18 +4,16 @@ use plana_gameplay::player::{PlayerInputs, Players};
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{CollisionMessage, RigidBody};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, ProbeShape, ShapeSweep};
-use plana_world::components::ParticleBurstRequest;
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{MessageWriter, Messages, Res, Sender};
+use plana_world::world::params::{MessageWriter, Messages, Res};
 use plana_world::world::{Commands, Entities};
 
 use crate::looks::FirstPersonViews;
 use crate::{
-    FirstPersonModel, ImpactMessage, InputAction, Projectile, ProjectileLauncher, ShotMessage,
-    WeaponHolder,
+    ImpactMessage, InputAction, Projectile, ProjectileLauncher, ShotMessage, WeaponHolder,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -25,11 +23,9 @@ pub fn fire_projectiles(
     characters: Query<(&CharacterMovement, &WeaponHolder)>,
     mut launchers: Query<&mut ProjectileLauncher>,
     views: FirstPersonViews,
-    models: Query<&FirstPersonModel>,
     inputs: Res<PlayerInputs>,
     time: Res<FixedTime>,
     mut shots: MessageWriter<ShotMessage>,
-    mut bursts: Sender<ParticleBurstRequest>,
 ) {
     for launcher in &mut launchers {
         launcher.cooldown_remaining_sec =
@@ -68,14 +64,6 @@ pub fn fire_projectiles(
             direction: eye.forward(),
         });
         launcher.cooldown_remaining_sec = launcher.fire_interval_sec;
-        for model in models
-            .iter()
-            .filter(|model| Some(model.weapon) == holder.equipped)
-        {
-            if let Some(effect) = model.muzzle_flash {
-                bursts.send(ParticleBurstRequest { effect });
-            }
-        }
     }
 }
 

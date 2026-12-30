@@ -1,4 +1,5 @@
-//! Keeps what the slow texture compression made, so that the next package only compresses the textures that changed.
+//! Keeps what is slow to make, compressed textures and the collision of meshes, so that the next cooking only makes what
+//! changed.
 
 use std::fs;
 use std::path::PathBuf;
@@ -17,20 +18,21 @@ use crate::format::content_hash;
 const MOST_BYTES: u64 = 4 << 30;
 
 /// A folder of results, each named after everything that went into it.
-pub struct CompressionCache {
+pub struct CookingCache {
     folder: PathBuf,
 }
 
-impl CompressionCache {
+impl CookingCache {
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
     }
 
     /// The one that all checkouts of this person share. `None` for a person without a folder for data.
     pub fn of_this_person() -> Option<&'static Self> {
-        static CACHE: LazyLock<Option<CompressionCache>> = LazyLock::new(|| {
+        static CACHE: LazyLock<Option<CookingCache>> = LazyLock::new(|| {
+            // The name is from when it held only those.
             let folder = user_data_folder("plana")?.join("compressed_textures");
-            Some(CompressionCache::new(folder))
+            Some(CookingCache::new(folder))
         });
         CACHE.as_ref()
     }
@@ -79,6 +81,14 @@ impl CompressionCache {
             }
         }
     }
+}
+
+/// What `Cargo.lock` says about a crate, which changes with its version.
+pub fn locked_version(name: &str) -> &'static str {
+    let mut packages = include_str!("../../../Cargo.lock").split("[[package]]");
+    let line = format!("name = \"{name}\"\n");
+    let package = packages.find(|package| package.contains(&line));
+    package.expect("the cooker uses the crate")
 }
 
 fn hash_bytes_of(bytes: &[u8]) -> [u8; 16] {

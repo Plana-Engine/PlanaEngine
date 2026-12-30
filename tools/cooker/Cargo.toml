@@ -25,6 +25,7 @@ manifold-rust = "0.19"
 memchr.workspace = true
 meshopt-pure.workspace = true
 opus = "0.4"
+parry3d-f64 = { version = "0.31", features = ["enhanced-determinism"] }
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true

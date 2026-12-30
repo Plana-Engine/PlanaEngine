@@ -26,7 +26,7 @@ fn build(session: &mut Session, name: &str, at: [f64; 3], size_m: [f32; 3], ramp
         ..Collider::default()
     };
     if ramp_yaw.is_some() {
-        collider.shape = ColliderShapeKind::ConvexHull;
+        collider.shape = ColliderShapeKind::Mesh;
         collider.mesh_asset_path = Some(MeshPath::from_text(RAMP_MESH_PATH));
     }
     world.insert(piece, collider);

@@ -9,7 +9,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/water_showcase/stream_terrain.glb/mesh_stream_terrain",
-          "shape": "StaticTriangleMesh"
+          "shape": "Mesh"
         }
       }
     },

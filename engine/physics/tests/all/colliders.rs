@@ -2,12 +2,11 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{LodSlice, StaticVertex, SubmeshRecord};
-use plana_asset::mesh::Mesh;
+use plana_asset::mesh::{Mesh, MeshCollision};
 use plana_core::NamedEnum;
 use plana_core::asset_path::MeshPath;
 use plana_core::error::{Error, ErrorCode, Result};
@@ -15,13 +14,12 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Quat, Vec2, Vec3};
-use plana_physics::components::{Collider, ColliderShapeKind, RigidBody};
+use plana_physics::components::{Collider, ColliderShapeKind, CollisionMessage, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::{Raycast, RaycastHit};
 use plana_physics::surface::{SurfaceMaterialsParams, SurfaceType};
 use plana_world::tuning_file::{load_tuning_file, save_tuning_file};
 
-use crate::bodies::draw;
 use crate::terrain::{grid_mesh, hill_m};
 use crate::{Stage, assert_near, place};
 
@@ -93,9 +91,9 @@ fn lods(levels: [(u32, u32); 2]) -> [LodSlice; plana_asset::format::MAX_MESH_LOD
     lods
 }
 
-pub fn mesh_collider(shape: ColliderShapeKind, path: &str) -> Collider {
+pub fn mesh_collider(path: &str) -> Collider {
     Collider {
-        shape,
+        shape: ColliderShapeKind::Mesh,
         mesh_asset_path: Some(MeshPath::from_text(path)),
         ..Collider::default()
     }
@@ -126,7 +124,7 @@ fn a_triangle_mesh_is_met_from_both_sides() {
     ];
     let quad = mesh_of(corners, &[0, 1, 2, 0, 2, 3]);
     let _quad = assets.add_made("engine://test/quad", quad);
-    let wall = mesh_collider(ColliderShapeKind::StaticTriangleMesh, "engine://test/quad");
+    let wall = mesh_collider("engine://test/quad");
     let wall = stage.spawn([0.0, 1.0, -4.0], wall);
     stage.step(1);
     let north = Vec3::new(0.0, 0.0, -1.0);
@@ -181,7 +179,7 @@ fn a_triangle_mesh_has_the_finest_level_of_every_submesh() {
     mesh.submeshes = vec![of_pit, of_plate];
     let _mesh = assets.add_made("engine://test/pit_and_plate", mesh);
     let path = "engine://test/pit_and_plate";
-    let ground = mesh_collider(ColliderShapeKind::StaticTriangleMesh, path);
+    let ground = mesh_collider(path);
     stage.spawn([0.0; 3], ground);
     stage.step(1);
     assert_near(drop_at(&stage, 0.0, 0.1).unwrap().position.y, -0.9, 1e-3);
@@ -192,7 +190,7 @@ fn a_triangle_mesh_has_the_finest_level_of_every_submesh() {
 fn a_terrain_collides_where_it_is_drawn_after_an_edit_as_well() {
     let (mut stage, assets) = stage_with_assets();
     let path = "game://test/hills.terrain.json";
-    let ground = mesh_collider(ColliderShapeKind::StaticTriangleMesh, path);
+    let ground = mesh_collider(path);
     stage.spawn([100.0, 5.0, 0.0], ground);
     let heights: [fn(f32, f32) -> f32; 2] = [hill_m, |x, z| hill_m(-x, -z) - 1.0];
     for height_m in heights {
@@ -224,7 +222,7 @@ fn a_body_falls_asleep_on_the_box_for_a_mesh_that_cannot_load_until_it_can() {
         gravity_scale: 0.0,
         ..RigidBody::default()
     };
-    let hull = mesh_collider(ColliderShapeKind::ConvexHull, path);
+    let hull = mesh_collider(path);
     let body = stage.spawn_body([0.0; 3], hull, floating);
     stage.step(150);
     assert!(!stage.physics().world().is_body_active(body));
@@ -244,82 +242,47 @@ fn a_convex_hull_reaches_every_corner_of_a_mesh_with_many_vertices() {
         [0.5 * cos, 0.5 * sin, 0.5]
     });
     let tips = [[0.0, 0.0, -0.5], [0.0, 4.0, 0.0]];
-    let spike = mesh_of(ring.chain(tips), &[0, 1, 2]);
+    let mut spike = mesh_of(ring.chain(tips), &[0, 1, 2]);
+    let corners = spike.vertices.iter().map(|vertex| vertex.position.into());
+    spike.collision = Some(MeshCollision {
+        hulls: vec![corners.collect()],
+        needs_triangles: false,
+    });
     let _spike = assets.add_made("engine://test/spike", spike);
-    stage.spawn(
-        [0.0; 3],
-        mesh_collider(ColliderShapeKind::ConvexHull, "engine://test/spike"),
-    );
+    stage.spawn([0.0; 3], mesh_collider("engine://test/spike"));
     stage.step(1);
     assert_near(drop_at(&stage, 0.0, 0.0).unwrap().position.y, 4.0, 0.01);
 }
 
 #[test]
-fn the_hull_of_a_detailed_mesh_keeps_its_size_with_few_corners() {
-    let (mut stage, assets) = stage_with_assets();
-    // A barrel, wide in the middle, of 60 rings with 90 corners each.
-    let corners = (0..60 * 90).map(|index| {
-        let height = (index / 90) as f32 / 59.0 * 2.0 - 1.0;
-        let (sin, cos) = ((index % 90) as f32 / 90.0 * TAU).sin_cos();
-        let radius = 0.7 - 0.2 * height * height;
-        [radius * cos, height, radius * sin]
-    });
-    let _barrel = assets.add_made("engine://test/barrel", mesh_of(corners, &[0, 1, 2]));
-    let barrel = mesh_collider(ColliderShapeKind::ConvexHull, "engine://test/barrel");
-    let barrel = stage.spawn([0.0; 3], barrel);
-    stage.step(1);
-    // Three edges for each corner but two.
-    let edges = draw(&mut stage).len();
-    assert!((100..=3 * 128 - 6).contains(&edges), "{edges}");
-    for x in [0.0, 0.25, 0.45] {
-        assert_near(drop_at(&stage, x, 0.0).unwrap().position.y, 1.0, 0.03);
-    }
-    // Standing on its side it is as wide as its middle all round.
-    for quarter in [0.0, 0.3, 0.8, 1.4] {
-        let onto_side =
-            Quat::from_axis_angle(Vec3::X, FRAC_PI_2) * Quat::from_axis_angle(Vec3::Y, quarter);
-        stage.edit(barrel, |transform| transform.rotation = onto_side);
-        stage.step(1);
-        assert_near(drop_at(&stage, 0.0, 0.0).unwrap().position.y, 0.7, 0.03);
-    }
-}
-
-#[test]
 fn a_collider_is_mirrored_with_its_model_by_a_negative_scale() {
-    for shape in [
-        ColliderShapeKind::StaticTriangleMesh,
-        ColliderShapeKind::ConvexHull,
-    ] {
-        let mut stage = Stage::new();
-        let scales = [[1.0, 1.0, 1.0], [-1.0, 1.0, 1.0], [-1.0, 1.0, -1.0]];
-        for (x, scale) in [0.0, 20.0, 40.0].into_iter().zip(scales) {
-            let ramp = Collider {
-                local_offset_m: Vec3::new(0.2, 0.0, 0.1),
-                local_rotation: Quat::from_axis_angle(Vec3::Y, 0.5),
-                ..mesh_collider(shape, "engine://primitives/ramp")
-            };
-            let ramp = stage.spawn([x, 0.0, 0.0], ramp);
-            stage.edit(ramp, |transform| transform.scale = scale.into());
-        }
-        stage.step(1);
-        let height = |x, z| drop_at(&stage, x, z).unwrap().position.y;
-        assert!((height(0.4, -0.1) - height(0.0, 0.3)).abs() > 0.05);
-        for (x, z) in [(0.4, -0.1), (0.0, 0.3), (0.2, 0.1)] {
-            assert_near(height(20.0 - x, z), height(x, z), 1e-3);
-            assert_near(height(40.0 - x, -z), height(x, z), 1e-3);
-        }
+    let mut stage = Stage::new();
+    let scales = [[1.0, 1.0, 1.0], [-1.0, 1.0, 1.0], [-1.0, 1.0, -1.0]];
+    for (x, scale) in [0.0, 20.0, 40.0].into_iter().zip(scales) {
+        let ramp = Collider {
+            local_offset_m: Vec3::new(0.2, 0.0, 0.1),
+            local_rotation: Quat::from_axis_angle(Vec3::Y, 0.5),
+            ..mesh_collider("engine://primitives/ramp")
+        };
+        let ramp = stage.spawn([x, 0.0, 0.0], ramp);
+        stage.edit(ramp, |transform| transform.scale = scale.into());
+    }
+    stage.step(1);
+    let height = |x, z| drop_at(&stage, x, z).unwrap().position.y;
+    assert!((height(0.4, -0.1) - height(0.0, 0.3)).abs() > 0.05);
+    for (x, z) in [(0.4, -0.1), (0.0, 0.3), (0.2, 0.1)] {
+        assert_near(height(20.0 - x, z), height(x, z), 1e-3);
+        assert_near(height(40.0 - x, -z), height(x, z), 1e-3);
     }
 }
 
 #[test]
 fn a_ramp_a_cone_and_a_cylinder_can_be_colliders() {
     let mut stage = Stage::new();
-    let mut spawn = |x, shape, path: &str| stage.spawn([x, 0.5, 0.0], mesh_collider(shape, path));
-    let hull = ColliderShapeKind::ConvexHull;
-    let ramp = spawn(0.0, hull, "engine://primitives/ramp");
-    let cone = spawn(10.0, hull, "engine://primitives/cone");
-    let triangles = ColliderShapeKind::StaticTriangleMesh;
-    let cylinder = spawn(20.0, triangles, "engine://primitives/cylinder");
+    let mut spawn = |x, path: &str| stage.spawn([x, 0.5, 0.0], mesh_collider(path));
+    let ramp = spawn(0.0, "engine://primitives/ramp");
+    let cone = spawn(10.0, "engine://primitives/cone");
+    let cylinder = spawn(20.0, "engine://primitives/cylinder");
     stage.edit(ramp, |transform| transform.scale = Vec3::new(2.0, 1.0, 4.0));
     stage.step(1);
     let hit_at = |x, z| drop_at(&stage, x, z).unwrap();
@@ -383,4 +346,127 @@ fn every_surface_type_reads_its_own_fields() {
         assert_near(material.restitution.into(), value(index, 0.02), 1e-6);
         assert_near(material.traction_scale.into(), value(index, 0.03), 1e-6);
     }
+}
+
+/// Two blocks beside each other with a gap of 1 m, as the cooker divides a table into its legs.
+fn two_blocks() -> Mesh {
+    let block = |x: f32| -> Vec<Vec3> {
+        let corner = |bit: u32, index: u32| if index & bit == 0 { -0.5 } else { 0.5 };
+        let corners = 0..8;
+        corners
+            .map(|i| Vec3::new(x + corner(1, i), corner(2, i), corner(4, i)))
+            .collect()
+    };
+    let hulls = vec![block(-1.0), block(1.0)];
+    let mut mesh = mesh_of(hulls.concat().iter().map(Vec3::to_array), &[0, 1, 2]);
+    mesh.collision = Some(MeshCollision {
+        hulls,
+        needs_triangles: false,
+    });
+    mesh
+}
+
+#[test]
+fn a_mesh_of_several_hulls_is_one_body() {
+    let (mut stage, assets) = stage_with_assets();
+    let path = "engine://test/two_blocks";
+    let _mesh = assets.add_made(path, two_blocks());
+    let floor = Collider {
+        half_extents_m: Vec3::new(20.0, 0.5, 20.0),
+        ..Collider::default()
+    };
+    stage.spawn([0.0, -0.5, 0.0], floor);
+    let heavy = RigidBody {
+        mass_kg: 60.0,
+        ..RigidBody::default()
+    };
+    let blocks = stage.spawn_body([0.0, 0.6, 0.0], mesh_collider(path), heavy);
+    stage.step(1);
+    // Whatever is asked of it answers once, and nothing is in the gap.
+    let through_both = Raycast {
+        origin: place([-5.0, 0.6, 0.0]),
+        direction: Vec3::X,
+        ..Raycast::default()
+    };
+    let hits = stage.physics().raycast_all(&through_both);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].entity, blocks);
+    assert_near(hits[0].distance_m, 3.5, 1e-3);
+    assert_ne!(drop_at(&stage, 0.0, 0.0).unwrap().entity, blocks);
+    let bounds: Vec<_> = (stage.physics().world().body_bounds(blocks)).collect();
+    assert_eq!(bounds.len(), 1);
+    assert_near(bounds[0].half_extents_m.x.into(), 1.5, 1e-3);
+
+    let mut landings = Vec::new();
+    for _ in 0..60 {
+        stage.step(1);
+        landings.extend(stage.world.messages::<CollisionMessage>().iter().cloned());
+    }
+    assert_eq!(landings.len(), 1, "{landings:?}");
+    // The impulse that stops all of its mass, which two parts share.
+    let expected = f64::from(60.0 * landings[0].relative_speed_mps);
+    assert_near(landings[0].normal_impulse_ns.into(), expected, 0.5);
+    assert_near(stage.position(blocks).y, 0.5, 0.02);
+
+    stage.world.get_mut::<RigidBody>(blocks).unwrap().mass_kg = 5.0;
+    stage.edit(blocks, |transform| transform.scale = Vec3::splat(2.0));
+    stage.step(1);
+    let before = stage.physics().world().linear_velocity(blocks);
+    (stage.world.resource_mut::<PhysicsWorld>().unwrap()).add_impulse(blocks, Vec3::X * 10.0);
+    let pushed = stage.physics().world().linear_velocity(blocks) - before;
+    assert_near(pushed.x.into(), 2.0, 1e-3);
+}
+
+/// A mesh with one hull.
+fn with_hull(corners: Vec<Vec3>) -> Mesh {
+    let mut mesh = mesh_of(corners.iter().map(Vec3::to_array), &[0, 1, 2]);
+    mesh.collision = Some(MeshCollision {
+        hulls: vec![corners],
+        needs_triangles: false,
+    });
+    mesh
+}
+
+#[test]
+fn a_hull_that_is_a_box_stands_where_its_corners_are() {
+    let (mut stage, assets) = stage_with_assets();
+    let half = Vec3::new(1.0, 0.5, 2.0);
+    let turn = Quat::from_rotation_z(0.4);
+    let corners = |cut: f32| -> Vec<Vec3> {
+        let corner = |number: usize| {
+            let side = |axis: usize| [-half[axis], half[axis]][number >> axis & 1];
+            let lower = if number == 7 { cut } else { 0.0 };
+            Vec3::new(3.0, 0.0, 0.0) + turn * Vec3::new(side(0), side(1) - lower, side(2))
+        };
+        (0..8).map(corner).collect()
+    };
+    let _tilted = assets.add_made("engine://test/tilted", with_hull(corners(0.0)));
+    let _cut = assets.add_made("engine://test/cut", with_hull(corners(0.3)));
+    // Stretched along X it is no box any more.
+    let scales = [
+        [1.0, 1.0, 1.0],
+        [-1.0, 1.0, 1.0],
+        [2.0, 1.0, 1.0],
+        [2.0, 2.0, 2.0],
+    ];
+    let place = |number: usize| 30.0 * number as f64;
+    for (number, scale) in scales.into_iter().enumerate() {
+        let tilted = mesh_collider("engine://test/tilted");
+        let tilted = stage.spawn([place(number), 0.0, 0.0], tilted);
+        stage.edit(tilted, |transform| transform.scale = scale.into());
+    }
+    stage.spawn([place(4), 0.0, 0.0], mesh_collider("engine://test/cut"));
+    stage.step(1);
+    let top = 0.5 / 0.4_f64.cos();
+    for (number, [x, y, z]) in scales.into_iter().enumerate() {
+        let [x, y, z] = [x, y, z].map(f64::from);
+        let at = |along: f64, z| drop_at(&stage, place(number) + x * (3.0 + along), z);
+        let (middle, right) = (at(0.0, 0.0).unwrap(), at(0.4, 1.9 * z).unwrap());
+        assert_near(middle.position.y, top * y, 1e-3);
+        let rise = 0.4 * 0.4_f64.tan();
+        assert_near(right.position.y, (top + rise) * y, 1e-3);
+        assert_eq!(at(0.0, 2.1 * z), None);
+    }
+    let cut = drop_at(&stage, place(4) + 3.6, 1.9).unwrap();
+    assert!(cut.position.y < top + 0.6 * 0.4_f64.tan() - 0.1);
 }

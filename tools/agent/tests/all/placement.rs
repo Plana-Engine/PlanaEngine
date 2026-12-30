@@ -228,7 +228,7 @@ fn a_thing_on_a_terrain_may_stand_on_a_slope_but_not_float_or_be_buried() {
     let _terrain = room.yard.runtime().assets().add_made(PATH, slope);
     let hill = json!({ "name": "Hill", "components": {
         "Transform": { "position": [0.0, -16.0, 0.0] }, "Mesh": { "mesh_asset_path": PATH },
-        "Collider": { "shape": "StaticTriangleMesh", "mesh_asset_path": PATH },
+        "Collider": { "shape": "Mesh", "mesh_asset_path": PATH },
     } });
     let hill = room.yard.agent_runs("entity_spawn", hill);
     assert_eq!(problems(&hill), NONE);

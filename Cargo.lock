@@ -3397,6 +3397,7 @@ dependencies = [
  "memchr",
  "meshopt-pure",
  "opus",
+ "parry3d-f64",
  "plana_agent",
  "plana_asset",
  "plana_core",

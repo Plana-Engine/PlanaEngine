@@ -10,7 +10,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel",
-          "shape": "ConvexHull",
+          "shape": "Mesh",
           "surface": "Wood"
         },
         "Mesh": {

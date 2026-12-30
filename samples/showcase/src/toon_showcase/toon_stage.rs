@@ -22,8 +22,7 @@ use plana_world::{Component, Reflect};
 
 use crate::material_showcase::aged_units_stage::aim_at_unit;
 use crate::toon_showcase::toon_acting::cast_toon_character;
-use crate::toon_showcase::toon_looks::ToonLooks;
-use crate::toon_showcase::toon_looks_view_model::ToonChoice;
+use crate::toon_showcase::toon_looks::{ToonChoice, ToonLooks};
 use crate::ui_showcase::hero_stage::film_hero;
 
 /// Toon showcase: films the character from the chosen view and opens the screen

@@ -9,7 +9,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "engine://primitives/ramp",
-          "shape": "ConvexHull",
+          "shape": "Mesh",
           "surface": "Concrete"
         },
         "MaterialOverride": {

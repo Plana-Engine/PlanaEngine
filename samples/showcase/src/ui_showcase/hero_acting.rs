@@ -1,4 +1,4 @@
-//! How a hero acts while the character window is open: it shows the mood of its voice line, turns as asked and greets.
+//! The Model of how a hero acts on the stage: it shows the mood of the line that it speaks, turns as asked and greets.
 
 use plana_anim::components::{AnimationMontageRequest, Expression, MontageSlot};
 use plana_core::angle::{Degrees, Radians};
@@ -16,7 +16,7 @@ use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect};
 
 use super::hero::{Hero, HeroLine, find_hero_at};
-use super::hero_view_model::{HeroSelection, HeroTab, PAGE, use_hero_buttons};
+use super::hero_stage::{HeroStage, PAGE};
 use super::ui_pages::UiPages;
 use super::workbench_stage::film_bench;
 
@@ -42,23 +42,21 @@ pub struct HeroGreeting {
     pub on_stage: bool,
 }
 
-/// The voice line that the chosen hero reads now.
-fn line_of<'a>(hero: &'a Hero, selection: &HeroSelection) -> Option<&'a HeroLine> {
-    let line = hero.lines.get(selection.line as usize);
-    line.filter(|_| selection.tab == HeroTab::Record)
+fn line_of<'a>(hero: &'a Hero, stage: &HeroStage) -> Option<&'a HeroLine> {
+    hero.lines.get(stage.line? as usize)
 }
 
 pub(super) fn act_hero(
     time: Res<FixedTime>,
-    selection: Res<HeroSelection>,
+    stage: Res<HeroStage>,
     mut heroes: Query<(EntityId, &Hero, &HeroFace, &mut Transform, &mut Expression)>,
 ) {
     let all = heroes.iter().map(|(entity, hero, ..)| (entity, hero));
-    let chosen = find_hero_at(selection.hero, all);
+    let on_stage = find_hero_at(stage.hero, all);
     for (entity, hero, acting, mut place, face) in &mut heroes {
-        let is_chosen = chosen == Some(entity);
+        let is_on_stage = on_stage == Some(entity);
         let blend = smoothing_blend(acting.follow_per_sec, time.delta_sec);
-        let line = line_of(hero, &selection).filter(|_| is_chosen);
+        let line = line_of(hero, &stage).filter(|_| is_on_stage);
         let [happy, relaxed, sad, surprised] = line.map_or([0.0, acting.smile, 0.0, 0.0], |line| {
             [line.happy, line.relaxed, line.sad, line.surprised]
         });
@@ -67,8 +65,8 @@ pub(super) fn act_hero(
         face.sad_weight = face.sad_weight.lerp(sad, blend);
         face.surprised_weight = face.surprised_weight.lerp(surprised, blend);
 
-        let turn = if is_chosen {
-            selection.turn
+        let turn = if is_on_stage {
+            stage.turn
         } else {
             Degrees(0.0)
         };
@@ -81,14 +79,14 @@ pub(super) fn act_hero(
 fn greet_hero(
     entities: &Entities,
     pages: Res<UiPages>,
-    selection: Res<HeroSelection>,
+    stage: Res<HeroStage>,
     mut heroes: Query<(EntityId, &Hero, &mut HeroGreeting)>,
     mut montages: Sender<AnimationMontageRequest>,
 ) {
     let all = heroes.iter().map(|(entity, hero, _)| (entity, hero));
-    let chosen = find_hero_at(selection.hero, all);
+    let on_stage = find_hero_at(stage.hero, all);
     for (entity, _, greeting) in &mut heroes {
-        let is_on_stage = pages.shows(PAGE) && chosen == Some(entity);
+        let is_on_stage = pages.shows(PAGE) && on_stage == Some(entity);
         if is_on_stage && !greeting.on_stage {
             montages.send(AnimationMontageRequest {
                 target: entities.make_ref(entity),
@@ -109,7 +107,6 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, act_hero)
         .after(step_camera_rigs)
-        .after(use_hero_buttons)
         .after(film_bench);
     systems.add(SystemStage::Gameplay, greet_hero);
 }
