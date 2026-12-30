@@ -403,8 +403,9 @@ impl Mover<'_> {
 
     /// How far off a wall makes the character brake.
     fn braking_m(&self, runtime: &CharacterMovementRuntime, intent: &Intent) -> f32 {
-        // What it brakes for stays in sight.
+        // What it brakes for stays in sight, also once it stands there.
         const REACH_WHILE_BRAKING: f32 = 1.5;
+        const LEAST_REACH_M: f32 = 0.05;
         let deceleration_mps2 = self.wall_deceleration_mps2(intent);
         if self.movement.wall_stop_sec <= 0.0 || deceleration_mps2 <= 0.0 {
             return 0.0;
@@ -412,7 +413,7 @@ impl Mover<'_> {
         let speed_mps = runtime.speed_over_ground_mps;
         let braking_m = speed_mps * speed_mps / (2.0 * deceleration_mps2);
         let is_braking = runtime.wall_ahead_m.is_some();
-        braking_m * if is_braking { REACH_WHILE_BRAKING } else { 1.0 }
+        (braking_m * if is_braking { REACH_WHILE_BRAKING } else { 1.0 }).max(LEAST_REACH_M)
     }
 
     /// Finds the ground under the character and moves the character along with it.
