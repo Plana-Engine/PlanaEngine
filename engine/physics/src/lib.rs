@@ -18,6 +18,7 @@ pub mod layers;
 mod limbs;
 pub mod movers;
 pub mod physics_world;
+mod pieces;
 pub mod queries;
 pub mod ragdoll;
 mod ragdoll_step;

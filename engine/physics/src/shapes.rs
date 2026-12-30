@@ -62,26 +62,54 @@ impl TriangleShape {
 
 type ShapeKey = (String, [u32; 3]);
 
-/// The `TriangleShape`s that something uses.
-#[derive(Clone, Default)]
-pub(crate) struct ShapeLibrary(Arc<Mutex<HashMap<ShapeKey, Weak<TriangleShape>>>>);
+/// A shape of a mesh that things of the same scale share, and that is slow to make.
+pub(crate) trait PreparedShape {
+    /// Not made yet.
+    fn new(path: &str, scale: Vec3) -> Self;
+    /// Its asset changed on disk since it was made.
+    fn is_outdated(&self) -> bool;
+}
 
-impl ShapeLibrary {
-    pub fn find(&self, path: &str, scale: Vec3) -> Arc<TriangleShape> {
+impl PreparedShape for TriangleShape {
+    fn new(path: &str, scale: Vec3) -> Self {
+        Self {
+            path: path.to_owned(),
+            scale,
+            made: OnceLock::new(),
+        }
+    }
+    fn is_outdated(&self) -> bool {
+        is_any_unloaded(self.meshes())
+    }
+}
+
+/// The shapes of one type that something uses.
+pub(crate) struct ShapeLibrary<T>(Arc<Mutex<HashMap<ShapeKey, Weak<T>>>>);
+
+impl<T> Clone for ShapeLibrary<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> Default for ShapeLibrary<T> {
+    fn default() -> Self {
+        Self(Arc::default())
+    }
+}
+
+impl<T: PreparedShape> ShapeLibrary<T> {
+    pub fn find(&self, path: &str, scale: Vec3) -> Arc<T> {
         let key = (path.to_owned(), scale.to_array().map(f32::to_bits));
         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let shape = known.get(&key).and_then(Weak::upgrade);
-        if let Some(shape) = shape.filter(|shape| !is_any_unloaded(shape.meshes())) {
+        if let Some(shape) = shape.filter(|shape| !shape.is_outdated()) {
             return shape;
         }
         if known.len() == known.capacity() {
             known.retain(|_, shape| shape.strong_count() > 0);
         }
-        let shape = Arc::new(TriangleShape {
-            path: path.to_owned(),
-            scale,
-            made: OnceLock::new(),
-        });
+        let shape = Arc::new(T::new(path, scale));
         known.insert(key, Arc::downgrade(&shape));
         shape
     }
@@ -115,7 +143,7 @@ impl ColliderShape {
     /// Its asset changed on disk since.
     pub fn is_outdated(&self) -> bool {
         is_any_unloaded(&self.hull_meshes)
-            || (self.triangles.iter()).any(|triangles| is_any_unloaded(triangles.meshes()))
+            || (self.triangles.iter()).any(|triangles| triangles.is_outdated())
     }
 
     /// The meshes whose triangles these are.
@@ -151,7 +179,7 @@ pub(crate) struct ShapeBuilder<'a> {
     pub assets: Option<&'a AssetManager>,
     /// The meshes that a warning named already.
     pub warned: &'a mut BTreeSet<String>,
-    pub library: &'a ShapeLibrary,
+    pub library: &'a ShapeLibrary<TriangleShape>,
     pub surfaces: &'a SurfaceMaterialsParams,
 }
 

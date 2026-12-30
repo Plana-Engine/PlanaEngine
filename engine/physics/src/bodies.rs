@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
@@ -24,6 +25,7 @@ use crate::components::{
 use crate::convert::{pose, vector};
 use crate::layers::Layers;
 use crate::limbs::ActiveRagdoll;
+use crate::pieces::PreparedPieces;
 use crate::shapes::{ColliderShape, ShapeBuilder, ShapePart};
 use crate::surface::SurfaceMaterialsParams;
 use crate::tag::Tag;
@@ -55,6 +57,8 @@ pub(crate) struct Body {
     more_colliders: Vec<ColliderHandle>,
     pub wanted: WantedBody,
     pub shape: ColliderShape,
+    /// Kept ready for the first hit on a `Breakable`.
+    pub pieces: Option<Arc<PreparedPieces>>,
     component: Collider,
     /// What the entity's Transform said or was given last.
     pub position: WorldPosition,
@@ -340,6 +344,7 @@ impl Simulation {
             more_colliders,
             wanted,
             shape,
+            pieces: None,
             component: component.clone(),
             position: transform.position,
             rotation: transform.rotation.normalize(),

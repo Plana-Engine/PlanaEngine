@@ -1,6 +1,7 @@
 //! A wall of bricks, a meter each, that loses some of them.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{AssetKind, Chunk, chunk, serialize_container};
@@ -91,6 +92,7 @@ fn wall_of_bricks() -> Fracture {
 }
 
 struct Site {
+    assets: Arc<AssetManager>,
     stage: Stage,
     wall: EntityId,
 }
@@ -109,7 +111,7 @@ impl Site {
     fn with(body: Option<RigidBody>) -> Self {
         let assets = Arc::new(AssetManager::new(Arc::new(NoFiles)));
         assets.add_made(&fracture_key(WALL), wall_of_bricks());
-        let mut stage = Stage::with(PhysicsWorld::new(Some(assets)));
+        let mut stage = Stage::with(PhysicsWorld::new(Some(assets.clone())));
         stage.floor();
         let mut collider = box_of([1.5, 2.0, 0.5]);
         collider.local_offset_m = Vec3::Y * 2.0;
@@ -124,7 +126,11 @@ impl Site {
         stage.world.insert(wall, mesh);
         stage.world.insert(wall, Breakable::default());
         stage.step(1);
-        Self { stage, wall }
+        Self {
+            assets,
+            stage,
+            wall,
+        }
     }
 
     fn hit(&mut self, at: [f64; 3], radius_m: f32) {
@@ -280,4 +286,39 @@ fn what_was_broken_before_it_loaded_has_only_what_still_stands() {
     set_runtime(&mut fresh, BreakableRuntime::default());
     fresh.stage.step(1);
     assert!(!fresh.sees_through(0.0, 1.5));
+}
+
+#[test]
+fn the_pieces_of_a_resized_and_stretched_wall_fit_together() {
+    let mut site = Site::new();
+    let mut place = site.stage.world.expect::<Transform>(site.wall).clone();
+    place.scale = Vec3::new(3.0, 1.5, 1.5);
+    site.stage.world.insert(site.wall, place);
+    site.stage.step(1);
+    // The brick in the lower left corner: from -4.5 to -1.5, and 1.5 high.
+    site.hit([-3.0, 0.75, 0.75], 0.0);
+    assert_eq!(site.loose(), [0]);
+    site.stage.step(60);
+    assert!(site.sees_through(-1.6, 1.4));
+    for (x, y) in [(-1.4, 1.4), (-1.6, 1.6), (4.4, 5.9)] {
+        assert!(!site.sees_through(x, y), "{x} {y}");
+    }
+    assert!(site.sees_through(4.6, 5.9));
+}
+
+#[test]
+fn the_pieces_are_made_in_the_background_before_the_first_hit() {
+    let site = Site::new();
+    let until = Instant::now() + Duration::from_secs(20);
+    // The one who asks here is the first to use the fracture, the pieces the second.
+    while site
+        .assets
+        .load::<Fracture>(&fracture_key(WALL))
+        .user_count()
+        < 2
+    {
+        assert!(Instant::now() < until, "nothing made them");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(site.loose(), [] as [u32; 0]);
 }

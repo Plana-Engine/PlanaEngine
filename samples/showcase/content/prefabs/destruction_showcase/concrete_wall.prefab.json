@@ -10,7 +10,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/destruction_showcase/concrete_wall.gltf/mesh_concrete_wall",
-          "shape": "StaticTriangleMesh",
+          "shape": "ConvexHull",
           "surface": "Concrete"
         },
         "Mesh": {
