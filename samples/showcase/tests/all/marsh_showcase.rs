@@ -21,7 +21,13 @@ const REEDS: (f64, f64) = (0.0, -9.0);
 fn start_at((x, z): (f64, f64)) -> OnFoot {
     static COOKED: Once = Once::new();
     COOKED.call_once(|| {
-        plana_playtest::cook_files_of("showcase", &["terrains/marsh.terrain.json"]);
+        // Without their meshes the stump and the trunk collide as boxes, wider than they look.
+        let colliders = [
+            "terrains/marsh.terrain.json",
+            "models/marsh_showcase/tree_stump_01/tree_stump_01.gltf",
+            "models/marsh_showcase/dead_tree_trunk_02/dead_tree_trunk_02.gltf",
+        ];
+        plana_playtest::cook_files_of("showcase", &colliders);
     });
     let mut play = OnFoot::start("marsh");
     play.move_character(WorldPosition::new(x, 1.5, z));

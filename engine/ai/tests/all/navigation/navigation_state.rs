@@ -37,12 +37,12 @@ fn a_covered_tile_cannot_hide_the_removal_of_another_island() {
     }]);
     assert_eq!(state.mesh().unwrap().tile_count(), 1);
     let version = state.mesh_version();
-    state.begin_rebuild(ORIGIN, both);
+    state.begin_rebuild(ORIGIN, || both);
     state.finish_rebuild();
     assert_eq!(state.mesh_version(), version);
     let removed = Vec3::new(18.0, 0.0, 3.5);
     assert!(state.mesh().unwrap().find_nearest_point(removed).is_some());
-    state.begin_rebuild(ORIGIN, boxes(&[ISLAND]));
+    state.begin_rebuild(ORIGIN, || boxes(&[ISLAND]));
     state.finish_rebuild();
     assert!(state.mesh_version() > version);
     assert!(state.mesh().unwrap().find_nearest_point(removed).is_none());
@@ -55,7 +55,7 @@ fn the_same_tiles_at_a_new_origin_are_a_new_mesh_only_on_finish() {
     state.build(ORIGIN, &level);
     let version = state.mesh_version();
     let new_origin = WorldPosition::new(500.0, 0.0, 200.0);
-    state.begin_rebuild(new_origin, level);
+    state.begin_rebuild(new_origin, || level);
     assert_eq!(state.origin(), ORIGIN);
     assert_eq!(state.mesh_version(), version);
     state.finish_rebuild();
@@ -74,7 +74,7 @@ fn a_rebuild_that_leaves_nothing_walkable_takes_the_mesh_away() {
         Vec3::new(4.0, 0.0, 0.0),
         Vec3::new(4.0, 3.0, 0.0),
     ]];
-    state.begin_rebuild(ORIGIN, wall.to_vec());
+    state.begin_rebuild(ORIGIN, move || wall.to_vec());
     state.finish_rebuild();
     assert!(state.mesh().is_none());
     assert!(state.mesh_version() > version);
@@ -84,7 +84,7 @@ fn a_rebuild_that_leaves_nothing_walkable_takes_the_mesh_away() {
 fn a_copy_made_during_a_rebuild_finishes_it_the_same_way() {
     let mut played = NavigationState::default();
     played.build(ORIGIN, &boxes(&[ISLAND]));
-    played.begin_rebuild(ORIGIN, boxes(&[ISLAND, SECOND_ISLAND]));
+    played.begin_rebuild(ORIGIN, || boxes(&[ISLAND, SECOND_ISLAND]));
     let mut saved = played.clone();
     played.finish_rebuild();
     saved.finish_rebuild();

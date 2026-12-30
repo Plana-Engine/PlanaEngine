@@ -11,7 +11,7 @@ use super::navigation_mesh::{MAX_TILES, NavigationMeshConfig, Tile, TileKey, Tri
 use super::tiles::{BakedTile, HeightLayer};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"PNAV");
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 #[repr(C)]

@@ -37,7 +37,9 @@ files in content/ and samples/*/content/, and never call engine_rebuild_restart.
 pub(super) const OUTSIDE_GAME: &str = "
 The game is the folder you work in; the engine is installed elsewhere and comes without its Rust source: change nothing \
 there. The plana that AGENTS.md of the game names is {program}. After --add-code or a change of the game's code, call \
-engine_rebuild_restart.";
+engine_rebuild_restart. When the game needs a prop or a piece of architecture that it does not have, you can make the \
+model with the Blender on this PC: read model_maker/make_model.py beside that plana first (in a checkout of the engine \
+scripts/content/make_model.py).";
 
 fn describe_document(cx: &EditorContext) -> String {
     let runtime = cx.runtime();
