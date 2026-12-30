@@ -5,8 +5,7 @@ use plana_physics::components::{
     BodyMotionKind, Collider, ColliderShapeKind, RigidBody, RigidBodyRuntime, Sensor,
 };
 use plana_physics::queries::{
-    MotionMask, NavigationGeometry, PhysicsQueryFilter, ProbeShape, Raycast, ShapeOverlap,
-    ShapeSweep,
+    MotionMask, PhysicsQueryFilter, ProbeShape, Raycast, ShapeOverlap, ShapeSweep,
 };
 use plana_physics::surface::SurfaceType;
 
@@ -208,10 +207,8 @@ fn queries_pass_through_an_entity_from_the_moment_it_is_despawned() {
     stage.world.despawn(block);
     let physics = stage.physics();
     assert_eq!(physics.raycast_closest(&ray), None);
-    assert_eq!(
-        physics.collect_navigation_geometry(),
-        NavigationGeometry::default()
-    );
+    let triangles = physics.collect_standing_shapes(None).triangles();
+    assert_eq!(triangles, Vec::<[Vec3; 3]>::new());
     let next = stage.spawn([0.0, 1.0, 0.0], box_of([1.0, 1.0, 1.0]));
     stage.step(1);
     let hit = stage.physics().raycast_closest(&ray).unwrap();
@@ -282,16 +279,16 @@ fn navigation_gets_the_triangles_of_what_stands_and_blocks() {
     };
     stage.spawn([1510.0, 0.0, 0.0], ramp);
     stage.step(1);
-    let geometry = stage.physics().collect_navigation_geometry();
-    assert_eq!(geometry.origin, place([1024.0, 0.0, 0.0]));
-    assert!(geometry.triangles.len() > 12);
-    let highest = geometry
-        .triangles
+    let shapes = stage.physics().collect_standing_shapes(None);
+    let triangles = shapes.triangles();
+    assert_eq!(shapes.origin, place([1024.0, 0.0, 0.0]));
+    assert!(triangles.len() > 12);
+    let highest = triangles
         .as_flattened()
         .iter()
         .fold(0.0, |top: f32, at| top.max(at.y));
     assert_near(highest.into(), 0.5, 1e-5);
-    for corners in geometry.triangles.iter().take(12) {
+    for corners in triangles.iter().take(12) {
         let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
         let outward = corners[0] - Vec3::new(476.0, 0.0, 0.0);
         assert!(normal.dot(outward) > 0.0, "a triangle faces inward");

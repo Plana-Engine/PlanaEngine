@@ -158,7 +158,7 @@ fn an_obstacle_changes_routes_only_when_it_moves() {
 
 fn triangle_count(level: &Level) -> usize {
     let physics = Physics::of(&level.world).unwrap();
-    physics.collect_navigation_geometry().triangles.len()
+    physics.collect_standing_shapes(None).triangles().len()
 }
 
 #[test]
@@ -184,13 +184,14 @@ fn only_what_stands_still_and_blocks_shapes_the_mesh() {
 
     assert_eq!(triangle_count(&level), 3 * BOX_TRIANGLES);
     let physics = Physics::of(&level.world).unwrap();
-    let geometry = physics.collect_navigation_geometry();
-    assert_eq!(geometry.origin, place([0.0; 3]));
-    for corner in geometry.triangles.as_flattened() {
+    let shapes = physics.collect_standing_shapes(None);
+    let triangles = shapes.triangles();
+    assert_eq!(shapes.origin, place([0.0; 3]));
+    for corner in triangles.as_flattened() {
         assert!(corner.x.abs() <= 5.001 && corner.z.abs() <= 5.001);
         assert!((-0.201..=2.001).contains(&corner.y));
     }
-    let mesh = build(&geometry.triangles);
+    let mesh = build(&triangles);
     let way = mesh.find_path(Vec3::new(-3.0, 0.0, -3.0), Vec3::new(3.0, 0.0, -3.0));
     assert!(way.iter().any(|corner| corner.z > 3.3));
 
@@ -212,12 +213,13 @@ fn a_level_far_from_the_world_origin_has_an_exact_mesh() {
     level.spawn_box("Floor", CENTER, [5.0, 0.1, 5.0]);
     level.tick();
     let physics = Physics::of(&level.world).unwrap();
-    let geometry = physics.collect_navigation_geometry();
-    let center = place(CENTER).offset_from(geometry.origin);
+    let shapes = physics.collect_standing_shapes(None);
+    let triangles = shapes.triangles();
+    let center = place(CENTER).offset_from(shapes.origin);
     let highest_x =
-        (geometry.triangles.as_flattened().iter()).fold(f32::MIN, |highest, at| highest.max(at.x));
+        (triangles.as_flattened().iter()).fold(f32::MIN, |highest, at| highest.max(at.x));
     assert!((f64::from(highest_x) - (center.x + 5.0)).abs() < 1e-3);
     let on_floor = |x| center.as_vec3() + Vec3::new(x, 0.1, 0.0);
-    let way = build(&geometry.triangles).find_path(on_floor(-3.0), on_floor(3.0));
+    let way = build(&triangles).find_path(on_floor(-3.0), on_floor(3.0));
     assert_eq!(way.len(), 2);
 }
