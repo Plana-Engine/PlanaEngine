@@ -162,12 +162,9 @@ fn a_graph_reads_its_motion_matching() {
         let fields = format!(r#"{{"motion_matching": {fields}}}"#);
         with(MOTION_MATCHING, &fields).map(|graph| graph.motion_matching)
     };
-    let arriving =
-        patched(r#"{"clip_moves_capsule": true, "miss_goal_cost": 60, "steer_deg_per_sec": 45}"#)
-            .unwrap();
-    assert!(arriving.clip_moves_capsule);
+    let arriving = patched(r#"{"miss_goal_cost": 60, "max_speed_change_ratio": 0.2}"#).unwrap();
     assert_eq!(arriving.arrival.miss_goal_cost, 60.0);
-    assert_eq!(arriving.steer_deg_per_sec, 45.0);
+    assert_eq!(arriving.max_speed_change_ratio, 0.2);
     let costly =
         patched(r#"{"min_cost_improvement": 0.5, "upper_body_pose_jump_half_life_sec": 0.2}"#)
             .unwrap();

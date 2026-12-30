@@ -188,21 +188,8 @@ pub struct MotionMatchingDescription {
     pub activity_mismatch_cost: f32,
     #[field(skip)]
     pub arrival: ArrivalRules,
-    pub clip_moves_capsule: bool,
-    #[field(default = 90.0, at_least = 0.0)]
-    pub steer_deg_per_sec: f32,
-    #[field(default = 0.6, at_least = 0.01)]
-    pub min_steer_sec: f32,
-    /// A character that moves while it looks at something keeps its face on it, however fast that goes round it.
-    #[field(default = 0.15, at_least = 0.01)]
-    pub aim_steer_sec: f32,
-    #[field(default = 300.0, at_least = 0.0)]
-    pub aim_steer_deg_per_sec: f32,
     #[field(default = 0.12, range(0.0, 1.0))]
     pub max_speed_change_ratio: f32,
-    /// Holds the share of its own turn that a standing turn clip may add to reach the asked facing.
-    #[field(default = 0.5, at_least = 0.0)]
-    pub standing_steer_ratio: f32,
     pub steady_gait_blend: bool,
     #[field(default = 0.3, at_least = 0.0)]
     pub steady_gait_hold_sec: f32,

@@ -11,7 +11,7 @@ use plana_core::math::{Vec2, Vec3};
 use plana_world::components::ANIMATION_WRITE;
 
 use crate::mannequin::Mannequin;
-use crate::stage::BLEND_SPACE_GRAPH;
+use crate::stage::{BLEND_SPACE_GRAPH, MOTION_MATCHING_GRAPH};
 use crate::walking::walk_facing_ahead;
 use crate::{TICK_SEC, assert_near, distance};
 
@@ -123,18 +123,21 @@ fn a_change_of_state_does_not_lean_the_body_twice() {
 }
 
 #[test]
-fn walking_off_an_edge_skips_the_takeoff_of_a_jump() {
-    let start_sec_of = |falling| {
-        let mut mannequin = Mannequin::new();
+fn a_jump_starts_as_long_before_the_flight_as_the_body_leaves_the_ground() {
+    let start_sec_of = |falling, takeoff_sec| {
+        let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
         mannequin.step(WALK_MPS);
         mannequin.steer(|input| {
             input.posture = Posture::Jumping;
             input.falling = falling;
+            input.takeoff_sec = takeoff_sec;
         });
         mannequin.step(WALK_MPS).state_local_time_sec
     };
-    assert_eq!(start_sec_of(false), 0.0);
-    assert!(start_sec_of(true) > 0.0);
+    let flight_sec = start_sec_of(false, 0.0);
+    assert_near(start_sec_of(false, 0.05), flight_sec - 0.05, 1e-5);
+    assert_eq!(start_sec_of(false, 1.0), 0.0);
+    assert!(start_sec_of(true, 0.0) >= flight_sec);
 }
 
 #[test]

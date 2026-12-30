@@ -136,10 +136,6 @@ pub struct MotionMatchingState {
     /// 0 is the left one.
     pub lower_foot: Option<usize>,
     pub root_follow: Option<RootFollow>,
-    pub travel_mps: Vec2,
-    pub leftover_mps: Vec2,
-    /// From the way of the clip to the way the character goes.
-    pub way_off_rad: f32,
     pub previous_entity_position_m: DVec2,
     pub previous_entity_yaw_rad: f32,
     pub predicted_path_world_m: [DVec2; 3],

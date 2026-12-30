@@ -89,26 +89,51 @@ fn only_what_stands_straight_ahead_and_never_moves_closes_the_way() {
 }
 
 #[test]
-fn a_character_that_its_clips_move_sees_the_wall_it_is_about_to_run_into() {
-    let mut walk = Walk::new();
-    (walk.stage).spawn([0.0, 1.5, -10.1], box_of([50.0, 1.5, 0.1]));
-    let mut seen_from = |z: f64, way: Vec2, moved_by_clips: bool| {
-        walk.stage.place_character(walk.walker, [0.0, 0.0, z]);
-        walk.walk(way.x, way.y, 3.0);
-        for _ in 0..3 {
-            if moved_by_clips {
-                walk.send_root_motion([way.x * 3.0, 0.0, -way.y * 3.0]);
+fn a_character_brakes_right_in_front_of_a_wall() {
+    let run_at = |wall_deceleration_mps2: f32| {
+        let mut walk = Walk::new();
+        (walk.stage).spawn([0.0, 1.5, -10.1], box_of([50.0, 1.5, 0.1]));
+        walk.movement().wall_deceleration_mps2 = wall_deceleration_mps2;
+        walk.stage.place_character(walk.walker, [0.0, 0.0, -5.0]);
+        walk.walk(0.0, 1.0, 4.0);
+        let mut braked_from_m = 0.0_f64;
+        let mut hits_at_mps = 0.0;
+        for _ in 0..180 {
+            // The capsule touches the wall 0.35 m before its middle does.
+            let left_m = walk.stage.position(walk.walker).z + 9.65;
+            if walk.run().wall_ahead_m.is_some() {
+                braked_from_m = braked_from_m.max(left_m);
+            }
+            if left_m > 0.03 {
+                hits_at_mps = walk.run().speed_over_ground_mps;
             }
             walk.step(1);
         }
-        walk.run().wall_ahead_m
+        assert_near(walk.stage.position(walk.walker).z, -9.63, 0.03);
+        (braked_from_m, hits_at_mps)
     };
-    let ahead = Vec2::new(0.0, 1.0);
-    // The capsule touches the wall 0.35 m before its middle does.
-    assert_near(seen_from(-8.8, ahead, true).unwrap().into(), 0.75, 0.06);
-    assert_eq!(seen_from(-8.8, ahead, false), None);
-    assert_eq!(seen_from(-6.0, ahead, true), None);
-    assert_eq!(seen_from(-8.8, Vec2::new(0.7, 0.7), true), None);
+    let (braked_from_m, hits_at_mps) = run_at(10.0);
+    assert_near(braked_from_m, 0.8, 0.1);
+    assert!(hits_at_mps < 1.0, "{hits_at_mps}");
+    let (braked_from_m, hits_at_mps) = run_at(0.0);
+    assert_eq!(braked_from_m, 0.0);
+    assert!(hits_at_mps > 3.5, "{hits_at_mps}");
+}
+
+#[test]
+fn a_character_held_by_a_wall_leaves_it_at_once() {
+    let mut walk = Walk::new();
+    (walk.stage).spawn([0.0, 1.5, -2.1], box_of([5.0, 1.5, 0.1]));
+    walk.movement().ground_full_speed_sec = 0.5;
+    walk.walk(0.0, 1.0, 4.0);
+    walk.step(120);
+    walk.walk(0.0, -1.0, 4.0);
+    walk.step(2);
+    let first_mps = walk.run().speed_over_ground_mps;
+    assert!(first_mps < 0.5, "{first_mps}");
+    walk.step(28);
+    let away_m = walk.stage.position(walk.walker).z + 1.63;
+    assert!(away_m > 0.7, "it only got {away_m} m away");
 }
 
 /// Steps down toward -Z, 0.2 m high and 0.45 m deep.

@@ -59,7 +59,6 @@
   ],
   "motion_matching": {
     "activity_mismatch_cost": 3.0,
-    "clip_moves_capsule": false,
     "foot_position_weight": 0.75,
     "foot_velocity_weight": 1.0,
     "hips_velocity_weight": 3.0,
@@ -71,7 +70,6 @@
     "predict_from_intent": true,
     "search_interval_sec": 0.2,
     "steer_cost_per_deg": 0.4,
-    "steer_deg_per_sec": 90,
     "trajectory_direction_weight": 1.2,
     "trajectory_position_weight": 1.9,
     "upper_body_pose_jump_half_life_sec": 0.1,
