@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use plana_cli::game::{GameFolder, find_game};
 use plana_cli::new_game::{add_code, explain_bad_name, make_game};
+use plana_cli::old_content::current_content_version;
 use plana_core::error::Result;
 use plana_launch::project::GameProject;
 
@@ -10,11 +11,12 @@ fn template() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/template_3d")
 }
 
-fn make(folder: &Path, display_name: Option<&str>) -> Result<PathBuf> {
+pub fn make(folder: &Path, display_name: Option<&str>) -> Result<PathBuf> {
     make_game(&template(), folder, display_name)
 }
 
-fn open(folder: &Path) -> GameFolder {
+/// As `find_game` does, but converts nothing: the folder may be one of the repository.
+pub fn open(folder: &Path) -> GameFolder {
     GameFolder {
         path: folder.to_owned(),
         project: GameProject::read(folder).unwrap(),
@@ -172,6 +174,11 @@ fn the_scenes_of_an_old_game_are_divided_when_it_opens() {
     let folder = tempfile::tempdir().unwrap();
     let game = folder.path().join("space_race");
     make(&game, None).unwrap();
+    let project_file = game.join("space_race.plana");
+    let project = fs::read_to_string(&project_file).unwrap();
+    let version = format!("  \"content_version\": {},\n", current_content_version());
+    assert!(project.contains(&version), "{project}");
+    fs::write(&project_file, project.replace(&version, "")).unwrap();
     let crates = r#"{"name": "Crate", "components": {}}, {"name": "Lid", "components": {"ChildOf": {"parent": "Crate"}}}"#;
     let old = format!(r#"{{"schema_version": 5, "scene_name": "old", "entities": [{crates}]}}"#);
     let scenes = game.join("content/scenes");

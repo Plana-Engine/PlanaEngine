@@ -4,6 +4,7 @@ mod film;
 #[cfg(unix)]
 mod installed_engine;
 mod new_game;
+mod old_content;
 mod thumbnails;
 
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::process::{Command, ExitCode};
 
 use plana_cli::app::run;
 use plana_cli::cooking::cook;
-use plana_cli::game::{TEMPLATE, find_game};
+use plana_cli::game::TEMPLATE;
 use plana_cli::options::DevelopmentOptions;
 use plana_core::logging::capture;
 use plana_runtime::config::{HeadlessClock, InputRecording, RuntimeConfig};
@@ -159,7 +160,7 @@ fn an_unknown_game_is_answered_with_the_closest_one() {
 #[test]
 fn a_game_without_its_library_says_that_it_is_not_built() {
     let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
-    let mut game = find_game(games.join(TEMPLATE).to_str().unwrap()).unwrap();
+    let mut game = new_game::open(&games.join(TEMPLATE));
     game.is_outside = false;
     game.project.name = "never_built".to_owned();
     let error = game.open(false).err().unwrap();
