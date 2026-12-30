@@ -8,6 +8,7 @@ use plana_asset::format::{
 };
 use plana_core::asset_path::{MeshPath, TexturePath};
 use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{
@@ -611,5 +612,29 @@ fn a_loading_scene_brings_the_textures_of_its_particles_to_the_gpu() {
     let loaded = renderer.asset_counts().uploads;
     renderer.draw(&scene, &assets, (64, 64)).unwrap();
     assert_eq!(renderer.asset_counts().uploads, loaded);
+    assert_no_complaints();
+}
+
+#[test]
+fn an_effect_that_may_start_has_its_textures_on_the_gpu_before() {
+    const PATH: &str = "engine://tests/texture_of_coming_particles";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let _texture = assets.add_made(PATH, made_texture(4, 4, vec![vec![255; 64]]));
+    let mut scene = sunlit_shapes();
+    renderer.draw(&scene, &assets, (64, 64)).unwrap();
+    let before = renderer.asset_counts().uploads;
+    scene.coming_textures.insert(StringId::new(PATH));
+    renderer.draw(&scene, &assets, (64, 64)).unwrap();
+    let ahead = renderer.asset_counts().uploads;
+    assert_eq!(ahead, before + 1);
+    scene.particle_emitters = vec![ParticleEmitter {
+        texture: Some(TexturePath::from_text(PATH)),
+        ..fire(1)
+    }];
+    renderer.draw(&scene, &assets, (64, 64)).unwrap();
+    assert_eq!(renderer.asset_counts().uploads, ahead);
     assert_no_complaints();
 }

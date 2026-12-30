@@ -16,10 +16,11 @@ use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::texture::Texture;
-use plana_core::asset_path::SCENE_SUFFIX;
+use plana_core::asset_path::{PARTICLE_EFFECT_SUFFIX, SCENE_SUFFIX};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
+use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -90,6 +91,8 @@ pub(crate) struct SceneAssets {
     /// What the JSON files of the scene name, as many of its parts name the same ones.
     named_in_files: Rc<RefCell<HashMap<String, Rc<BTreeSet<String>>>>>,
     surface_code: BTreeSet<Arc<str>>,
+    effect_textures: BTreeSet<StringId>,
+    effect_meshes: BTreeSet<StringId>,
     loading: Vec<Box<dyn SceneAsset>>,
     loaded: Vec<Box<dyn SceneAsset>>,
 }
@@ -102,6 +105,8 @@ impl SceneAssets {
             seen: BTreeSet::new(),
             named_in_files: Rc::default(),
             surface_code: BTreeSet::new(),
+            effect_textures: BTreeSet::new(),
+            effect_meshes: BTreeSet::new(),
             loading: Vec::new(),
             loaded: Vec::new(),
         }
@@ -119,6 +124,8 @@ impl SceneAssets {
         self.named_in_files = Rc::default();
         self.seen.clear();
         self.surface_code.clear();
+        self.effect_textures.clear();
+        self.effect_meshes.clear();
         self.loading.clear();
         self.loaded.clear();
     }
@@ -133,6 +140,14 @@ impl SceneAssets {
     /// The content paths of the surface shaders of everything loaded, also of what is not in the world yet.
     pub fn surface_code(&self) -> impl Iterator<Item = &Arc<str>> {
         self.surface_code.iter()
+    }
+
+    /// Of every particle effect that may start, also of those that nothing plays yet.
+    pub fn effect_textures(&self) -> impl Iterator<Item = StringId> {
+        self.effect_textures.iter().copied()
+    }
+    pub fn effect_meshes(&self) -> impl Iterator<Item = StringId> {
+        self.effect_meshes.iter().copied()
     }
 
     pub fn add_world(&mut self, world: &World, but_not: &FxHashSet<EntityId>) {
@@ -200,7 +215,21 @@ impl SceneAssets {
         } else if let Some(model) = self.assets.cooked_model(path) {
             self.add_model(&model);
         } else if names_assets_of_this_scene(path) {
-            self.add_files(&*self.read_names_in(path));
+            let names = self.read_names_in(path);
+            if path.ends_with(PARTICLE_EFFECT_SUFFIX) {
+                self.note_effect(&names);
+            }
+            self.add_files(&*names);
+        }
+    }
+
+    fn note_effect(&mut self, names: &BTreeSet<String>) {
+        for name in names {
+            match self.assets.cooked_kind(name) {
+                Some(AssetKind::Texture) => self.effect_textures.insert(StringId::new(name)),
+                Some(AssetKind::Mesh) => self.effect_meshes.insert(StringId::new(name)),
+                _ => false,
+            };
         }
     }
 

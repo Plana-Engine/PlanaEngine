@@ -2,7 +2,7 @@ use log::{error, warn};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
-use plana_core::asset_path::ScenePath;
+use plana_core::asset_path::{PARTICLE_EFFECT_SUFFIX, ScenePath};
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
@@ -24,7 +24,7 @@ use plana_world::scene::{SCHEMA_VERSION, load_scene_with, resolve_file_names};
 use plana_world::world::World;
 
 use super::Runtime;
-use super::particle_edits::{EFFECT_SUFFIX, is_effect_file, parse_effect};
+use super::particle_edits::{is_effect_file, parse_effect};
 use super::restore_save::restore_save;
 use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
 use crate::entity_bounds::measure_entities;
@@ -177,7 +177,10 @@ impl Runtime {
             ),
             Some(path) if is_effect_file(path) => {
                 parse_effect(path, text.as_bytes())?;
-                empty_scene(file_name(path).trim_end_matches(EFFECT_SUFFIX), None)
+                empty_scene(
+                    file_name(path).trim_end_matches(PARTICLE_EFFECT_SUFFIX),
+                    None,
+                )
             }
             Some(path) => {
                 let mut root = Json::parse(text.as_bytes())

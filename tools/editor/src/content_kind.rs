@@ -1,9 +1,7 @@
 //! What the Editor knows about a content file from the end of its name.
 
-use plana_core::asset_path::{PREFAB_SUFFIX, SCENE_SUFFIX};
+use plana_core::asset_path::{PARTICLE_EFFECT_SUFFIX, PREFAB_SUFFIX, SCENE_SUFFIX};
 use plana_core::names::file_name;
-
-use crate::names::PARTICLE_EFFECT_SUFFIX;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ContentKind {

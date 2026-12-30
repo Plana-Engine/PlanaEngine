@@ -274,6 +274,7 @@ impl Runtime {
             ..FrameRequest::default()
         };
         self.add_far_view(&mut request);
+        self.loading.add_coming_effects(&mut request);
         request
     }
 

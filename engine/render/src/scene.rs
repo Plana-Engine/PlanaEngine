@@ -635,6 +635,8 @@ pub struct RenderScene {
     pub objects: Vec<SceneObject>,
     /// Meshes that may have to be there from one frame to the next, such as the pieces of a wall that can break.
     pub coming_meshes: BTreeSet<StringId>,
+    /// The same for textures, such as those of an effect that a hit starts.
+    pub coming_textures: BTreeSet<StringId>,
     /// Meshes that the GPU need not keep. It keeps the others until the next scene.
     pub gone_meshes: Vec<StringId>,
     /// The GPU keeps the places as long as someone holds them.
@@ -699,6 +701,7 @@ impl Default for RenderScene {
             toon: ToonSettings::default(),
             objects: Vec::new(),
             coming_meshes: BTreeSet::new(),
+            coming_textures: BTreeSet::new(),
             gone_meshes: Vec::new(),
             mesh_copies: Vec::new(),
             local_lights: Vec::new(),

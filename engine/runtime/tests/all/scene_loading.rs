@@ -7,6 +7,7 @@ use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::asset_path::MeshPath;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::string_id::StringId;
 use plana_gameplay::scene_loading::{SceneLoading, SceneReadyMessage};
 use plana_runtime::config::{HeadlessClock, InputRecording, RuntimeConfig};
 use plana_runtime::runtime::SceneStage;
@@ -247,4 +248,36 @@ fn a_frame_that_waits_for_a_scene_counts_no_tick() {
     play.frames(1);
     assert_eq!(play.stage(), SceneStage::AwaitsFirstTick);
     assert_eq!(play.stats().last_frame_ticks, 0);
+}
+
+#[test]
+fn the_gpu_gets_what_the_effects_of_a_scene_show_before_one_plays() {
+    const MESH: &str = "game://models/explosion_debris.gltf/mesh_lump";
+    const TEXTURE: &str = "game://models/explosion_debris.gltf/tex_0_albedo";
+    let disk = library();
+    let effect = format!(
+        r#"{{"schema_version": 1, "emitters": [
+          {{"name": "dust", "render": {{"type": "Sprite", "texture": "{TEXTURE}"}}}},
+          {{"name": "crumbs", "render": {{"type": "Mesh", "mesh": "{MESH}"}}}}]}}"#
+    );
+    disk.write("game/particles/crumble.particle.json", &effect);
+    let effect = json_object! { "effect_path": "game://particles/crumble.particle.json" };
+    let hidden = json_object! { "value": "Hidden" };
+    let parts =
+        json_object! { "Transform": at(0.0), "ParticleEffect": effect, "Visibility": hidden };
+    let scene = file(
+        i64::from(SCHEMA_VERSION),
+        vec![entity(23, "Crumble", parts)],
+    );
+    write(&disk.game(), "scenes/library.scene.json", &scene);
+
+    let mut play = Play::on(disk, |config| {
+        config.files.content_root = Some(engine_content());
+        config.headless_clock = HeadlessClock::RealTime;
+        config.scene = Some(LIBRARY.to_owned());
+    });
+    play.frames_until_shown();
+    let scene = play.picture_scene().unwrap();
+    assert!(scene.coming_textures.contains(&StringId::new(TEXTURE)));
+    assert!(scene.coming_meshes.contains(&StringId::new(MESH)));
 }

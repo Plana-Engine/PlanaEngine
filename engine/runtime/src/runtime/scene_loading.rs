@@ -11,6 +11,7 @@ use plana_core::error::Result;
 use plana_core::reflect::NamedEnum;
 use plana_gameplay::scene_loading::{LoadingScreenParams, SceneLoading};
 use plana_platform::file_system::FileSystem;
+use plana_render_extract::FrameRequest;
 use plana_world::entity::EntityId;
 use rustc_hash::FxHashSet;
 
@@ -75,9 +76,20 @@ impl LoadingScene {
         }
     }
 
+    fn all_assets(&self) -> impl Iterator<Item = &SceneAssets> {
+        std::iter::once(&self.assets).chain(self.units.iter())
+    }
+
     pub fn scene_surface_code(&self) -> impl Iterator<Item = &Arc<str>> {
-        let units = self.units.iter().flat_map(SceneAssets::surface_code);
-        self.assets.surface_code().chain(units)
+        self.all_assets().flat_map(SceneAssets::surface_code)
+    }
+
+    /// Adds to a request what the particle effects of the scene show: none starts with an upload.
+    pub fn add_coming_effects(&self, request: &mut FrameRequest) {
+        for assets in self.all_assets() {
+            request.coming_textures.extend(assets.effect_textures());
+            request.coming_meshes.extend(assets.effect_meshes());
+        }
     }
 
     fn count(&self) -> usize {

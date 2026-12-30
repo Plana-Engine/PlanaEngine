@@ -72,6 +72,7 @@ pub struct FrameRequest {
     pub far_lights: Vec<LocalLight>,
     pub light_glows: Vec<LightGlow>,
     pub coming_meshes: Vec<StringId>,
+    pub coming_textures: Vec<StringId>,
     /// Those that the world still shows stay all the same.
     pub gone_meshes: Vec<StringId>,
     /// Since the last picture; none means a tick.
@@ -231,6 +232,7 @@ impl RenderExtractor {
             material_overrides: request.material_overrides.clone(),
             objects: std::mem::take(&mut self.spare_objects),
             coming_meshes: request.coming_meshes.iter().copied().collect(),
+            coming_textures: request.coming_textures.iter().copied().collect(),
             gone_meshes: request.gone_meshes.clone(),
             ..RenderScene::default()
         };

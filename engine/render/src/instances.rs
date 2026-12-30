@@ -471,8 +471,12 @@ impl Instances {
         for object in &source.scene.objects {
             filler.add_object(object);
         }
+        let urgency = Urgency::WhenReady;
+        for path in &source.scene.coming_textures {
+            (filler.assets).texture(source.gpu, source.manager, path.text(), urgency);
+        }
         for path in &source.scene.coming_meshes {
-            let (winding, urgency) = (Winding::AsCooked, Urgency::WhenReady);
+            let winding = Winding::AsCooked;
             let assets = &mut *filler.assets;
             let coming = assets.mesh(source.gpu, source.manager, *path, None, winding, urgency);
             for part in coming.iter().flat_map(|mesh| mesh.parts.iter()) {
