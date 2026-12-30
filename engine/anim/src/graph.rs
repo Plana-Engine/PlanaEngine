@@ -60,6 +60,8 @@ pub struct StateClip {
 
 #[derive(Clone, Debug)]
 pub struct MovingStateClip {
+    /// It steps off a ledge, and never jumps.
+    pub only_falls: bool,
     pub clip_path: AnimationClipPath,
     /// None plays the clip of the [`AirPhase`].
     pub air_clip_path: Option<AnimationClipPath>,
@@ -188,21 +190,8 @@ pub struct MotionMatchingDescription {
     pub activity_mismatch_cost: f32,
     #[field(skip)]
     pub arrival: ArrivalRules,
-    pub clip_moves_capsule: bool,
-    #[field(default = 90.0, at_least = 0.0)]
-    pub steer_deg_per_sec: f32,
-    #[field(default = 0.6, at_least = 0.01)]
-    pub min_steer_sec: f32,
-    /// A character that moves while it looks at something keeps its face on it, however fast that goes round it.
-    #[field(default = 0.15, at_least = 0.01)]
-    pub aim_steer_sec: f32,
-    #[field(default = 300.0, at_least = 0.0)]
-    pub aim_steer_deg_per_sec: f32,
     #[field(default = 0.12, range(0.0, 1.0))]
     pub max_speed_change_ratio: f32,
-    /// Holds the share of its own turn that a standing turn clip may add to reach the asked facing.
-    #[field(default = 0.5, at_least = 0.0)]
-    pub standing_steer_ratio: f32,
     pub steady_gait_blend: bool,
     #[field(default = 0.3, at_least = 0.0)]
     pub steady_gait_hold_sec: f32,
@@ -434,21 +423,28 @@ fn read_state(reader: &Reader) -> Result<StateClip> {
         air: read_air_phase(reader)?,
         landing: read_landing_phase(reader)?,
     };
-    let moving: Vec<AnimationClipPath> = reader.get_or_default("moving_clips")?;
-    let count = moving.len();
-    let has_air = state.air.is_some();
-    let mut air = read_moving_phase(reader, "moving_air_clips", "air_clip", has_air, count)?;
-    let has_landing = state.landing.is_some();
-    let mut land = read_moving_phase(reader, "moving_land_clips", "land_clip", has_landing, count)?;
-    state.moving_clips = moving
-        .into_iter()
-        .map(|clip_path| MovingStateClip {
-            clip_path,
-            air_clip_path: air.next(),
-            land_clip_path: land.next(),
-        })
-        .collect();
+    let has_phases = [state.air.is_some(), state.landing.is_some()];
+    state.moving_clips = reader.array("moving_clips", |reader| {
+        read_moving_state_clip(reader, has_phases)
+    })?;
     Ok(state)
+}
+
+fn read_moving_state_clip(
+    reader: &Reader,
+    [has_air, has_landing]: [bool; 2],
+) -> Result<MovingStateClip> {
+    for (key, has_phase) in [("air_clip", has_air), ("land_clip", has_landing)] {
+        if reader.has(key) && !has_phase {
+            return Err(reader.error(key, "needs one of the state too"));
+        }
+    }
+    Ok(MovingStateClip {
+        clip_path: reader.required("clip")?,
+        air_clip_path: reader.get("air_clip")?,
+        land_clip_path: reader.get("land_clip")?,
+        only_falls: reader.get_or("only_falls", false)?,
+    })
 }
 
 fn read_air_phase(reader: &Reader) -> Result<Option<AirPhase>> {
@@ -489,22 +485,6 @@ fn read_hard_landing(reader: &Reader) -> Result<HardLanding> {
         min_fall_speed_mps: positive(reader, "min_fall_speed_mps", 8.0)?,
         min_speed_mps: not_negative(reader, "min_speed_mps", 0.0)?,
     })
-}
-
-/// The clips of a phase for each of `MovingClips`, or none.
-fn read_moving_phase(
-    reader: &Reader,
-    key: &str,
-    phase_key: &str,
-    has_phase: bool,
-    count: usize,
-) -> Result<impl Iterator<Item = AnimationClipPath> + use<>> {
-    let paths: Vec<AnimationClipPath> = reader.get_or_default(key)?;
-    if !paths.is_empty() && !(has_phase && paths.len() == count) {
-        let reason = format!("needs {phase_key} and one entry for each of MovingClips");
-        return Err(reader.error(key, reason));
-    }
-    Ok(paths.into_iter())
 }
 
 fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {

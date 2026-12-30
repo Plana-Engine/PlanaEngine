@@ -420,8 +420,6 @@ fn locomotion_frame(item: &WorkItem) -> LocomotionFrame {
         foot_floor_m: [0.0; 2],
         foot_ground_normal: [Vec3::Y; 2],
         foot_on_ground: [None; 2],
-        recorded_stride_scale: run.pose_output.recorded_stride_scale,
-        way_off_rad: run.motion_matching.way_off_rad,
     }
 }
 

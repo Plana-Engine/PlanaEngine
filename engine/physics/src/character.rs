@@ -54,6 +54,9 @@ pub struct CharacterMovement {
     pub ground_full_speed_sec: f32,
     #[field(default = 28.0, at_least = 0.0, step = 0.5)]
     pub ground_deceleration_mps2: f32,
+    /// Above 0: brakes from its asked speed in this time to stop right in front of a wall
+    #[field(at_least = 0.0, step = 0.01)]
+    pub wall_stop_sec: f32,
     #[field(default = 10.0, at_least = 0.0, step = 0.5)]
     pub air_control_acceleration_mps2: f32,
     #[field(at_least = 0.0, step = 0.5)]
@@ -182,7 +185,7 @@ pub struct CharacterMovementRuntime {
     /// It asks to walk straight against something that does not give way
     #[field(replicated(owner, precision = 0.01))]
     pub is_way_closed: bool,
-    /// How far a character that its clips move can still go before it runs into a wall that is close
+    /// How far a character that brakes in front of a wall can still go
     #[field(replicated(owner, precision = 0.01))]
     pub wall_ahead_m: Option<f32>,
 }

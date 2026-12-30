@@ -108,7 +108,7 @@ fn feet_stay_down_in_front_of_a_wall_and_a_ledge_is_a_fall_at_once() {
     let mut session = Session::new();
     build_course(&mut session);
     settle_at(&mut session, 0.0, 0.0, -3.0);
-    session.walk_forward(45);
+    session.walk_forward(30);
     assert!(posture(&session).locomotion_speed_mps > 1.0);
     for _ in 0..150 {
         session.walk_forward(1);

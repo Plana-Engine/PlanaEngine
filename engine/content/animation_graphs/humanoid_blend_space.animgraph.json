@@ -76,8 +76,15 @@
       "extract_root_motion": false,
       "fall_start_sec": 0.63,
       "looping": false,
-      "moving_clips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpRun", "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpRunMirror"],
-      "moving_speed_mps": 1.0
+      "moving_speed_mps": 1.0,
+      "moving_clips": [
+        {
+          "clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpRun"
+        },
+        {
+          "clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpRunMirror"
+        }
+      ]
     },
     "Rolling": {
       "clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_RollRootMotion",

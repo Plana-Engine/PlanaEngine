@@ -145,6 +145,8 @@ pub struct LocomotionInputRuntime {
     pub crouching: bool,
     /// The mover left the ground without a jump, or is past the top of one
     pub falling: bool,
+    /// Time until a jump leaves the ground
+    pub takeoff_sec: f32,
     /// Speed up, or down when negative
     pub vertical_speed_mps: f32,
 }

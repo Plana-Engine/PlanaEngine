@@ -162,12 +162,9 @@ fn a_graph_reads_its_motion_matching() {
         let fields = format!(r#"{{"motion_matching": {fields}}}"#);
         with(MOTION_MATCHING, &fields).map(|graph| graph.motion_matching)
     };
-    let arriving =
-        patched(r#"{"clip_moves_capsule": true, "miss_goal_cost": 60, "steer_deg_per_sec": 45}"#)
-            .unwrap();
-    assert!(arriving.clip_moves_capsule);
+    let arriving = patched(r#"{"miss_goal_cost": 60, "max_speed_change_ratio": 0.2}"#).unwrap();
     assert_eq!(arriving.arrival.miss_goal_cost, 60.0);
-    assert_eq!(arriving.steer_deg_per_sec, 45.0);
+    assert_eq!(arriving.max_speed_change_ratio, 0.2);
     let costly =
         patched(r#"{"min_cost_improvement": 0.5, "upper_body_pose_jump_half_life_sec": 0.2}"#)
             .unwrap();
@@ -282,7 +279,7 @@ fn a_bad_state_is_refused_with_its_key() {
     };
     refuses_jump(r#""loopping": true"#, &["states.Jumping", "'loopping'"]);
     refuses_jump(
-        r#""moving_clips": ["engine://a/jump_run", "a/mirror"]"#,
+        r#""moving_clips": [{"clip": "engine://a/jump_run"}, {"clip": "a/mirror"}]"#,
         &["moving_clips"],
     );
     refuses(
@@ -313,27 +310,23 @@ fn a_bad_state_is_refused_with_its_key() {
             &[key],
         );
     }
-    for (clips, key) in [
+    for (state, moving, key) in [
+        ("", r#""air_clip": "engine://a/run_air""#, "air_clip"),
+        ("", r#""land_clip": "engine://a/run_land""#, "land_clip"),
         (
-            r#""moving_air_clips": ["engine://a/run_air"]"#,
-            "moving_air_clips",
+            r#""air_clip": "engine://a/air", "#,
+            r#""air_clip": "a/run_air""#,
+            "air_clip",
         ),
         (
-            r#""land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land", "engine://a/run_land_2"]"#,
-            "moving_land_clips",
-        ),
-        (
-            r#""air_clip": "engine://a/air", "moving_air_clips": ["a/run_air"]"#,
-            "moving_air_clips",
-        ),
-        (
-            r#""land_clip": "engine://a/land", "moving_land_clips": ["a/run_land"]"#,
-            "moving_land_clips",
+            r#""land_clip": "engine://a/land", "#,
+            r#""land_clip": "a/run_land""#,
+            "land_clip",
         ),
     ] {
         refuses_jump(
-            &format!(r#""moving_clips": ["engine://a/run"], {clips}"#),
-            &[key],
+            &format!(r#"{state}"moving_clips": [{{"clip": "engine://a/run", {moving}}}]"#),
+            &["moving_clips", key],
         );
     }
     refuses(
@@ -357,10 +350,11 @@ fn a_graph_reads_its_states() {
             "Roll": {"clip": "engine://a/roll", "on_finish": "Sit", "enter_half_life_sec": 0.03},
             "Sit": {"clip": "engine://a/sit", "looping": true},
             "Jumping": {
-                "clip": "engine://a/jump", "moving_clips": ["engine://a/run"],
-                "air_clip": "engine://a/air", "moving_air_clips": ["engine://a/run_air"], "air_start_sec": 0.1,
+                "clip": "engine://a/jump", "moving_clips": [{"clip": "engine://a/run",
+                    "air_clip": "engine://a/run_air", "land_clip": "engine://a/run_land"}],
+                "air_clip": "engine://a/air", "air_start_sec": 0.1,
                 "air_blend_sec": 0.2, "air_rise_speed_mps": 4, "air_fall_speed_mps": 7,
-                "land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land"],
+                "land_clip": "engine://a/land",
                 "land_contact_sec": 0.05, "land_blend_out_sec": 0.3, "moving_land_min_speed_mps": 2.5, "moving_land_leave_sec": 0.1}}}"#,
     )
     .unwrap();
