@@ -1,7 +1,7 @@
 //! The ViewModel of the units: which one is chosen, what the buttons and sliders do, and the values that are shown. The
 //! Model is `aged_units`.
 
-use plana_core::math::{Vec3, WorldPosition};
+use plana_core::math::WorldPosition;
 use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{Actions, UiActions};
@@ -37,10 +37,10 @@ pub enum AgedUnitAction {
     Reset,
 }
 
-pub(crate) fn choose_unit(
+fn choose_unit(
     actions: Actions<AgedUnitAction>,
     views: Actions<CameraViewAction>,
-    mut units: Query<(&mut AgedUnit, &Transform)>,
+    mut units: Query<&mut AgedUnit>,
     mut choice: ResMut<AgedUnitChoice>,
     mut cameras: Query<&mut ViewCamera>,
 ) {
@@ -48,20 +48,12 @@ pub(crate) fn choose_unit(
     let Some(film) = cameras.first_mut().filter(|_| !units.is_empty()) else {
         return;
     };
-    units.sort_by_key(|(unit, _)| unit.order);
-    for (unit, _) in &mut units {
-        if !unit.placed {
-            unit.goal = unit.aging;
-            unit.shown = unit.aging;
-            unit.placed = true;
-        }
-    }
-
+    units.sort_by_key(|unit| unit.order);
     let count = units.len() as u32;
     choice.unit = choice.unit.min(count - 1);
     choice.changes += views.iter().count() as u32;
     for action in actions.iter() {
-        let chosen = &mut *units[choice.unit as usize].0;
+        let chosen = &mut *units[choice.unit as usize];
         match action {
             AgedUnitAction::Choose(row) if row.item < count => {
                 choice.unit = row.item;
@@ -75,15 +67,6 @@ pub(crate) fn choose_unit(
             AgedUnitAction::Reset => chosen.goal = chosen.aging,
         }
     }
-
-    // The first view shows the whole row, the others are the same for each unit, so that they compare the same spot.
-    film.origin = if film.view == 0 {
-        Vec3::ZERO
-    } else {
-        let place = units[choice.unit as usize].1;
-        let from_middle = place.position.offset_from(WorldPosition::default());
-        from_middle.as_vec3()
-    };
 }
 
 /// Material showcase: a unit to pick

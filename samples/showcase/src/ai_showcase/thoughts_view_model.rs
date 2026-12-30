@@ -25,21 +25,17 @@ fn chaser_thoughts_view_model(
     minds: Query<(&AiController, &BehaviorRuntime, &ShownThoughts)>,
     bodies: Query<&Transform>,
 ) -> ChaserThoughtsViewModel {
-    let mut shown = ChaserThoughtsViewModel::default();
-    for (steers, behavior, thoughts) in &minds {
-        let body = entities.resolve(&steers.controlled);
-        let Some(place) = body.and_then(|body| bodies.get(body)) else {
-            continue;
-        };
+    let shown = minds.iter().find_map(|(steers, behavior, thoughts)| {
+        let place = bodies.get(entities.resolve(&steers.controlled)?)?;
         let state = ChaserState::of(behavior.state);
-        shown = ChaserThoughtsViewModel {
+        Some(ChaserThoughtsViewModel {
             patrolling: state == ChaserState::Patrol,
             searching: state == ChaserState::Search,
             chasing: state == ChaserState::Chase,
             position: place.position.translated(Vec3::Y * thoughts.height_m),
-        };
-    }
-    shown
+        })
+    });
+    shown.unwrap_or_default()
 }
 
 pub fn register_types(types: &mut GameTypes) {

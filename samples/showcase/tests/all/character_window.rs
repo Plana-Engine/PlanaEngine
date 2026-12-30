@@ -3,7 +3,9 @@
 use plana_anim::components::Expression;
 use plana_anim::runtime::AnimatorRuntime;
 use plana_core::string_id::StringId;
+use plana_world::entity::EntityId;
 use showcase::ui_showcase::hero::Hero;
+use showcase::ui_showcase::hero_view_3d::HeroGreeting;
 use showcase::ui_showcase::hero_view_model::HeroSelection;
 use showcase::ui_showcase::hero_view_model::{
     HeroGearViewModel, HeroGearsViewModel, HeroLevelViewModel, HeroLineViewModel,
@@ -107,4 +109,21 @@ fn a_hero_greets_once_when_it_steps_into_view() {
     assert!(greets(&level, 1));
     level.ticks(300);
     assert!(!greets(&level, 1));
+}
+
+#[test]
+fn the_chosen_hero_steps_on_the_stage_when_the_orders_have_gaps() {
+    let mut level = Level::start("ui");
+    let heroes = level.world.query::<(EntityId, &Hero)>();
+    let heroes: Vec<EntityId> = heroes.iter().map(|(entity, _)| entity).collect();
+    for hero in heroes {
+        level.world.get_mut::<Hero>(hero).unwrap().order *= 5;
+    }
+    level.open_page("character");
+    level.press_item("hero.select_hero", 1);
+    level.ticks(10);
+    let heroes = level.world.query::<(&Hero, &HeroGreeting)>();
+    let on_stage = heroes.iter().filter(|(_, greeting)| greeting.on_stage);
+    let orders: Vec<u32> = on_stage.map(|(hero, _)| hero.order).collect();
+    assert_eq!(orders, [5]);
 }

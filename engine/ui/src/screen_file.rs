@@ -286,19 +286,36 @@ fn check_content(rules: &ScreenRules, file: &Json) -> Result<()> {
     check_screen_styles(file, rules.styles)
 }
 
-/// Whether a control of the entity, which is in a row of a list or not, gives the action this part.
-fn gives_part(entity: &Json, is_drop: bool, is_in_row: bool, part: UiActionPart) -> bool {
-    match part {
-        UiActionPart::Checked => has::<Checkbox>(entity) && !is_drop,
-        UiActionPart::Slider => has::<Slider>(entity) && !is_drop,
-        UiActionPart::Option => has::<Dropdown>(entity) && !is_drop,
-        UiActionPart::Text => has::<TextInput>(entity) || is_drop,
-        UiActionPart::TextEdit => has::<TextInput>(entity) && !is_drop,
-        UiActionPart::Row => is_in_row,
+/// What asks for an action.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ActionCause {
+    Control,
+    Drop,
+    VideoEnd,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ActionPlace {
+    Screen,
+    ListRow,
+}
+
+/// Whether the entity gives the action this part.
+fn gives_part(entity: &Json, cause: ActionCause, place: ActionPlace, part: UiActionPart) -> bool {
+    match (cause, part) {
+        (ActionCause::VideoEnd, _) => false,
+        (_, UiActionPart::Row) => place == ActionPlace::ListRow,
+        (ActionCause::Drop, part) => part == UiActionPart::Text,
+        (ActionCause::Control, UiActionPart::Checked) => has::<Checkbox>(entity),
+        (ActionCause::Control, UiActionPart::Slider) => has::<Slider>(entity),
+        (ActionCause::Control, UiActionPart::Option) => has::<Dropdown>(entity),
+        (ActionCause::Control, UiActionPart::Text | UiActionPart::TextEdit) => {
+            has::<TextInput>(entity)
+        }
     }
 }
 
-fn check_actions(file: &Json, actions: &KnownActions, is_in_row: bool) -> Result<()> {
+fn check_actions(file: &Json, actions: &KnownActions, place: ActionPlace) -> Result<()> {
     for entity in entities(file) {
         let pressed = fields_of::<UiAction>(entity).str_or("name", "");
         let dropped = fields_of::<DropTarget>(entity).str_or("action", "");
@@ -309,7 +326,11 @@ fn check_actions(file: &Json, actions: &KnownActions, is_in_row: bool) -> Result
         if has::<DropTarget>(entity) && dropped.is_empty() {
             bail!(r#"'DropTarget' names its action: "action": "editor.drop""#);
         }
-        for (name, is_drop) in [(pressed, false), (dropped, true), (finished, false)] {
+        for (name, cause) in [
+            (pressed, ActionCause::Control),
+            (dropped, ActionCause::Drop),
+            (finished, ActionCause::VideoEnd),
+        ] {
             if name.is_empty() {
                 continue;
             }
@@ -319,7 +340,7 @@ fn check_actions(file: &Json, actions: &KnownActions, is_in_row: bool) -> Result
                 );
             };
             let mut takes = takes.unwrap_or_default().iter();
-            if let Some(part) = takes.find(|part| !gives_part(entity, is_drop, is_in_row, **part)) {
+            if let Some(part) = takes.find(|part| !gives_part(entity, cause, place, **part)) {
                 bail!(
                     "UI action '{name}' takes a {part:?}, which '{}' does not give",
                     name_of(entity)
@@ -431,7 +452,7 @@ fn read_list_settings(
         }
     }
     if has::<UiTree>(entity) && item.kind != FieldKind::Object {
-        bail!(r#"the items of a UiTree are objects with a whole-number "Depth""#);
+        bail!(r#"the items of a UiTree are objects with a whole-number "depth""#);
     }
     Ok(ListSettings {
         template_paths,
@@ -507,7 +528,7 @@ fn read_templates(
         }
     }
     let resolve = |(path, mut template): (String, Json)| {
-        check_actions(&template, rules.actions, true)
+        check_actions(&template, rules.actions, ActionPlace::ListRow)
             .and_then(|()| resolve_entities(rules, &mut template, &path))
             .context(format!("template '{path}'"))?;
         Ok((path, ListTemplate::new(template)))
@@ -517,7 +538,12 @@ fn read_templates(
 
 fn read_scene(rules: &ScreenRules, path: &str, file: &Json) -> Result<Json> {
     // A template that is opened alone shows its preview_item.
-    check_actions(file, rules.actions, file.contains(PREVIEW_ITEM))?;
+    let place = if file.contains(PREVIEW_ITEM) {
+        ActionPlace::ListRow
+    } else {
+        ActionPlace::Screen
+    };
+    check_actions(file, rules.actions, place)?;
     let mut scene = file.clone();
     scene.set("scene_name", file["screen"].clone());
     for of_screen in ["screen", PREVIEW_ITEM, INPUT_MODE, CANCEL_ACTION] {

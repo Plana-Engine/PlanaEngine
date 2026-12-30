@@ -661,6 +661,10 @@ fn a_screen_asks_for_an_action_only_with_a_control_that_gives_what_it_takes() {
         "Node": {}, "DropTarget": {"action": "bag.drop"}}}]}"#;
     let error = test.load_error(with_target);
     assert!(error.contains("takes a TextEdit"), "{error}");
+    let with_video = r#"{"schema_version": 5, "screen": "bag", "entities": [{"name": "a", "components": {
+        "Node": {}, "Slider": {"style": "slider"}, "VideoNode": {"video": "game://a.mp4", "finished_action": "sound.set_volume"}}}]}"#;
+    let error = test.load_error(with_video);
+    assert!(error.contains("takes a Slider"), "{error}");
     let menu = r#"{"schema_version": 5, "screen": "bag", "input_mode": "menu",
         "cancel_action": "bag.select_item", "entities": []}"#;
     let error = test.load_error(menu);

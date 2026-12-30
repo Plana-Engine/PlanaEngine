@@ -33,22 +33,25 @@ fn pixels_to_show(item: &NodeRuntime, view: &NodeRuntime) -> f32 {
     (top + item.size_pixels.y - shown.max_pixels().y).max(0.0)
 }
 
-/// Scrolls the nearest node around `entity` that scrolls down until `entity` shows.
-pub(crate) fn scroll_into_view(
+/// The nearest node around `entity` that scrolls down, by whether a node does.
+pub(crate) fn find_scroller_around(
     entity: EntityId,
     links: &Links,
-    placed: &Query<&NodeRuntime>,
     scrolls_down: impl Fn(EntityId) -> bool,
+) -> Option<EntityId> {
+    links.ancestry(entity).skip(1).find(|at| scrolls_down(*at))
+}
+
+/// Scrolls `scroller` until `entity`, which is in it, shows.
+pub(crate) fn scroll_into_view(
+    entity: EntityId,
+    scroller: EntityId,
+    placed: &Query<&NodeRuntime>,
     scrolls: &mut Query<(EntityId, &mut ScrollPosition)>,
     scale: &UiScale,
 ) {
-    let around = links
-        .ancestry(entity)
-        .skip(1)
-        .find(|at| scrolls.contains(*at) && placed.contains(*at) && scrolls_down(*at));
-    if let Some(around) = around
-        && let (Some(item), Some(view)) = (placed.get(entity), placed.get(around))
-        && let Some((_, scroll)) = scrolls.get_mut(around)
+    if let (Some(item), Some(view)) = (placed.get(entity), placed.get(scroller))
+        && let Some((_, scroll)) = scrolls.get_mut(scroller)
     {
         let pixels = pixels_to_show(item, view);
         let reference_pixels = pixels / scale.pixels_per_reference_pixel();

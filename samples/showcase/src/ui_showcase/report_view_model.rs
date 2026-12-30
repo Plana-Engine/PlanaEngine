@@ -13,6 +13,7 @@ use plana_world::{Reflect, Resource, ViewModel};
 use super::report::Report;
 use super::ui_pages::{UiPages, turn_page};
 
+const PAGE: &str = "results";
 const FIRST_LINE_SEC: f32 = 0.5;
 /// Between two lines
 const LINE_SEC: f32 = 0.28;
@@ -36,11 +37,14 @@ pub enum ReportAction {
     PlayAgain,
 }
 
-/// The grade slams in once the score, which comes after the last line, has counted up.
+/// When the line comes in. The score is one more line, after the last.
+fn line_start_sec(line: usize) -> f32 {
+    FIRST_LINE_SEC + LINE_SEC * line as f32
+}
+
+/// The grade slams in once the score has counted up.
 fn is_grade_in(report: &Report, played_sec: f32) -> bool {
-    let lines = report.lines.iter();
-    let score_sec = lines.fold(FIRST_LINE_SEC, |start_sec, _| start_sec + LINE_SEC);
-    played_sec >= score_sec + COUNT_SEC
+    played_sec >= line_start_sec(report.lines.len()) + COUNT_SEC
 }
 
 fn play_report(
@@ -54,7 +58,7 @@ fn play_report(
         return;
     };
     let starts_again = actions.iter().next().is_some();
-    let is_playing = pages.shows("results") && pages.open_sec > 0.0 && !starts_again;
+    let is_playing = pages.shows(PAGE) && pages.open_sec > 0.0 && !starts_again;
     let was_grade_in = is_grade_in(report, progress.played_sec);
     progress.played_sec = if is_playing {
         progress.played_sec + time.delta_sec
@@ -98,23 +102,20 @@ fn report_view_model(reports: Query<&Report>, progress: Res<ReportProgress>) -> 
         return ReportViewModel::default();
     };
     let played_sec = progress.played_sec;
-    let mut lines = Vec::new();
-    let mut start_sec = FIRST_LINE_SEC;
-    for line in &report.lines {
-        if played_sec >= start_sec {
-            lines.push(ReportLineItem {
-                name_key: format!("report.{}", line.name),
-                amount: counted_to(line.amount, played_sec - start_sec),
-                record: line.record,
-            });
-        }
-        start_sec += LINE_SEC;
-    }
+    let lines = report.lines.iter().enumerate();
+    let lines = lines.map(|(index, line)| (line_start_sec(index), line));
+    let come_in = lines.take_while(|(start_sec, _)| played_sec >= *start_sec);
+    let items = come_in.map(|(start_sec, line)| ReportLineItem {
+        name_key: format!("report.{}", line.name),
+        amount: counted_to(line.amount, played_sec - start_sec),
+        record: line.record,
+    });
+    let score_sec = line_start_sec(report.lines.len());
     ReportViewModel {
-        lines,
-        score: counted_to(report.score, played_sec - start_sec),
+        lines: items.collect(),
+        score: counted_to(report.score, played_sec - score_sec),
         grade_key: format!("grade.{}", report.grade),
-        score_shown: played_sec >= start_sec,
+        score_shown: played_sec >= score_sec,
         grade_shown: is_grade_in(report, played_sec),
         grade_plays: progress.grade_plays,
     }
