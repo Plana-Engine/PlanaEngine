@@ -5,10 +5,11 @@ use plana_anim::locomotion_adjustment::{FootPhase, LocomotionAdjustmentState};
 use plana_anim::motion::MotionMatchingState;
 use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_anim::shown_pose::ShownPoses;
-use plana_core::math::{DVec2, Mat4, Vec2, Vec3, Vec4, WorldPosition};
+use plana_core::math::{DVec2, Mat3, Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_physics::character::{CharacterMoveInput, CharacterMovement};
+use plana_physics::queries::{Physics, Raycast};
 use plana_world::components::{GlobalTransform, GlobalVisibility, Transform};
-use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
+use plana_world::debug_draw::{DebugDraw, DebugDrawParams, DebugMesh, LineStyle};
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With};
 use plana_world::scheduler::Scheduler;
@@ -224,8 +225,10 @@ fn draw_player_starts(
     params: Res<DebugDrawParams>,
     time: Res<FrameTime>,
     mut lines: SrvMut<DebugDraw>,
-    starts: Query<&Transform, With<PlayerStart>>,
+    starts: Query<(EntityId, &Transform), With<PlayerStart>>,
+    physics: Physics,
 ) {
+    const ABOVE_FLOOR_M: f32 = 0.03;
     if !params.player_starts || time.scene_started {
         return;
     }
@@ -233,7 +236,7 @@ fn draw_player_starts(
     let radius_m = capsule.radius_m;
     let half_height_m = capsule.half_height_m();
     let style = LineStyle::color(Vec4::new(0.35, 0.55, 1.0, 1.0));
-    for start in &starts {
+    for (entity, start) in &starts {
         let center = start.position.translated(Vec3::Y * half_height_m);
         // Up close, or from inside, the lines only cross the view (a player's camera often stands at a start).
         if center.distance_to(lines.view_origin) < f64::from(2.0 * half_height_m) {
@@ -246,7 +249,26 @@ fn draw_player_starts(
             start.rotation,
             style,
         );
-        let front = center.translated(start.forward() * radius_m);
-        lines.arrow(front, front.translated(start.forward() * 0.65), 0.25, style);
+        let forward = start.forward();
+        let above = center.translated(forward * (radius_m + 0.1));
+        let floor = physics.raycast_closest(&Raycast {
+            origin: above,
+            max_distance_m: f64::from(half_height_m) * 2.0,
+            ..Default::default()
+        });
+        // Walls and a ray that starts inside a body are no floor.
+        let (tail, up) = floor.filter(|hit| hit.normal.y > 0.5).map_or_else(
+            || (above.translated(Vec3::NEG_Y * half_height_m), Vec3::Y),
+            |hit| (hit.position, hit.normal),
+        );
+        let right = forward.cross(up).normalize_or(Vec3::X);
+        lines.mesh(DebugMesh {
+            model: "engine://editor/models/arrow/arrow.gltf",
+            entity,
+            position: tail.translated(up * ABOVE_FLOOR_M),
+            rotation: Quat::from_mat3(&Mat3::from_cols(right, up, right.cross(up))),
+            scale: 1.2,
+            color: Vec4::new(0.1, 0.35, 1.0, 1.0),
+        });
     }
 }
