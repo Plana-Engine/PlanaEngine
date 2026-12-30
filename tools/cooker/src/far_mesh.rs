@@ -109,6 +109,38 @@ impl Placer {
     }
 }
 
+/// What is left of a part of a mesh.
+struct Simplified {
+    indices: Vec<u32>,
+    /// A corner takes the direction of its triangle where its own normal is of another side, which has collapsed.
+    turns_normals: bool,
+}
+fn face_of(corners: [Vec3; 3]) -> Vec3 {
+    let [a, b, c] = corners;
+    (b - a).cross(c - a).normalize_or_zero()
+}
+/// Whether the light falls on it as on the side of a triangle that faces there.
+fn is_lit_as(normal: Vec3, face: Vec3) -> bool {
+    const COS_60_DEG: f32 = 0.5;
+    normal.dot(face) > COS_60_DEG
+}
+
+/// Not so for leaves, which are lit like the round crown that they are of.
+fn is_lit_by_faces(mesh: &Mesh, submesh: &SubmeshRecord) -> bool {
+    let finest = submesh.lods[0];
+    let first = finest.first_index as usize;
+    let indices = &mesh.indices[first..first + finest.index_count as usize];
+    let triangles = indices.as_chunks::<3>().0;
+    let fits = triangles.iter().filter(|corners| {
+        let corners = corners.map(|index| &mesh.vertices[(submesh.base_vertex + index) as usize]);
+        let face = face_of(corners.map(|corner| corner.position.into()));
+        corners
+            .iter()
+            .all(|corner| is_lit_as(corner.normal.direction(), face))
+    });
+    10 * fits.count() >= 9 * triangles.len()
+}
+
 /// The triangles of a part of a mesh, as few as `allowed_m` allows, for each thing alone: together a thin layer in front
 /// of a wall would sink into it. Both lengths are in units of the mesh.
 fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<u32>> {
@@ -162,15 +194,21 @@ struct Surface {
 }
 
 impl Surface {
-    /// `indices` count from the first vertex of the submesh.
-    fn add(&mut self, mesh: &Mesh, submesh: &SubmeshRecord, indices: &[u32], part: &FarPart) {
+    /// The indices count from the first vertex of the submesh.
+    fn add(&mut self, mesh: &Mesh, submesh: &SubmeshRecord, left: &Simplified, part: &FarPart) {
         let placer = Placer::new(part.to_far_mesh);
         let flags = mesh.header.vertex_flags;
         let mut place_of = HashMap::new();
-        let mut take = |corner: u32| {
-            *place_of.entry(corner).or_insert_with(|| {
+        let vertex_of = |corner: u32| &mesh.vertices[(submesh.base_vertex + corner) as usize];
+        let mut take = |corner: u32, face: Option<Vec3>| {
+            let key = (corner, face.map(|face| face.to_array().map(f32::to_bits)));
+            *place_of.entry(key).or_insert_with(|| {
                 let index = (submesh.base_vertex + corner) as usize;
-                let vertex = placer.vertex(&mesh.vertices[index], part.uv_scale);
+                let mut vertex = placer.vertex(&mesh.vertices[index], part.uv_scale);
+                if let Some(face) = face {
+                    let normal = placer.normals * face;
+                    vertex.normal = normal.normalize_or(Vec3::Y).to_array();
+                }
                 let own = mesh.extra_vertices.get(index);
                 let has = |flag| own.filter(|_| flags & flag != 0);
                 let color = has(vertex_flag::HAS_COLOR0).map_or(Vec4::ONE, |own| {
@@ -188,13 +226,23 @@ impl Surface {
                 self.vertices.len() as u32 - 1
             })
         };
-        for &[a, b, c] in indices.as_chunks::<3>().0 {
+        for &[a, b, c] in left.indices.as_chunks::<3>().0 {
+            let face = face_of([a, b, c].map(|corner| vertex_of(corner).position.into()));
+            if face == Vec3::ZERO {
+                continue;
+            }
+            let turned = |corner: u32| {
+                let normal = vertex_of(corner).normal.direction();
+                let is_wrong = left.turns_normals && !is_lit_as(normal, face);
+                is_wrong.then_some(face)
+            };
             let corners = if placer.is_mirrored {
                 [a, c, b]
             } else {
                 [a, b, c]
             };
-            self.indices.extend(corners.map(&mut take));
+            self.indices
+                .extend(corners.map(|corner| take(corner, turned(corner))));
         }
     }
 }
@@ -205,7 +253,7 @@ fn gather_surfaces<'a>(
 ) -> Result<BTreeMap<&'a str, Surface>> {
     let mut surfaces: BTreeMap<&str, Surface> = BTreeMap::new();
     // The same thing often stands in many places.
-    let mut simplified: HashMap<(u32, usize, u32), Vec<u32>> = HashMap::new();
+    let mut simplified: HashMap<(u32, usize, u32), Simplified> = HashMap::new();
     for part in &description.parts {
         let Some(mesh) = meshes.get(&description.meshes[part.mesh as usize]) else {
             continue;
@@ -215,15 +263,14 @@ fn gather_surfaces<'a>(
         let scale = axes.map(|axis| axis.truncate().length());
         let scale = scale.into_iter().fold(1e-6, f32::max);
         for (index, submesh) in mesh.submeshes.iter().enumerate() {
-            let indices = match simplified.entry((part.mesh, index, scale.to_bits())) {
+            let left = match simplified.entry((part.mesh, index, scale.to_bits())) {
                 Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(new) => new.insert(simplify(
-                    mesh,
-                    submesh,
-                    description.allowed_error_m / scale,
-                )?),
+                Entry::Vacant(new) => new.insert(Simplified {
+                    indices: simplify(mesh, submesh, description.allowed_error_m / scale)?,
+                    turns_normals: is_lit_by_faces(mesh, submesh),
+                }),
             };
-            if indices.is_empty() {
+            if left.indices.is_empty() {
                 continue;
             }
             let own = mesh.material_paths.get(submesh.material_slot as usize);
@@ -232,7 +279,7 @@ fn gather_surfaces<'a>(
                 None => own.map_or("", String::as_str),
             };
             let surface = surfaces.entry(material).or_default();
-            surface.add(mesh, submesh, indices, part);
+            surface.add(mesh, submesh, left, part);
         }
     }
     Ok(surfaces)

@@ -3,10 +3,11 @@ use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
 use plana_asset::format::vertex_flag;
 use plana_asset::mesh::Mesh;
 use plana_cooker::far_mesh::cook_far_meshes;
+use plana_cooker::mesh::{RawMesh, RawVertex};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 
-use crate::ContentFolder;
+use crate::{ContentFolder, cook_mesh};
 
 const KEY: &str = "game://scenes/town.scene.json/far/1";
 const STONE: &str = "game://materials/stone.material.json";
@@ -161,4 +162,82 @@ fn an_order_survives_its_json_and_old_meshes_of_the_level_leave_the_manifest() {
     order.wanted[0].0.clone_from(&next);
     cook_far_meshes(&order, &folder.cooked()).unwrap();
     assert!(is_listed(&next) && !is_listed(KEY));
+}
+
+/// A wall of `count` x `count` windows of 1 m, each a hole `depth_m` deep, whose sides have normals and textures of
+/// their own.
+fn wall_with_windows(count: u32, depth_m: f32) -> RawMesh {
+    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+    let mut quad = |corners: [Vec3; 4], normal: Vec3| {
+        let base = vertices.len() as u32;
+        let along = (corners[1] - corners[0]).normalize();
+        let up = normal.cross(along);
+        vertices.extend(corners.map(|corner| RawVertex {
+            position: corner.to_array(),
+            normal: normal.to_array(),
+            tangent: along.extend(1.0).to_array(),
+            uv0: [corner.dot(along), corner.dot(up)],
+        }));
+        indices.extend([0, 1, 2, 0, 2, 3].map(|corner| base + corner));
+    };
+    let grid = [0.0, 1.0, 2.0, 3.0];
+    for index in 0..count * count {
+        let start = Vec3::new((index % count) as f32, (index / count) as f32, 0.0) * 3.0;
+        let at = |x: usize, y: usize, z: f32| start + Vec3::new(grid[x], grid[y], z);
+        for (x, y) in (0..9).map(|cell| (cell % 3, cell / 3)) {
+            let z = if (x, y) == (1, 1) { -depth_m } else { 0.0 };
+            let corners = [
+                at(x, y, z),
+                at(x + 1, y, z),
+                at(x + 1, y + 1, z),
+                at(x, y + 1, z),
+            ];
+            quad(corners, Vec3::Z);
+        }
+        let rim = [at(1, 1, 0.0), at(2, 1, 0.0), at(2, 2, 0.0), at(1, 2, 0.0)];
+        for side in 0..4 {
+            let (from, to) = (rim[side], rim[(side + 1) % 4]);
+            let back = Vec3::Z * depth_m;
+            let inward = Vec3::Z.cross(to - from).normalize();
+            quad([from, to, to - back, from - back], inward);
+        }
+    }
+    RawMesh {
+        vertices,
+        indices,
+        ..RawMesh::default()
+    }
+}
+
+#[test]
+fn a_wall_whose_windows_have_sides_of_their_own_gets_coarse_from_afar() {
+    const WALL: &str = "game://models/wall.mesh";
+    let count_at = |allowed_error_m| {
+        let folder = ContentFolder::new();
+        let file = folder.cooked().join("wall.mesh");
+        std::fs::create_dir_all(folder.cooked()).unwrap();
+        std::fs::write(&file, cook_mesh(&wall_with_windows(6, 0.25)).0).unwrap();
+        let mut order = order(FarMeshDescription {
+            allowed_error_m,
+            meshes: vec![WALL.to_owned()],
+            materials: Vec::new(),
+            parts: vec![part(0, Mat4::IDENTITY)],
+        });
+        let file = file.to_str().unwrap().to_owned();
+        order.cooked_files = vec![(WALL.to_owned(), file)];
+        cook_far_meshes(&order, &folder.cooked()).unwrap();
+        let mesh = folder.load::<Mesh>(KEY);
+        let triangles = triangles(&mesh, 0);
+        for corners in &triangles {
+            let [a, b, c] = corners.map(|corner| Vec3::from(mesh.vertices[corner].position));
+            let faces = (b - a).cross(c - a).normalize_or_zero();
+            for &corner in corners {
+                let normal = mesh.vertices[corner].normal.direction();
+                assert!(faces.dot(normal) > 0.49, "{faces} is lit as {normal}");
+            }
+        }
+        triangles.len()
+    };
+    let [near, far] = [0.1, 1.0].map(count_at);
+    assert!(4 * far < near, "{near}, {far}");
 }

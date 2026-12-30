@@ -19,9 +19,15 @@ use plana_world::world::World;
 
 use crate::entity_bounds::{Bounds, ThingMeasure};
 
-/// Many cells share one mesh from here on.
-const BLOCK_FROM_M: f64 = 768.0;
-pub(crate) const BLOCK_M: f64 = 512.0;
+/// Many cells share one mesh: the side of a block and from how far it is shown. Each holds whole blocks of the one before.
+const BLOCKS: [(f64, f64); 4] = [
+    (256.0, 384.0),
+    (512.0, 768.0),
+    (1024.0, 1536.0),
+    (2048.0, 3072.0),
+];
+/// Of the side of a block: a larger thing keeps a mesh of its own.
+const LARGEST_SHARING: f64 = 0.75;
 /// What the next steps of the viewer show is brought to the graphics card this long before.
 const AHEAD_M: f64 = 128.0;
 /// Of the distance: less than a pixel, and about two.
@@ -71,7 +77,10 @@ struct Cell {
 
 struct Block {
     tile: Tile,
+    from_m: f64,
     cells: Vec<usize>,
+    /// The same cells in finer meshes; none where the cells themselves are next.
+    blocks: Vec<Block>,
 }
 
 /// Of a divided level.
@@ -131,19 +140,28 @@ impl FarView {
         soon_m: f64,
     ) -> FarPicture {
         let mut picture = FarPicture::default();
-        for block in &self.blocks {
+        let mut left: Vec<_> = self.blocks.iter().collect();
+        while let Some(block) = left.pop() {
             let block_m = distance_m(&block.tile.bounds);
             let cells = || block.cells.iter().map(|&cell| &self.cells[cell]);
-            if block_m > BLOCK_FROM_M && cells().all(|cell| is_parked(cell.unit)) {
+            if block_m > block.from_m && cells().all(|cell| is_parked(cell.unit)) {
                 picture.draw(&block.tile);
                 cells().for_each(|cell| picture.light(cell, &distance_m));
-                if block_m < BLOCK_FROM_M + AHEAD_M {
-                    cells().for_each(|cell| picture.prepare(&cell.tile));
+                if block_m < block.from_m + AHEAD_M {
+                    if block.blocks.is_empty() {
+                        cells().for_each(|cell| picture.prepare(&cell.tile));
+                    }
+                    let finer = block.blocks.iter();
+                    finer.for_each(|block| picture.prepare(&block.tile));
                 }
                 continue;
             }
-            if block_m > BLOCK_FROM_M - AHEAD_M {
+            if block_m > block.from_m - AHEAD_M {
                 picture.prepare(&block.tile);
+            }
+            if !block.blocks.is_empty() {
+                left.extend(&block.blocks);
+                continue;
             }
             for cell in cells() {
                 if !is_parked(cell.unit) {
@@ -295,23 +313,39 @@ impl<'a> FarViewMaker<'a> {
         }
     }
 
-    /// `is_alone`: a unit that is one thing too large for a cell, and shares no block.
-    pub fn finish(mut self, is_alone: impl Fn(usize) -> bool) -> (FarView, FarMeshOrder) {
-        let square = |coordinate: f64| (coordinate / BLOCK_M).floor() as i64;
-        let mut blocks: BTreeMap<(i64, i64, usize), Vec<usize>> = BTreeMap::new();
-        for (index, cell) in self.view.cells.iter().enumerate() {
-            let center = cell.tile.bounds.center();
-            let own = if is_alone(cell.unit) { index + 1 } else { 0 };
-            let block = (square(center.x), square(center.z), own);
-            blocks.entry(block).or_default().push(index);
-        }
+    pub fn finish(mut self) -> (FarView, FarMeshOrder) {
         let all_parts = std::mem::take(&mut self.parts);
-        for cells in blocks.into_values() {
-            let bounds = cells.iter().map(|&cell| self.view.cells[cell].tile.bounds);
-            let bounds = bounds.reduce(Bounds::joined_with).unwrap_or_default();
-            let parts: Vec<_> = cells.iter().flat_map(|&cell| &all_parts[cell]).collect();
-            let tile = self.make_tile(bounds, &parts, BLOCK_FROM_M);
-            self.view.blocks.push(Block { tile, cells });
+        let bounds = self.view.cells.iter().map(|cell| cell.tile.bounds);
+        let level = bounds.reduce(Bounds::joined_with).unwrap_or_default();
+        let level_m = (level.max - level.min).length();
+        let shown_inside = BLOCKS.iter().filter(|(_, from_m)| *from_m < level_m);
+        for (index, &(side_m, from_m)) in shown_inside.enumerate() {
+            // Of a block one cell tells the place of all: they share the larger square too.
+            let cells = &self.view.cells;
+            let place = |cell: usize| place_in_blocks(cell, &cells[cell].tile.bounds, side_m);
+            let mut together: BTreeMap<_, (Vec<usize>, Vec<Block>)> = BTreeMap::new();
+            for block in std::mem::take(&mut self.view.blocks) {
+                let (cells, blocks) = together.entry(place(block.cells[0])).or_default();
+                cells.extend(&block.cells);
+                blocks.push(block);
+            }
+            if index == 0 {
+                for cell in 0..cells.len() {
+                    together.entry(place(cell)).or_default().0.push(cell);
+                }
+            }
+            for (cells, blocks) in together.into_values() {
+                let bounds = cells.iter().map(|&cell| self.view.cells[cell].tile.bounds);
+                let bounds = bounds.reduce(Bounds::joined_with).unwrap_or_default();
+                let parts: Vec<_> = cells.iter().flat_map(|&cell| &all_parts[cell]).collect();
+                let tile = self.make_tile(bounds, &parts, from_m);
+                self.view.blocks.push(Block {
+                    tile,
+                    from_m,
+                    cells,
+                    blocks,
+                });
+            }
         }
         (self.view, self.order)
     }
@@ -363,6 +397,16 @@ impl<'a> FarViewMaker<'a> {
         }
         tile
     }
+}
+
+/// The square of a cell among blocks of this side, and a number of its own where it shares none.
+fn place_in_blocks(cell: usize, bounds: &Bounds, side_m: f64) -> (i64, i64, usize) {
+    let center = bounds.center();
+    let square = |coordinate: f64| (coordinate / side_m).floor() as i64;
+    let size = bounds.max - bounds.min;
+    let is_alone = size.x.max(size.z) > LARGEST_SHARING * side_m;
+    let own = if is_alone { cell + 1 } else { 0 };
+    (square(center.x), square(center.z), own)
 }
 
 impl Part {

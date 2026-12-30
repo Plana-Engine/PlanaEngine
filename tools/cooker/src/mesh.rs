@@ -9,7 +9,9 @@ use crate::format::{
     vertex_flag,
 };
 use bytemuck::{Pod, Zeroable};
-use meshoptimizer::{SIMPLIFY_ERROR_ABSOLUTE, SIMPLIFY_PRUNE, SIMPLIFY_VERTEX_LOCK, Stream};
+use meshoptimizer::{
+    SIMPLIFY_ERROR_ABSOLUTE, SIMPLIFY_PERMISSIVE, SIMPLIFY_PRUNE, SIMPLIFY_VERTEX_LOCK, Stream,
+};
 use plana_asset::mesh::MeshCollision;
 use plana_asset::mesh_codec::PackedList;
 use plana_core::bail;
@@ -634,9 +636,10 @@ fn add_skirts(levels: &mut [Level], streams: &mut Streams, longest_side_m: f32) 
     }
 }
 
-/// As few triangles as leave the surface, its light and its texture no further than `allowed_m` from where they are. One
-/// unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish. `colors` is empty or has one
-/// for each vertex.
+/// As few triangles as leave the surface, its colors and its texture no further than `allowed_m` from where they are.
+/// One unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish. `colors` is empty or has
+/// one for each vertex. What is flat within the error becomes flat, also where its sides have other normals or another
+/// texture, like the hole of a window.
 pub fn simplify_to_error(
     indices: &[u32],
     vertices: &[RawVertex],
@@ -644,42 +647,69 @@ pub fn simplify_to_error(
     allowed_m: f32,
     uv_size_m: f32,
 ) -> Result<Vec<u32>> {
-    // A normal that turns by a right angle counts as much as a surface that is off by all that is allowed.
-    let normal = allowed_m * std::f32::consts::FRAC_1_SQRT_2;
-    // So does a channel of the color that goes from nothing to all.
+    // A channel of the color that goes from nothing to all counts as much as a surface that is off by all that is
+    // allowed.
     let color = allowed_m;
-    let weights = [
-        normal, normal, normal, uv_size_m, uv_size_m, color, color, color, color,
-    ];
+    let weights = [uv_size_m, uv_size_m, color, color, color, color];
     let floats = floats_of(vertices);
     let attributes = vertices.iter().enumerate().flat_map(|(index, vertex)| {
-        let [x, y, z] = vertex.normal;
         let [u, v] = vertex.uv0;
         let [r, g, b, a] = colors.get(index).copied().unwrap_or_default().to_array();
-        [x, y, z, u, v, r, g, b, a]
+        [u, v, r, g, b, a]
     });
     let attributes: Vec<f32> = attributes.collect();
-    let mut simplified = vec![0; indices.len()];
-    let count = meshoptimizer::simplify_with_attributes(
-        &mut simplified,
-        indices,
-        indices.len(),
-        floats,
-        vertices.len(),
-        size_of::<RawVertex>(),
-        &attributes,
-        size_of_val(&weights),
-        &weights,
-        weights.len(),
-        None,
-        0,
-        allowed_m,
-        SIMPLIFY_ERROR_ABSOLUTE | SIMPLIFY_PRUNE,
-        None,
-    )
-    .map_err(not_optimized)?;
-    simplified.truncate(count);
-    Ok(simplified)
+    let mut left = indices.to_vec();
+    // A pass stops at edges that only the next one can collapse. Each keeps the error to what the one before left.
+    loop {
+        let mut simplified = vec![0; left.len()];
+        let count = meshoptimizer::simplify_with_attributes(
+            &mut simplified,
+            &left,
+            left.len(),
+            floats,
+            vertices.len(),
+            size_of::<RawVertex>(),
+            &attributes,
+            size_of_val(&weights),
+            &weights,
+            weights.len(),
+            None,
+            0,
+            allowed_m,
+            SIMPLIFY_ERROR_ABSOLUTE | SIMPLIFY_PRUNE | SIMPLIFY_PERMISSIVE,
+            None,
+        )
+        .map_err(not_optimized)?;
+        simplified.truncate(count);
+        let is_done = 10 * count >= 9 * left.len();
+        left = simplified;
+        if is_done {
+            break;
+        }
+    }
+    face_like_their_triangles(&mut left, vertices);
+    Ok(left)
+}
+
+/// Where several vertices are at one place, each triangle takes the one that faces as it does.
+fn face_like_their_triangles(indices: &mut [u32], vertices: &[RawVertex]) {
+    let key = |index: u32| vertices[index as usize].position.map(f32::to_bits);
+    let mut at_place: HashMap<_, Vec<u32>> = HashMap::new();
+    for index in 0..vertices.len() as u32 {
+        at_place.entry(key(index)).or_default().push(index);
+    }
+    for corners in indices.as_chunks_mut::<3>().0 {
+        let [a, b, c] = corners.map(|index| Vec3::from(vertices[index as usize].position));
+        let face = (b - a).cross(c - a).normalize_or_zero();
+        let fit = |index: u32| face.dot(vertices[index as usize].normal.into());
+        for corner in corners {
+            for &other in &at_place[&key(*corner)] {
+                if fit(other) > fit(*corner) + 0.01 {
+                    *corner = other;
+                }
+            }
+        }
+    }
 }
 
 /// The rough shape in at most so many triangles, whatever that costs.
@@ -697,7 +727,7 @@ pub fn simplify_to_count(
         vertices.len(),
         size_of::<RawVertex>(),
         None,
-        3 * most_triangles,
+        (3 * most_triangles).min(indices.len()),
         1.0,
         None,
     )
