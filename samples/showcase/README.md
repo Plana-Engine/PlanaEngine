@@ -94,7 +94,7 @@
   누르면 그 캐릭터가 같은 자세로 서고, 시점은 키에 맞춰집니다.
   새 모델은 `samples/showcase/content/models/`에 넣고 빌드하면 저절로 나옵니다.
   엔진 콘텐츠로 쿠킹한 모델도 나옵니다.
-- 빛, 시점, 감정, 자세는 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
+- 빛, 시점, 감정, 자세는 `prefabs/toon_showcase/camera.prefab.json`의 `ToonLooks`에 있습니다.
   한 줄을 더하고 `ko.json`에 `toon_light.<이름>`, `toon_view.<이름>`, `toon_mood.<이름>`, `toon_pose.<이름>`을 넣으면 단추가 생깁니다.
   자세의 이름은 `animation_graphs/toon_2a7.animgraph.json`의 상태 이름입니다.
 - 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `.cook.json`에 있습니다.
@@ -166,7 +166,8 @@
   - ViewModel `bag_view_model.rs`: 고른 것, 버튼이 하는 일, 화면에 보일 값.
     규칙은 Model의 것을 부릅니다.
   - View `minimal_bag.ui.json`: 모양과 배치.
-  - 3D View `hero_view_3d.rs`: 고른 것에 맞춰 카메라, 빛, 표정을 움직입니다. 3D도 함께 보여 주는 화면에만 있습니다.
+- 화면과 함께 3D도 움직이면 그것은 보통의 게임 코드이고, 배경과 캐릭터로 나눕니다: `hero_stage.rs`(카메라와 빛), `hero_acting.rs`(표정과 동작).
+  ViewModel은 무엇을 골랐는지만 기억하고, 이 시스템들이 그것을 읽어 3D를 움직입니다.
 - 화면은 ViewModel의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
 - ViewModel은 화면이 아니라 게임의 개념마다 하나입니다: `poster_gear`, `minimal_bag`, `document_bag`이 `BagViewModel`(가방)과 `BagItemViewModel`(고른 물건)을 함께 읽습니다.
@@ -234,12 +235,12 @@
 
 - `quit_action.rs`가 `game.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
-- `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
+- `toon_showcase/`에서 `ToonLooks`가 고를 수 있는 빛, 시점, 감정, 자세를 담고, `toon_stage.rs`가 빛과 카메라를, `toon_acting.rs`가 캐릭터를 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`samples/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Hero`(캐릭터창), `Workbench`.
-  기능마다 Model, `_view_model.rs`가 있고, 3D도 보여 주면 `_view_3d.rs`가 있습니다.
+  기능마다 Model과 `_view_model.rs`가 있고, 3D도 움직이면 배경 `_stage.rs`와 캐릭터 `_acting.rs`가 있습니다.
 - `destruction_showcase/iron_balls.rs`가 쇠공과 다시 세우기를 맡습니다.
 - `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`samples/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

@@ -5,8 +5,9 @@ use plana_anim::runtime::SkinnedMeshRuntime;
 use plana_core::angle::Degrees;
 use plana_core::math::Quat;
 use plana_world::components::{DirectionalLight, Environment, Exposure, Mesh, Transform};
-use showcase::toon_showcase::toon_stage::ToonStage;
-use showcase::toon_showcase::toon_stage_view_model::ToonStageViewModel;
+use showcase::toon_showcase::toon_looks::ToonLooks;
+use showcase::toon_showcase::toon_looks_view_model::ToonLooksViewModel;
+use showcase::toon_showcase::toon_stage::ToonCamera;
 
 use crate::Level;
 
@@ -32,10 +33,10 @@ fn the_toon_level_opens_its_screen_without_an_error() {
 #[test]
 fn the_toon_level_lights_the_character_as_chosen() {
     let mut level = Level::start("toon");
-    let stage = level.only::<ToonStage>().clone();
-    for (index, light) in (0..).zip(&stage.lights) {
-        level.press_item("toon_stage.choose_light", index);
-        assert!(level.view::<ToonStageViewModel>().lights[index as usize].selected);
+    let looks = level.only::<ToonLooks>().clone();
+    for (index, light) in (0..).zip(&looks.lights) {
+        level.press_item("toon_looks.choose_light", index);
+        assert!(level.view::<ToonLooksViewModel>().lights[index as usize].selected);
         let rays = level.only::<DirectionalLight>();
         assert_eq!(rays.illuminance_lux, light.illuminance_lux);
         let sky = level.only::<Environment>();
@@ -44,26 +45,26 @@ fn the_toon_level_lights_the_character_as_chosen() {
     }
 
     let before = sun_rotation(&level);
-    level.slide("toon_stage.turn_light", 90.0);
+    level.slide("toon_looks.turn_light", 90.0);
     let turned = before.dot(sun_rotation(&level)).abs().min(1.0).acos() * 2.0;
     assert!((turned.to_degrees() - 90.0).abs() < 0.1, "{turned}");
-    level.press_item("toon_stage.choose_light", 0);
-    assert_eq!(level.view::<ToonStageViewModel>().light_turn, Degrees(0.0));
+    level.press_item("toon_looks.choose_light", 0);
+    assert_eq!(level.view::<ToonLooksViewModel>().light_turn, Degrees(0.0));
 }
 
 #[test]
 fn the_toon_level_films_the_character_in_the_chosen_mood_and_pose() {
     let mut level = Level::start("toon");
-    let stage = level.only::<ToonStage>().clone();
-    let last = stage.views.len() - 1;
-    level.press_item("toon_stage.choose_view", last as u32);
+    let looks = level.only::<ToonLooks>().clone();
+    let last = looks.views.len() - 1;
+    level.press_item("toon_looks.choose_view", last as u32);
     level.ticks(180);
-    let filming = level.only::<ToonStage>();
-    let way = filming.eye - stage.views[last].eye * filming.view_scale;
+    let filming = level.only::<ToonCamera>();
+    let way = filming.eye - looks.views[last].eye * filming.view_scale;
     assert!(way.length() < 0.01, "{way:?}");
 
-    for (index, mood) in (0..).zip(&stage.moods) {
-        level.press_item("toon_stage.choose_mood", index);
+    for (index, mood) in (0..).zip(&looks.moods) {
+        level.press_item("toon_looks.choose_mood", index);
         level.ticks(180);
         let face = level.only::<Expression>();
         assert!(is_near(face.pupil_scale, mood.pupil_scale));
@@ -78,8 +79,8 @@ fn the_toon_level_films_the_character_in_the_chosen_mood_and_pose() {
     }
 
     let mut last_pose = Vec::new();
-    for (index, pose) in (0..).zip(&stage.poses) {
-        level.press_item("toon_stage.choose_pose", index);
+    for (index, pose) in (0..).zip(&looks.poses) {
+        level.press_item("toon_looks.choose_pose", index);
         level.ticks(60);
         let now = &level.only::<SkinnedMeshRuntime>().model_matrices;
         assert_ne!(*now, last_pose, "{}", pose.name);
@@ -98,14 +99,14 @@ fn every_cooked_character_can_stand_in_the_toon_level() {
     level.ticks(2);
     assert!(on_stage(&level).contains("/toon_2a7."));
     for name in ["avatar_flora", "toon_2a7"] {
-        let characters = &level.view::<ToonStageViewModel>().characters;
+        let characters = &level.view::<ToonLooksViewModel>().characters;
         let index = characters.iter().position(|model| model.name == name);
         let index = index.expect("the list has every cooked character");
-        level.press_item("toon_stage.choose_character", index as u32);
+        level.press_item("toon_looks.choose_character", index as u32);
         level.ticks(5);
         assert!(on_stage(&level).contains(&format!("/{name}.")));
-        assert!(level.view::<ToonStageViewModel>().characters[index].selected);
-        let scale = level.only::<ToonStage>().view_scale;
+        assert!(level.view::<ToonLooksViewModel>().characters[index].selected);
+        let scale = level.only::<ToonCamera>().view_scale;
         if name == "toon_2a7" {
             assert!((scale - 1.0).abs() < 0.02, "{scale}");
         } else {
