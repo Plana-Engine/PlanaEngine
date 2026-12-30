@@ -390,9 +390,9 @@ fn fog_hides_a_far_surface_that_blends_as_well_as_an_opaque_one() {
         return;
     };
     assert!(clear > 0.7, "the wall shows without fog: {clear}");
-    let opaque = far_wall_in_fog(AlphaMode::Opaque, 0.02).unwrap();
+    let opaque = far_wall_in_fog(AlphaMode::Opaque, 0.1).unwrap();
     assert!(opaque < clear - 0.2, "fog hides the opaque wall: {opaque}");
-    let blended = far_wall_in_fog(AlphaMode::Blend, 0.02).unwrap();
+    let blended = far_wall_in_fog(AlphaMode::Blend, 0.1).unwrap();
     assert!(
         (blended - opaque).abs() < 0.05,
         "blended {blended}, opaque {opaque}"

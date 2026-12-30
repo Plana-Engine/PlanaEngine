@@ -373,7 +373,7 @@ fn simplify_mesh_colliders(old: &mut OldContent) {
     });
 }
 
-/// #1499: the engine has no weather any more.
+/// #1500: the engine has no weather any more.
 fn drop_weather(old: &mut OldContent) {
     let is_weather = |path: &str| path.starts_with("engine://prefabs/weather/");
     old.convert_components(|_, components| {
