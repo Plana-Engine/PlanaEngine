@@ -484,3 +484,109 @@ fn a_character_that_strafes_plays_the_strafe_clip_of_the_blend_space() {
         assert!(weights[index] > 0.8, "{clip}: {weights:?}");
     }
 }
+
+#[test]
+fn on_a_slope_the_foot_that_stands_keeps_its_place_and_does_not_sink_in() {
+    const LEG_ENDS: [[BoneId; 2]; 2] = [
+        [BoneId::LeftUpperLeg, BoneId::LeftFoot],
+        [BoneId::RightUpperLeg, BoneId::RightFoot],
+    ];
+    for slope_deg in [0.0_f32, 10.0, 20.0, 30.0] {
+        let rise = slope_deg.to_radians().tan();
+        let normal = Vec3::new(0.0, 1.0, rise).normalize();
+        let mut mannequin = Mannequin::new();
+        let mut locked: [Option<Vec3>; 2] = [None; 2];
+        let mut locked_ticks = 0;
+        for tick in 0..120 {
+            // Physics turns the way along the slope, which leaves less of it level.
+            mannequin.walk_on(WALK_MPS / (1.0 + rise * rise));
+            mannequin.rise_to(-mannequin.position.z * f64::from(rise));
+            mannequin
+                .stage
+                .place(mannequin.entity, mannequin.position, 0.0);
+            if tick > 0 {
+                let on_ground = |foot| {
+                    let foot = mannequin.bone(foot);
+                    Vec3::new(foot.x, -foot.z * rise, foot.z)
+                };
+                let feet = FootPlacementRuntime {
+                    active: true,
+                    weight: 1.0,
+                    left_foot_ground_model_m: on_ground(BoneId::LeftFoot),
+                    right_foot_ground_model_m: on_ground(BoneId::RightFoot),
+                    left_foot_model_normal: normal,
+                    right_foot_model_normal: normal,
+                    ..FootPlacementRuntime::default()
+                };
+                place_feet(&mut mannequin, feet);
+            }
+            mannequin.stage.ticks(1);
+            if tick < 40 {
+                continue;
+            }
+            for (side, toes) in [BoneId::LeftToes, BoneId::RightToes]
+                .into_iter()
+                .enumerate()
+            {
+                let ball = mannequin.bone_in_world(toes);
+                assert!(
+                    ball.y > -ball.z * rise - 0.01,
+                    "{slope_deg} deg, tick {tick}"
+                );
+                let stands = mannequin.run().locomotion.feet[side].is_locked();
+                locked[side] = stands.then(|| locked[side].unwrap_or(ball));
+                if let Some(place) = locked[side] {
+                    locked_ticks += 1;
+                    let slip_m = (ball - place).with_y(0.0).length();
+                    assert!(slip_m < 0.02, "{slope_deg} deg, tick {tick}: {slip_m}");
+                    let [thigh, foot] = LEG_ENDS[side].map(|joint| mannequin.bone(joint));
+                    let pushes_off = foot.z > thigh.z + 0.1;
+                    let leg_m = (thigh - foot).length();
+                    assert!(
+                        !pushes_off || leg_m > 0.8,
+                        "{slope_deg} deg, tick {tick}: {leg_m}"
+                    );
+                }
+            }
+        }
+        assert!(locked_ticks > 60, "{slope_deg} deg: {locked_ticks}");
+    }
+}
+
+/// How often a foot is put down in two seconds of walking, when the ground under it leans sideways by so much.
+fn feet_put_down(lean_of: impl Fn(u32) -> f32) -> u32 {
+    let mut mannequin = Mannequin::new();
+    let mut stood = [false; 2];
+    let mut put_down = 0;
+    for tick in 0..120 {
+        mannequin.walk_on(WALK_MPS);
+        mannequin
+            .stage
+            .place(mannequin.entity, mannequin.position, 0.0);
+        if tick > 0 {
+            let normal = Vec3::new(lean_of(tick), 1.0, 0.0).normalize();
+            let feet = FootPlacementRuntime {
+                active: true,
+                weight: 1.0,
+                left_foot_ground_model_m: mannequin.bone(BoneId::LeftFoot).with_y(0.0),
+                right_foot_ground_model_m: mannequin.bone(BoneId::RightFoot).with_y(0.0),
+                left_foot_model_normal: normal,
+                right_foot_model_normal: normal,
+                ..FootPlacementRuntime::default()
+            };
+            place_feet(&mut mannequin, feet);
+        }
+        mannequin.stage.ticks(1);
+        for (stood, foot) in stood.iter_mut().zip(&mannequin.run().locomotion.feet) {
+            put_down += u32::from(foot.is_locked() && !*stood);
+            *stood = foot.is_locked();
+        }
+    }
+    put_down
+}
+
+#[test]
+fn rough_ground_does_not_shake_a_standing_foot_loose() {
+    let rough = |tick: u32| if tick / 3 % 2 == 0 { 0.2 } else { -0.2 };
+    assert_eq!(feet_put_down(rough), feet_put_down(|_| 0.0));
+}

@@ -13,6 +13,7 @@ log.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_world.workspace = true
+rayon.workspace = true
 rapier3d-f64 = { version = "0.36.1", features = ["enhanced-determinism", "parallel"] }
 
 [dev-dependencies]

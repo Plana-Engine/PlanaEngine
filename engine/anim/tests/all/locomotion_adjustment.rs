@@ -203,17 +203,28 @@ fn stride_pose() -> Vec<JointTransform> {
 
 /// The matrices of the stride pose, warped from a clip that walks forward at 2 m/s.
 fn warp(state: &mut LocomotionAdjustmentState, delta_sec: f32, velocity_mps: Vec3) -> Vec<Mat4> {
+    let frame = LocomotionFrame {
+        delta_sec,
+        ..frame()
+    };
+    warp_in(state, &frame, velocity_mps, Vec2::NEG_Y)
+}
+
+fn warp_in(
+    state: &mut LocomotionAdjustmentState,
+    frame: &LocomotionFrame,
+    velocity_mps: Vec3,
+    way: Vec2,
+) -> Vec<Mat4> {
     let skeleton = leg_skeleton();
     let mut pose = stride_pose();
     let mut model = model_matrices(&skeleton, &pose);
     state.warp_stride(
         &StrideWarpingSettings::default(),
-        &LocomotionFrame {
-            delta_sec,
-            ..frame()
-        },
+        frame,
         velocity_mps,
-        Vec2::new(0.0, -2.0),
+        way,
+        2.0,
         &leg_joints(),
         &mut PoseEdit::new(&skeleton, &mut pose, &mut model),
     );
@@ -253,6 +264,37 @@ fn stride_warping_points_forward_steps_along_a_sideways_way() {
         let (before, after) = (position(&before, foot), position(&after, foot));
         assert_near(after.x - before.x, before.z - hips_z, 5e-3);
         assert_near(after.z, hips_z, 5e-3);
+    }
+}
+
+#[test]
+fn the_steps_of_a_recorded_clip_turn_to_the_way_of_the_character() {
+    let way_off_rad = 30.0_f32.to_radians();
+    let frame = LocomotionFrame {
+        recorded_stride_scale: Some(1.0),
+        way_off_rad,
+        ..frame()
+    };
+    let before = model_matrices(&leg_skeleton(), &stride_pose());
+    let hips_z = position(&before, HIPS).z;
+    let way = Quat::from_axis_angle(Vec3::Y, way_off_rad) * Vec3::NEG_Z;
+    let warp = |state: &mut _| warp_in(state, &frame, way * 2.0, Vec2::new(way.x, way.z));
+    let mut state = LocomotionAdjustmentState::default();
+    let first = warp(&mut state);
+    assert!(
+        position(&first, LEFT_FOOT).distance(position(&before, LEFT_FOOT)) < 0.01,
+        "the turn starts softly"
+    );
+    let mut after = first;
+    for _ in 0..60 {
+        after = warp(&mut state);
+    }
+    assert_near(state.stride_turn_rad, way_off_rad, 0.01);
+    for foot in [LEFT_FOOT, RIGHT_FOOT] {
+        let (before, after) = (position(&before, foot), position(&after, foot));
+        let along_m = before.z - hips_z;
+        assert_near(after.x - before.x, along_m * way_off_rad.sin(), 5e-3);
+        assert_near(after.z - hips_z, along_m * way_off_rad.cos(), 5e-3);
     }
 }
 
