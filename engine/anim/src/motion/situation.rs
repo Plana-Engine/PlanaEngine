@@ -23,12 +23,12 @@ pub struct SituationState {
     pub asked_speed_mps: f32,
     /// From the way that the character goes to the asked one.
     pub turn_rad: f32,
-    /// It asks to move, but something stands in its way.
-    pub is_blocked: bool,
+    /// How far it can still go before a wall that it stops at.
+    pub wall_ahead_m: Option<f32>,
 }
 
 impl SituationState {
-    pub fn next(&self, velocity_mps: Vec2, goal: &Goal, is_blocked: bool) -> Self {
+    pub fn next(&self, velocity_mps: Vec2, goal: &Goal, wall_ahead_m: Option<f32>) -> Self {
         const STANDING_MPS: f32 = 0.3;
         const STARTING_MPS: f32 = 0.9;
         const TURN_RAD: f32 = 0.7;
@@ -59,7 +59,7 @@ impl SituationState {
             speed_mps,
             asked_speed_mps: goal.speed_mps,
             turn_rad,
-            is_blocked,
+            wall_ahead_m,
         }
     }
 }

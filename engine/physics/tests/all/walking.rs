@@ -88,6 +88,29 @@ fn only_what_stands_straight_ahead_and_never_moves_closes_the_way() {
     assert!(!closes(&mut walk, 0.0, 1.0));
 }
 
+#[test]
+fn a_character_that_its_clips_move_sees_the_wall_it_is_about_to_run_into() {
+    let mut walk = Walk::new();
+    (walk.stage).spawn([0.0, 1.5, -10.1], box_of([50.0, 1.5, 0.1]));
+    let mut seen_from = |z: f64, way: Vec2, moved_by_clips: bool| {
+        walk.stage.place_character(walk.walker, [0.0, 0.0, z]);
+        walk.walk(way.x, way.y, 3.0);
+        for _ in 0..3 {
+            if moved_by_clips {
+                walk.send_root_motion([way.x * 3.0, 0.0, -way.y * 3.0]);
+            }
+            walk.step(1);
+        }
+        walk.run().wall_ahead_m
+    };
+    let ahead = Vec2::new(0.0, 1.0);
+    // The capsule touches the wall 0.35 m before its middle does.
+    assert_near(seen_from(-8.5, ahead, true).unwrap().into(), 1.0, 0.06);
+    assert_eq!(seen_from(-8.5, ahead, false), None);
+    assert_eq!(seen_from(-6.0, ahead, true), None);
+    assert_eq!(seen_from(-8.5, Vec2::new(0.7, 0.7), true), None);
+}
+
 /// Steps down toward -Z, 0.2 m high and 0.45 m deep.
 fn stairs(stage: &mut Stage) {
     stage.spawn([0.0, 0.6, 1.5], box_of([1.5, 0.6, 1.5]));

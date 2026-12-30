@@ -320,6 +320,8 @@ impl Mover<'_> {
     ) {
         // The animation of a standing character moves it no faster.
         const SWAY_MPS: f32 = 0.3;
+        const LOOK_AHEAD_SEC: f32 = 0.5;
+        const LEAST_LOOK_M: f32 = 0.6;
         let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;
         let (direction, input_share) = resolve_input(input, gets_up);
@@ -384,6 +386,14 @@ impl Mover<'_> {
         runtime.is_way_closed = runtime.is_grounded
             && !gets_ahead
             && (self.simulation).is_way_closed(entity, direction, self.layers);
+        runtime.wall_ahead_m = (input_share > 0.0
+            && runtime.is_grounded
+            && intent.root_motion.is_some())
+        .then(|| {
+            let reach_m = (runtime.speed_over_ground_mps * LOOK_AHEAD_SEC).max(LEAST_LOOK_M);
+            (self.simulation).wall_ahead_m(entity, direction, reach_m, self.layers)
+        })
+        .flatten();
         runtime.is_launched =
             (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
     }

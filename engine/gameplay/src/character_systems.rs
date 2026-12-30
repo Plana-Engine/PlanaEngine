@@ -254,6 +254,8 @@ fn write_locomotion_input(
     movers: Query<Mover>,
     characters: Query<&CharacterMovement>,
 ) {
+    // In front of a wall it stops on a way as long as it goes in this time.
+    const BRAKING_SEC: f32 = 0.4;
     for (entity, transform, input, ragdoll) in &mut animated {
         let Some((character, run, asked, held)) = movers.get(entity) else {
             if ragdoll.is_some() && !characters.contains(entity) {
@@ -276,11 +278,18 @@ fn write_locomotion_input(
         };
         let stands_still = CharacterMoveInput::default();
         let asked = asked.unwrap_or(&stands_still);
+        let stopped = input.local_move_input != Vec2::ZERO && input.asked_speed_mps <= 0.0;
+        let braking_m = run.speed_over_ground_mps * BRAKING_SEC;
+        input.wall_ahead_m = if run.is_way_closed {
+            Some(0.0)
+        } else {
+            (run.wall_ahead_m).filter(|wall_m| stopped || *wall_m <= braking_m)
+        };
         input.local_move_velocity_xz_mps = xz(run.move_velocity_mps());
         input.locomotion_speed_mps = run.speed_over_ground_mps;
         input.ground_travel_m = run.ground_travel_m;
         input.local_move_input = xz(asked.world_move_input());
-        input.asked_speed_mps = if run.is_way_closed {
+        input.asked_speed_mps = if input.wall_ahead_m.is_some() {
             0.0
         } else {
             asked.move_speed_mps * input.local_move_input.length().min(1.0)

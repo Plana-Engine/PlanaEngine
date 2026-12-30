@@ -317,7 +317,7 @@ fn situation_to_json(state: &SituationState) -> Json {
         "speed_mps": state.speed_mps,
         "asked_speed_mps": state.asked_speed_mps,
         "turn_deg": state.turn_rad.to_degrees(),
-        "is_blocked": state.is_blocked,
+        "wall_ahead_m": state.wall_ahead_m,
     }
 }
 

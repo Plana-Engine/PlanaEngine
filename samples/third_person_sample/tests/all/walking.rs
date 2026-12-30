@@ -140,35 +140,39 @@ fn feet_stay_down_in_front_of_a_wall_and_a_ledge_is_a_fall_at_once() {
 }
 
 #[test]
-fn a_player_that_runs_into_a_wall_stops_there() {
+fn a_player_stops_on_its_feet_in_front_of_a_wall() {
     const WALL_Z: f64 = -8.0;
-    for keys in [&[][..], &[KeyCode::LeftShift]] {
+    const FEET: [BoneId; 2] = [BoneId::LeftToes, BoneId::RightToes];
+    for (keys, brakes_at_m) in [(&[][..], 1.0), (&[KeyCode::LeftShift][..], 2.0)] {
         let mut session = Session::new();
         build_course(&mut session);
         settle_at(&mut session, -37.0, 0.0, -3.0);
-        let run = Held {
+        let ahead = Held {
             keys,
             ..Held::FORWARD
         };
-        let touches = (0..300).any(|_| {
-            session.hold(1, run);
-            session.at().z < WALL_Z + 0.4
-        });
-        assert!(touches, "{:?}", session.at());
-        let feet = [BoneId::LeftToes, BoneId::RightToes];
-        let mut stood = None;
-        for tick in 0..150 {
-            session.hold(1, run);
-            let at = feet.map(|foot| session.bone(foot));
-            // The step that it was taking may just reach the wall.
-            assert!(at.iter().all(|toes| toes.z > WALL_Z - 0.25), "{at:?}");
-            if tick >= 90 {
-                let stood = stood.get_or_insert(at);
-                for (at, stood) in at.iter().zip(stood) {
-                    let moved_m = at.offset_from(*stood).as_vec3().length();
-                    assert!(moved_m < 0.05, "moved {moved_m} m at tick {tick}");
-                }
+        let mut fastest_mps: f32 = 0.0;
+        for _ in 0..360 {
+            session.hold(1, ahead);
+            let way_m = session.at().z - WALL_Z;
+            let speed_mps = session.character().speed_over_ground_mps;
+            fastest_mps = fastest_mps.max(speed_mps);
+            assert!(
+                !(brakes_at_m..brakes_at_m + 0.5).contains(&way_m)
+                    || speed_mps > 0.85 * fastest_mps,
+                "{speed_mps} m/s {way_m} m before the wall"
+            );
+            for foot in FEET {
+                assert!(session.bone(foot).z > WALL_Z, "{foot:?} in the wall");
             }
+        }
+        let way_m = session.at().z - WALL_Z;
+        assert!((0.35..0.7).contains(&way_m), "stands {way_m} m from it");
+        let stood = FEET.map(|foot| session.bone(foot));
+        session.hold(60, ahead);
+        for (foot, stood) in FEET.into_iter().zip(stood) {
+            let moved_m = session.bone(foot).offset_from(stood).as_vec3().length();
+            assert!(moved_m < 0.05, "{foot:?} moved {moved_m} m");
         }
     }
 }

@@ -533,6 +533,36 @@ impl Simulation {
         !may_move && moved.dot(ahead) < LEAST_SHARE * LOOK_AHEAD_M
     }
 
+    /// How far it can go before its chest meets something upright, straight ahead, that never moves.
+    pub(crate) fn wall_ahead_m(
+        &self,
+        entity: EntityId,
+        direction: Vec3,
+        reach_m: f32,
+        layers: &Layers,
+    ) -> Option<f32> {
+        const CHEST_SHARE_OF_HEIGHT: Real = 0.7;
+        // From a wall that it meets at a slant it slides off.
+        const MAX_SLANT_COS: Real = 0.86;
+        let character = &self.characters[&entity];
+        let radius_m = character.capsule().radius;
+        let height_m = 2.0 * rise_of(&character.capsule()).y;
+        let ahead = vector(direction);
+        let chest = character.feet() + Vector::Y * (CHEST_SHARE_OF_HEIGHT * height_m);
+        let ray = Ray::new(chest, ahead);
+        let reach_m = Real::from(reach_m) + radius_m;
+        let (collider, hit) = self
+            .obstacles(entity, layers)
+            .ask(|bodies| bodies.cast_ray_and_get_normal(&ray, reach_m, true))?;
+        let hit_collider = &self.rapier.colliders[collider];
+        let body = hit_collider
+            .parent()
+            .and_then(|body| self.rapier.bodies.get(body));
+        let is_wall =
+            -hit.normal.dot(ahead) > MAX_SLANT_COS && body.is_none_or(|body| body.is_fixed());
+        is_wall.then(|| (hit.time_of_impact - radius_m).max(0.0) as f32)
+    }
+
     /// Moves as far as the world allows. Bodies and characters in the way get pushed.
     pub(crate) fn slide_character(
         &mut self,

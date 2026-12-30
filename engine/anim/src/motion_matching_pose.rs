@@ -307,8 +307,8 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
     let motion = &mut item.run.motion_matching;
     goal.speed_mps /= motion.gait_scale_goal.speed();
     let velocity_mps = item.input.local_move_velocity_xz_mps / motion.gait_scale.speed();
-    let is_blocked = item.input.local_move_input.length() > 0.1 && goal.speed_mps <= 0.0;
-    motion.situation = motion.situation.next(velocity_mps, &goal, is_blocked);
+    let wall_ahead_m = (item.input.wall_ahead_m).map(|wall_m| wall_m / motion.gait_scale.travel);
+    motion.situation = motion.situation.next(velocity_mps, &goal, wall_ahead_m);
     motion.jump_pending = false;
     if settings.weights.past_trajectory_weight > 0.0 {
         trajectory.past = motion.history.past(motion.gait_scale.travel);
@@ -435,10 +435,12 @@ pub(crate) fn wanted_gait<'a>(
     goal: &Goal,
     state: &SituationState,
 ) -> GaitQuery<'a> {
-    const BLOCKED_WAY_M: f32 = 0.1;
+    const BEFORE_WALL_M: f32 = 0.1;
+    const STANDING_WAY_M: f32 = 0.1;
     let mut gait = GaitQuery {
         min_remaining_sec: settings.min_remaining_sec,
-        max_way_left_m: state.is_blocked.then_some(BLOCKED_WAY_M),
+        max_way_left_m: (state.wall_ahead_m)
+            .map(|wall_m| (wall_m - BEFORE_WALL_M).max(STANDING_WAY_M)),
         clips: &settings.clips,
         situation: state.situation,
         aims: goal.travel_rad.is_some() && settings.has_aim_clips(),

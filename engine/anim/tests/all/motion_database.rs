@@ -219,7 +219,7 @@ fn a_situation_follows_the_speed_and_the_asked_way() {
         situation,
         ..SituationState::default()
     };
-    let after = |last, speed_mps, goal| from(last).next(ahead(speed_mps), &goal, false).situation;
+    let after = |last, speed_mps, goal| from(last).next(ahead(speed_mps), &goal, None).situation;
     let stand = Goal::default();
     assert_eq!(after(Situation::Go, 0.1, stand), Situation::Stand);
     assert_eq!(after(Situation::Go, 3.0, stand), Situation::Stop);
@@ -237,7 +237,7 @@ fn a_situation_follows_the_speed_and_the_asked_way() {
         travel_rad: Some(FRAC_PI_2),
         ..go(3.0)
     };
-    let turned = from(Situation::Go).next(ahead(3.0), &strafe, false);
+    let turned = from(Situation::Go).next(ahead(3.0), &strafe, None);
     assert_eq!(turned.situation, Situation::Turn);
     assert_near(turned.turn_rad, FRAC_PI_2, 1e-4);
 }
