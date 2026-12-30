@@ -92,7 +92,8 @@ impl Body {
 /// Everything that a step changes.
 pub struct Simulation {
     pub(crate) rapier: RapierWorld,
-    pub(crate) bodies: BTreeMap<EntityId, Body>,
+    /// A copy for a snapshot has those in common that did not change since.
+    pub(crate) bodies: BTreeMap<EntityId, Arc<Body>>,
     /// The bodies that are not static.
     pub(crate) moving: BTreeSet<EntityId>,
     /// The grounds in which feet can sink when it rains.
@@ -392,7 +393,7 @@ impl Simulation {
             self.moving.insert(entity);
         }
         self.note_mud(entity, &body.shape);
-        self.bodies.insert(entity, body);
+        self.bodies.insert(entity, Arc::new(body));
     }
 
     fn note_mud(&mut self, entity: EntityId, shape: &ColliderShape) {
@@ -456,7 +457,7 @@ impl Simulation {
 
     /// Puts a body somewhere else at once. The bodies that rested on it, and those it now touches, wake with it.
     pub(crate) fn place(&mut self, entity: EntityId, position: WorldPosition, rotation: Quat) {
-        let Some(body) = self.bodies.get_mut(&entity) else {
+        let Some(body) = self.bodies.get_mut(&entity).map(Arc::make_mut) else {
             return;
         };
         body.position = position;
@@ -550,7 +551,7 @@ impl Simulation {
         for &unneeded in before.iter().skip(shape.parts.len()) {
             self.rapier.remove_collider(unneeded);
         }
-        if let Some(body) = self.bodies.get_mut(&entity) {
+        if let Some(body) = self.bodies.get_mut(&entity).map(Arc::make_mut) {
             self.rapier.wake_up(body.handle, true);
             body.component = component.clone();
             body.scale = scale;
@@ -595,7 +596,7 @@ impl Simulation {
 
     fn apply_settings(&mut self, entity: EntityId, wanted_body: WantedBody) {
         let waits = self.waits_for_first_step(&self.bodies[&entity]);
-        let Some(body) = self.bodies.get_mut(&entity) else {
+        let Some(body) = self.bodies.get_mut(&entity).map(Arc::make_mut) else {
             return;
         };
         let settings = &wanted_body.settings;
@@ -636,7 +637,7 @@ impl Simulation {
     }
 
     fn follow_transform(&mut self, entity: EntityId, transform: &Transform, delta_sec: f32) {
-        let Some(body) = self.bodies.get_mut(&entity) else {
+        let Some(body) = self.bodies.get_mut(&entity).map(Arc::make_mut) else {
             return;
         };
         let has_teleported = transform.teleport_serial != body.teleport_serial;

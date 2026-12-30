@@ -19,7 +19,7 @@ use plana_world::world::{Entities, World};
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 
-use crate::bodies::{Body, Simulation, groups_of};
+use crate::bodies::{Simulation, groups_of};
 use crate::breaking::Broken;
 pub use crate::breaking::DrawnPiece;
 use crate::components::{
@@ -230,7 +230,7 @@ impl PhysicsWorld {
         let body = simulation.bodies.get(&entity);
         let body = body.filter(|_| character.is_none()).into_iter();
         let whole = character.map(|character| character.collider).into_iter();
-        let whole = whole.chain(body.flat_map(Body::colliders));
+        let whole = whole.chain(body.flat_map(|body| body.colliders()));
         let broken = simulation.breaking.broken.get(&entity).into_iter();
         let all = whole.chain(broken.flat_map(Broken::colliders));
         all.filter_map(|collider| simulation.rapier.colliders.get(collider))
@@ -242,14 +242,14 @@ impl PhysicsWorld {
     }
     pub(crate) fn sensors_of(&self, entity: EntityId) -> impl Iterator<Item = &Collider> {
         let body = self.simulation.bodies.get(&entity).into_iter();
-        body.flat_map(Body::colliders)
+        body.flat_map(|body| body.colliders())
             .filter_map(|collider| self.rapier().colliders.get(collider))
             .filter(|collider| collider.is_sensor())
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())
             .filter(|body| body.motion() == BodyMotionKind::Static && !body.wanted.is_sensor)
-            .flat_map(Body::colliders)
+            .flat_map(|body| body.colliders())
             .chain((self.simulation.breaking.broken.values()).flat_map(Broken::colliders))
             .map(|collider| &self.rapier().colliders[collider])
     }
