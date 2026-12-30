@@ -31,7 +31,7 @@
     `Visibility`는 자리를 남깁니다.
   - 캐릭터의 손에 무기 붙이기: 무기를 캐릭터의 자식으로 두고 `BoneSocket`에 소켓이나 관절의 이름을 적습니다.
   - 공격 범위처럼 눈으로 확인할 선: `mut lines: SrvMut<DebugDraw>`를 받는 시스템에서 `lines.wire_sphere(...)`.
-- 화면은 모두 일시정지 메뉴와 같은 방법으로 만듭니다: `src/pause.rs`(코드를 만들면 생깁니다), `content/ui/pause_menu.ui.json`, `content/localization/ko.json`.
+- 화면은 모두 일시정지 메뉴와 같은 방법으로 만듭니다(코드를 만들면 생깁니다): `src/pause.rs`(여는 때), `src/pause_view_model.rs`(보일 값과 버튼이 하는 일), `content/ui/pause_menu.ui.json`, `content/localization/ko.json`.
   - 타이틀, 플레이, 결과처럼 함께 보이지 않는 화면은 `PlayState`의 상태로 나누고 `types.screen(상태, 화면)`으로 잇습니다.
     한 화면 안에서 bool로 숨기고 보이지 않습니다.
     게임을 멈추는 것도 직접 만든 bool이 아니라 `GamePauseRequest`입니다.

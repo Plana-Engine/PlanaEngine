@@ -1,6 +1,7 @@
 //! The start of a new game: ground, sun and sky, one crate and a character to walk with in first person.
 
 mod pause;
+mod pause_view_model;
 
 use plana_core::NamedEnum;
 use plana_core::asset_path::PrefabPath;
@@ -24,12 +25,14 @@ impl Game for Template3d {
         types.input_axes::<InputAxis>();
         types.states(PlayState::Playing);
         pause::register_types(types);
+        pause_view_model::register_types(types);
     }
 
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.on_player_joined(spawn_players);
         systems.add(SystemStage::Input, control_characters);
         pause::add_systems(systems);
+        pause_view_model::add_systems(systems);
     }
 }
 

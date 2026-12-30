@@ -75,6 +75,7 @@ fn code_is_added_once_and_named_after_the_game() {
     let manifest = fs::read_to_string(game.join("Cargo.toml")).unwrap();
     assert!(manifest.contains("name = \"space_race\""));
     assert!(game.join("src/pause.rs").exists());
+    assert!(game.join("src/pause_view_model.rs").exists());
     assert_names_no_template(&game);
 
     fs::write(game.join("src/lib.rs"), "my rules").unwrap();
