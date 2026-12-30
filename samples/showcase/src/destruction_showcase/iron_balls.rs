@@ -1,11 +1,9 @@
 //! Throws iron balls where the player points. The pieces and what falls after them are up to the engine: this file only
 //! sends a BreakRequest for what a ball is about to hit.
 
-use plana_core::asset_path::{PrefabPath, ScenePath, UiScreenPath};
+use plana_core::asset_path::PrefabPath;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::game_state::{GameQuitRequest, SceneLoadRequest};
 use plana_gameplay::player::{PlayerInputs, Players};
-use plana_gameplay::ui::OpenScreenRequest;
 use plana_physics::breakable::{BreakRequest, Breakable};
 use plana_physics::components::{Collider, RigidBody, RigidBodyRuntime};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, ProbeShape, ShapeSweep};
@@ -21,16 +19,12 @@ use plana_world::{Component, Reflect};
 
 use crate::input_action::InputAction;
 
-/// Destruction showcase: the player's iron balls, and the scene that stands everything up again
+/// Destruction showcase: throws an iron ball where the player points
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct BallThrower {
     pub ball: PrefabPath,
     #[field(default = 24.0, at_least = 0.0)]
     pub speed_mps: f32,
-    pub screen: UiScreenPath,
-    pub scene: ScenePath,
-    #[field(transient, read_only)]
-    pub opened: bool,
 }
 
 /// Destruction showcase: breaks what it flies into
@@ -49,32 +43,14 @@ pub struct IronBall {
 fn throw_balls(
     players: Players,
     inputs: Res<PlayerInputs>,
-    mut throwers: Query<&mut BallThrower>,
-    mut screens: Sender<OpenScreenRequest>,
-    mut scenes: Sender<SceneLoadRequest>,
-    mut quits: Sender<GameQuitRequest>,
+    throwers: Query<&BallThrower>,
     commands: Commands,
 ) {
     /// The ball appears in front of the lens.
     const START_M: f32 = 0.8;
-    for thrower in &mut throwers {
-        if !thrower.opened {
-            thrower.opened = true;
-            screens.send(OpenScreenRequest {
-                path: thrower.screen.clone(),
-            });
-        }
+    for thrower in &throwers {
         for (_, player) in players.iter() {
             let input = inputs.for_player(player);
-            if input.was_action_pressed(InputAction::Menu) {
-                quits.send(GameQuitRequest {});
-            }
-            if input.was_action_pressed(InputAction::StartOver) {
-                scenes.send(SceneLoadRequest {
-                    path: Some(thrower.scene.clone()),
-                    ..SceneLoadRequest::default()
-                });
-            }
             let pointer = input.pointer.filter(|pointer| !pointer.over_ui);
             if let Some(pointer) = pointer
                 && input.was_action_pressed(InputAction::Throw)

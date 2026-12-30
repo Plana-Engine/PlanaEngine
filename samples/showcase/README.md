@@ -242,8 +242,8 @@
 - 화면 하나가 프리팹 하나(`samples/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Hero`(캐릭터창), `Workbench`.
   기능마다 Model과 `_view_model.rs`가 있고, 3D도 움직이면 Model에 배경 `_stage.rs`와 캐릭터 `_acting.rs`가 더 있습니다.
-- `destruction_showcase/iron_balls.rs`가 쇠공과 다시 세우기를 맡습니다.
-- `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
+- `destruction_showcase/`에서 `iron_balls.rs`가 쇠공을, `level_keys.rs`가 다시 세우기와 끝내기를 맡습니다.
+- `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `caster_acting.rs`가 마법사의 손을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`samples/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
 
 ## Water Showcase
