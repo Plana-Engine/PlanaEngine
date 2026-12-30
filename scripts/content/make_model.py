@@ -9,15 +9,16 @@
     uv run --script scripts/content/make_model.py oak_barrel
 
 A recipe is scripts/content/model_recipes/<name>.py: the shape, wear and surface of one model as code, written by an AI
-agent and changed until the model looks right. Read model_recipes/oak_barrel.py before writing one. Look at photos of
-the real thing first and take the sizes of the parts from it: the script compares them with what the recipe built, and
-stops before the long bake when a part has another size, floats or reaches deep into another. The result is
+agent and changed until the model looks right. Read model_recipes/oak_barrel.py before writing one, and hand_winch.py
+for a machine of many parts. Look at photos of the real thing first and take the sizes of the parts from it: the script
+compares them with what the recipe built, and stops before the long bake when a part has another size, floats or reaches
+deep into another. The result is
 samples/<GAME of the recipe>/content/models/<name>/<name>.glb with the detail textures of its materials, committed with
 the recipe. An engine with the game open cooks it and swaps it in by itself; the first time, place it with a prefab.
 Look at it with render_turnaround and have new agents, who have not seen the recipe, name its worst flaws beside a photo
 of the real thing.
 
-It suits hard props and architecture at a middle distance, not close-ups, characters or plants. A run takes about four
+It suits hard props and architecture at a middle distance, not close-ups, characters or plants. A run takes about three
 minutes on four cores.
 
 `uv` (`python -m pip install uv`) fetches Python 3.13 and Blender on the first run, about 400 MB, into its own cache and

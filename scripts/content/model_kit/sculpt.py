@@ -43,6 +43,7 @@ class Part:
     is_unseen: Callable | None = None  # places -> whether the player never sees them; those faces are left out
     wrap: tuple[float, int] | None = None  # for a band around the model: its length and how many pieces its UVs get
     texel_density: float = 1.0  # above 1 for a small part that the eye goes to
+    has_many_sides: bool = False  # such as a gear: the UVs of each side are seen straight on, not folded out
 
 
 class Sculpt:
@@ -164,13 +165,14 @@ class Sculpt:
         scene = bpy.context.scene
         scene.world = bpy.data.worlds.new("world")
         scene.world.light_settings.distance = distance_m
-        scene.cycles.samples = 12
+        scene.cycles.samples = 4
         shapes.select(self.object)
         bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
         shapes.remove(ground)
         rgba = np.empty(len(self.points) * 4, np.float32)
         attribute.data.foreach_get("color", rgba)
-        return self.blur(rgba.reshape(-1, 4)[:, 0].astype(np.float64), 2)
+        self.occlusion = self.blur(rgba.reshape(-1, 4)[:, 0].astype(np.float64), 3)
+        return self.occlusion
 
     def paint_masks(self, masks):
         """Name -> one value per point, 0 to 1. SurfaceGraph.mask(name) reads them."""

@@ -2,6 +2,8 @@
 """Numbers per point: noise, scanned heights and smooth steps. Needs numpy and scipy, not Blender."""
 
 import math
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -10,8 +12,17 @@ from scipy.ndimage import map_coordinates
 NOISE_LATTICE = np.random.default_rng(5).uniform(-1.0, 1.0, (64, 64, 64)).astype(np.float32)
 
 
+THREADS = ThreadPoolExecutor(os.cpu_count())
+
+
 def noise(positions, feature_size_m, octaves=4, gain=0.5, ridged=False, seed=0):
     """About -1 to 1. A feature size per axis stretches the noise, as wood grain needs."""
+    slices = np.array_split(positions, os.cpu_count())
+    parts = THREADS.map(lambda part: _noise(part, feature_size_m, octaves, gain, ridged, seed), slices)
+    return np.concatenate(list(parts))
+
+
+def _noise(positions, feature_size_m, octaves, gain, ridged, seed):
     total = np.zeros(len(positions))
     amplitude = 1.0
     amplitude_sum = 0.0

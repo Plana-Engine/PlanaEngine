@@ -2,8 +2,13 @@
 """The mesh the game draws, with the sculpt's surface baked into its color, normal and occlusion-roughness-metallic
 textures, saved as one .glb."""
 
+import contextlib
+import multiprocessing
+import os
 import pathlib
+import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 import bpy
@@ -11,12 +16,16 @@ import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from . import shapes
 
 FRONT, BACK, LOWER_END, UPPER_END = range(4)
 RIM_M = 0.0015  # how far below the outer face the side of a part begins
 GAP_M = 0.01  # between two UV islands before they are packed
+SIDE_SMOOTHING_STEPS = 2
+BURIED_OCCLUSION = 0.01
+BURIED_MARGIN = 2
 MIN_DENSITY = 0.3  # of the model's average texels per meter
 MAX_STRETCHED_SHARE = 0.03
 JPEG_QUALITY = 92
@@ -40,6 +49,7 @@ def _simplify(points, quads, triangle_count):
     part = shapes.add_object(mesh)
     shapes.apply_modifier(part, "DECIMATE", ratio=min(1.0, triangle_count / (2 * len(quads))))
     shapes.apply_modifier(part, "TRIANGULATE")
+    part.data.validate()  # collapsing edges can leave two triangles on the same corners
     simple = shapes.read_points(part.data), shapes.read_faces(part.data, 3)
     shapes.remove(part)
     return simple
@@ -55,9 +65,29 @@ def _connected_islands(triangles, charts):
     return connected_components(links, directed=False)[1][first]
 
 
+def _side_views(points, triangles):
+    """Each patch of triangles that look the same way, seen straight on: from X, Y or Z, whichever is nearest. It fits
+    any shape, at the price of more seams."""
+    corners = points[triangles]
+    crosses = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    corner_points = triangles.ravel()
+    for _ in range(SIDE_SMOOTHING_STEPS):  # else a rough edge falls into crumbs
+        around = [np.bincount(corner_points, np.repeat(crosses[:, axis], 3), len(points)) for axis in range(3)]
+        crosses = np.stack(around, axis=1)[triangles].mean(axis=1) * 0.25 + crosses * 0.5
+    axis = np.argmax(np.abs(crosses), axis=1)
+    looks_forward = np.take_along_axis(crosses, axis[:, None], axis=1)[:, 0] > 0.0
+    across, up = np.array([1, 0, 0])[axis], np.array([2, 2, 1])[axis]
+    rows = np.arange(len(triangles))[:, None]
+    uvs = np.stack([corners[rows, [[0, 1, 2]], across[:, None]], corners[rows, [[0, 1, 2]], up[:, None]]], axis=-1)
+    return uvs, _connected_islands(triangles, axis * 2 + looks_forward)
+
+
 def _lay_out_uvs(part, points, triangles):
     """UVs in meters straight from the places on the part, so nothing can fold or stretch, and the island each triangle
     is in. The sides of a part unfold next to its front."""
+    if part.has_many_sides:
+        uvs, islands = _side_views(points, triangles)
+        return uvs * part.texel_density, islands
     places, axes = part.lay_out(points)
     corners = points[triangles]
     normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
@@ -110,12 +140,48 @@ def _check_uvs(points, triangles, uvs):
     return uv_areas, areas
 
 
+@contextlib.contextmanager
+def _importable_blender():
+    """Blender puts its own script folder on the path, whose `bpy` a new process would find instead of the package."""
+    path = sys.path.copy()
+    sys.path[:] = [folder for folder in path if not pathlib.Path(folder, "bpy", "ops.py").exists()]
+    try:
+        yield
+    finally:
+        sys.path[:] = path
+
+
+def _simplify_parts(sculpt):
+    """Blender simplifies on one core, so each core takes a part, the largest first."""
+    order = sorted(range(len(sculpt.parts)), key=lambda index: -len(sculpt.part_faces[index]))
+    processes = ProcessPoolExecutor(os.cpu_count(), multiprocessing.get_context("spawn"))
+    with _importable_blender(), processes:
+        running = {}
+        for index in order:
+            points = sculpt.points[slice(*sculpt.point_ranges[index])]
+            triangle_count = sculpt.parts[index].triangle_count
+            running[index] = processes.submit(_simplify, points, sculpt.part_faces[index], triangle_count)
+        return [running[index].result() for index in range(len(sculpt.parts))]
+
+
+def _without_buried(points, triangles, sculpt, point_range):
+    """Leaves out what lies inside another part, such as a shaft in its bearing: no light gets there, so no eye does."""
+    first, end = point_range
+    _, nearest = cKDTree(sculpt.points[first:end]).query(points, workers=-1)
+    is_buried = sculpt.occlusion[first:end][nearest] < BURIED_OCCLUSION
+    for _ in range(BURIED_MARGIN):  # the triangles next to an open one stay, else a dark crevice shows a hole
+        is_buried[triangles[~is_buried[triangles].all(axis=1)]] = False
+    triangles = triangles[~is_buried[triangles].all(axis=1)]
+    used, renumbered = np.unique(triangles, return_inverse=True)
+    return points[used], renumbered.reshape(-1, 3)
+
+
 def make_game_mesh(sculpt, name, texture_size):
     all_points, all_triangles, all_uvs, all_islands, all_materials = [], [], [], [], []
     point_count = island_count = 0
-    for index, part in enumerate(sculpt.parts):
-        begin, end = sculpt.point_ranges[index]
-        points, triangles = _simplify(sculpt.points[begin:end], sculpt.part_faces[index], part.triangle_count)
+    simple_parts = zip(sculpt.parts, sculpt.point_ranges, _simplify_parts(sculpt), strict=True)
+    for part, point_range, (points, triangles) in simple_parts:
+        points, triangles = _without_buried(points, triangles, sculpt, point_range)
         uvs, islands = _lay_out_uvs(part, points, triangles)
         all_points.append(points)
         all_triangles.append(triangles + point_count)
@@ -136,7 +202,7 @@ def make_game_mesh(sculpt, name, texture_size):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=False, scale=True, margin=0.0012, shape_method="AABB")
+    bpy.ops.uv.pack_islands(rotate=False, scale=True, margin=0.0012, shape_method="CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
 
     packed = np.empty(len(mesh.loops) * 2, np.float32)
@@ -178,11 +244,8 @@ def _bake_images(sculpt, game_mesh, graph, surface, texture_size):
 
     nodes = game_mesh.object.active_material.node_tree.nodes
     baked = {}
-    for role, color_source, sample_count in (
-        ("normal", None, 4),
-        ("color", surface.color.socket, 4),
-        ("orm", packed.outputs[0], 2),
-    ):
+    bpy.context.scene.cycles.samples = 1  # for each of the supersampled texels
+    for role, color_source in (("normal", None), ("color", surface.color.socket), ("orm", packed.outputs[0])):
         image = bpy.data.images.new(role, texture_size * SUPERSAMPLING, texture_size * SUPERSAMPLING)
         image.colorspace_settings.name = "sRGB" if role == "color" else "Non-Color"
         baked[role] = nodes.new("ShaderNodeTexImage")
@@ -192,7 +255,6 @@ def _bake_images(sculpt, game_mesh, graph, surface, texture_size):
             graph.tree.links.new(color_source, emission.inputs[0])
         shown = diffuse if color_source is None else emission
         graph.tree.links.new(shown.outputs[0], output.inputs[0])
-        bpy.context.scene.cycles.samples = sample_count
         shapes.select(game_mesh.object, sculpt.object)
         bpy.ops.object.bake(
             type="NORMAL" if color_source is None else "EMIT",
