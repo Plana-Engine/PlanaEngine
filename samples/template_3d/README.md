@@ -26,5 +26,5 @@
   카메라(`FirstPersonCamera`)는 `target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.
 - 게임(`src/lib.rs`의 `Template3d`)은 캐릭터를 다루는 시스템 두 개를 넣습니다: 참가한 플레이어에게 캐릭터를 주는 `spawn_players`와 어느 버튼과 스틱이 무엇을 하는지 정하는 `control_characters`.
   버튼은 `InputAction`, 스틱과 마우스는 `InputAxis`에 이름을 정하고, 키는 `content/tuning/input_bindings.json`에 적습니다.
-- 일시정지 메뉴(`src/pause.rs`, `content/ui/pause_menu.ui.json`)는 새 게임이 화면을 만들 때 따라 할 본보기입니다.
-  상태가 화면을 여닫고, `SoundViewModel`이 보일 값을, `PauseAction`이 버튼이 하는 일을 잇고, 글은 `content/localization/ko.json`에 있습니다.
+- 일시정지 메뉴(`src/pause.rs`, `src/pause_view_model.rs`, `content/ui/pause_menu.ui.json`)는 새 게임이 화면을 만들 때 따라 할 본보기입니다.
+  `pause.rs`의 상태가 화면을 여닫고, `pause_view_model.rs`의 `SoundViewModel`이 보일 값을, `PauseAction`이 버튼이 하는 일을 잇고, 글은 `content/localization/ko.json`에 있습니다.
