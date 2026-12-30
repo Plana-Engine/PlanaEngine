@@ -28,8 +28,8 @@ Made for Plana Engine
   weather_showcase/shelter_frame, weather_showcase/shelter_glass, light_bulb
   marsh_showcase/plants: scripts/content/generate_marsh.py
   sequence_showcase/film_still: a frame of the magic level
-  oak_barrel: scripts/content/model_recipes/oak_barrel.py, with the Poly Haven textures fine_grained_wood and rust_coarse_01
-  hand_winch: scripts/content/model_recipes/hand_winch.py, with the Poly Haven textures rust_coarse_01,
+  oak_barrel: model_recipes/oak_barrel.py, with the Poly Haven textures fine_grained_wood and rust_coarse_01
+  hand_winch: model_recipes/hand_winch.py, with the Poly Haven textures rust_coarse_01,
   fine_grained_wood and green_metal_rust
   destruction_showcase: scripts/content/generate_breakable_props.py, with the Poly Haven texture concrete_wall_008
 
