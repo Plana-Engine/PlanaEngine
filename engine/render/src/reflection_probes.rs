@@ -152,10 +152,10 @@ fn lamps_around_probes(scene: &RenderScene) -> HashMap<u64, Lamp> {
     lamps.collect()
 }
 
-/// The light of the GI volumes that captures show too.
+/// The light of the light probes, which captures show too.
 #[derive(Clone, Copy, Debug)]
 pub struct GiAround {
-    /// The probes of the volumes know nothing yet.
+    /// The light probes know nothing yet.
     pub starts_over: bool,
     /// They hold all the light that they will get.
     pub is_settled: bool,

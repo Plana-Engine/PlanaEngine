@@ -10,10 +10,6 @@
         "EscapeClock": {
           "running": true
         },
-        "GiVolume": {
-          "half_extents_m": [8.2, 1.6, 8.2],
-          "probe_spacing_m": 1.0
-        },
         "PlayLevel": {
           "name": "escape",
           "goals": ["take_key", "unlock_door", "leave"],

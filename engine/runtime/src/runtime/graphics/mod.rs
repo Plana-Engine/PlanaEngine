@@ -97,6 +97,11 @@ fn find_shaders(files: &Arc<FileSystem>, cache_folder: Option<&Path>) -> Result<
 }
 
 impl Graphics {
+    /// The next scene may stand where the last one stood.
+    pub fn forget_light_of_last_scene(&mut self) {
+        self.renderer.forget_light_probes();
+    }
+
     fn open(config: &RuntimeConfig, files: &Arc<FileSystem>, platform: &Platform) -> Result<Self> {
         let cache_folder = config.graphics.cache_folder.as_deref();
         let gpu = GpuConfig {

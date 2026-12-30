@@ -298,7 +298,8 @@ impl Runtime {
         }
     }
 
-    /// What the modules made from the scene before: bodies, marks on the ground, poses, particles and navigation.
+    /// What the modules made from the scene before: bodies, marks on the ground, poses, particles, the light of
+    /// probes and navigation.
     fn forget_derived_state(&mut self) {
         let cooked = self.navigation_file(self.scene.path_or_empty());
         let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
@@ -312,6 +313,9 @@ impl Runtime {
         self.world.set_resource(GroundMarks::default());
         self.world.set_resource(DividedLevel::default());
         self.restart_effects();
+        if let Some(graphics) = &mut self.graphics {
+            graphics.forget_light_of_last_scene();
+        }
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             // Counts mesh versions from the start again, so that a replay in another engine agrees with it.
             *navigation = NavigationState::default();

@@ -10,7 +10,8 @@ use plana_core::math::{Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::{
-    DebugLine, LightGlow, LocalLight, MaterialOverrides, ObjectShape, RenderScene, SceneObject,
+    DebugLine, GiGrid, LightGlow, LocalLight, MaterialOverrides, ObjectShape, RenderScene,
+    SceneObject,
 };
 use plana_world::SystemParam;
 use plana_world::components::RenderExtractKey;
@@ -266,6 +267,7 @@ impl RenderExtractor {
             .collect();
         scene.decal_settings.max_decals = tuning.max_decals;
         parts.decals_and_probes.extract(frame, &mut scene);
+        scene.gi_grids = GiGrid::OF_GAMES.to_vec();
         extract_particles(&parts.particles, exposure, &mut scene);
         let drawn_tick = &mut self.drawn_water_tick;
         parts

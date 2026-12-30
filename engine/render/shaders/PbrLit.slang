@@ -28,6 +28,7 @@ VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
 #include "ReflectionProbes.slang"
 #include "FogBeforeSurface.slang"
 #include "ProbeGi.slang"
+#include "GiUnderSky.slang"
 #include "ClothFolds.slang"
 #include "ToonShading.slang"
 
@@ -271,7 +272,7 @@ GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
             int3(int2(FragmentCoordinate), 0));
     }
     GiLight Light;
-    Light.InVolume = Stored.a > 0.0;
+    Light.OutsideShare = Stored.a > 0.0 ? 0.0 : 1.0;
     Light.Irradiance = Stored.rgb;
     Light.ReflectedLuminance = Stored.a;
     return Light;
@@ -337,7 +338,7 @@ static const float MaxProbeRelight = 2.0;
 // captured, so a dark corner would reflect a bright street. The probes of the global illumination know how bright it is
 // around the reflected direction here; the reflection takes the ratio to the light it was captured in.
 float RelightProbeReflection(GiLight Light, float3 CapturedIrradiance) {
-    if (!Light.InVolume) {
+    if (!Light.IsInGrid()) {
         return 1.0;
     }
     return min(Light.ReflectedLuminance / max(Luminance(CapturedIrradiance), 1e-4), MaxProbeRelight);
@@ -1070,11 +1071,13 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
 
         float3 R = reflect(-V, N);
         const GiLight Gi = ReadsScreenLight ? LoadGiLookup(Globals, Input.Position.xy)
-                                            : SampleGiLight(Globals, Input.CameraRelativePosition, N, R, V,
-                                                            length(Input.CameraRelativePosition));
-        float3 DiffuseIrradiance = Gi.InVolume ? Gi.Irradiance : Irradiance;
-        if (Material.Translucency > 0.0 && !Gi.InVolume) {
-            DiffuseIrradiance += SampleBlendedIrradiance(Globals, Probes, -N) * Material.Translucency;
+                                            : SampleGiLightUnderSky(Globals, Input.CameraRelativePosition, N, R, V);
+        float3 DiffuseIrradiance = Gi.IsInGrid() ? Gi.Irradiance : Irradiance;
+        if (Material.Translucency > 0.0) {
+            // The lookup knows only the light in front of a leaf. Behind it the light is dimmed as much.
+            const float Dimmed =
+                Gi.IsInGrid() ? saturate(Luminance(Gi.Irradiance) / max(Luminance(Irradiance), 1e-4)) : 1.0;
+            DiffuseIrradiance += SampleBlendedIrradiance(Globals, Probes, -N) * (Material.Translucency * Dimmed);
         }
         const float ProbeRelight = RelightProbeReflection(Gi, SampleBlendedIrradiance(Globals, Probes, R));
         float3 PrefilteredSpecular =
