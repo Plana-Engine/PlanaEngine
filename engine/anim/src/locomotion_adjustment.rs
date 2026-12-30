@@ -232,7 +232,7 @@ impl LocomotionFrame {
     fn time_passes(&self) -> bool {
         self.delta_sec > 0.0
     }
-    fn world_position(&self, model_position: Vec3) -> WorldPosition {
+    pub(crate) fn world_position(&self, model_position: Vec3) -> WorldPosition {
         let offset = self.entity_rotation * (model_position * self.entity_scale);
         self.entity_position.translated(offset)
     }
@@ -306,7 +306,7 @@ impl Default for LocomotionAdjustmentState {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FootGround {
     pub height_m: f32,
-    pub probed_m: f32,
+    pub probed: WorldPosition,
     pub velocity_mps: f32,
 }
 
@@ -1101,22 +1101,39 @@ impl FootStep<'_> {
             let reached_height_m = (reach_m * reach_m - level_m * level_m).max(0.0).sqrt();
             hips_drop_m = Some(thigh.y - ankle.y - reached_height_m);
         }
-        if let Some(toes) = leg.toes {
-            let ball_to_ankle =
-                foot_rotation * animated_rotation.inverse() * (animated.ankle - animated.support);
-            let ball = ankle - ball_to_ankle;
-            let heel_rise = raise_heel(ball_to_ankle, thigh - ball, reach_m);
-            ankle = ball + heel_rise * ball_to_ankle;
-            foot_rotation = heel_rise * foot_rotation;
-            pose.turn(toes, heel_rise.inverse());
-        }
-        solve_leg(leg, ankle, foot_rotation, pose);
+        put_down_foot(leg, ankle, foot_rotation, reach_m, pose);
         hips_drop_m
     }
 }
 
+/// Moves the ankle to its target. Where the leg is too short, the ball of the foot gets to its place and the heel lifts.
+pub(crate) fn put_down_foot(
+    leg: &Leg,
+    mut ankle: Vec3,
+    mut foot_rotation: Quat,
+    reach_m: f32,
+    pose: &mut PoseEdit,
+) {
+    if let Some(toes) = leg.toes {
+        let posed_ball_to_ankle = pose.model_position(leg.foot) - pose.model_position(toes);
+        let ball_to_ankle =
+            foot_rotation * pose.model_rotation(leg.foot).inverse() * posed_ball_to_ankle;
+        let ball = ankle - ball_to_ankle;
+        let heel_rise = raise_heel(
+            ball_to_ankle,
+            pose.model_position(leg.thigh) - ball,
+            reach_m,
+        );
+        ankle = ball + heel_rise * ball_to_ankle;
+        foot_rotation = heel_rise * foot_rotation;
+        pose.turn(toes, heel_rise.inverse());
+    }
+    solve_leg(leg, ankle, foot_rotation, pose);
+}
+
 /// Turn about the ball of a planted foot that lifts the heel until the leg reaches the ankle.
 fn raise_heel(ball_to_ankle: Vec3, ball_to_thigh: Vec3, reach_m: f32) -> Quat {
+    const LEAST_ANKLE_BEND_RAD: f32 = 0.45;
     let (foot_m, thigh_m) = (ball_to_ankle.length(), ball_to_thigh.length());
     let axis = ball_to_ankle.cross(ball_to_thigh);
     if (ball_to_ankle - ball_to_thigh).length() <= reach_m || axis.length() < 1e-5 {
@@ -1125,8 +1142,9 @@ fn raise_heel(ball_to_ankle: Vec3, ball_to_thigh: Vec3, reach_m: f32) -> Quat {
     let reached_cos =
         (foot_m * foot_m + thigh_m * thigh_m - reach_m * reach_m) / (2.0 * foot_m * thigh_m);
     let posed_cos = ball_to_ankle.dot(ball_to_thigh) / (foot_m * thigh_m);
-    let turn_rad = posed_cos.clamp(-1.0, 1.0).acos() - reached_cos.clamp(-1.0, 1.0).acos();
-    Quat::from_axis_angle(axis.normalize(), turn_rad)
+    let reached_rad = reached_cos.clamp(-1.0, 1.0).acos();
+    let turn_rad = posed_cos.clamp(-1.0, 1.0).acos() - reached_rad.max(LEAST_ANKLE_BEND_RAD);
+    Quat::from_axis_angle(axis.normalize(), turn_rad.max(0.0))
 }
 
 /// Turns a foot to the pitch that it has in the bind pose.

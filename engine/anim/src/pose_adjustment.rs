@@ -13,13 +13,14 @@ use crate::clip_channels::precise_loop_time_sec;
 use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, FootPlacementRuntime, HandIk, Posture};
 use crate::evaluation::{RootMotionSpan, WorkItem};
-use crate::foot_placement::FootPlacementSettings;
+use crate::foot_placement::{FootPlacementSettings, rise_along_slope_m};
 use crate::graph::upper_body_mask;
 use crate::humanoid_joints::{ArmJoints, HumanoidJoints};
 use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::locomotion_adjustment::{
     CrouchSettings, FootGround, FootLockSettings, LandingSettings, LeanSettings, Leg,
     LocomotionAdjustmentState, LocomotionFrame, LocomotionJoints, StrideWarpingSettings,
+    put_down_foot,
 };
 use crate::motion::MotionRoot;
 use crate::pose::{
@@ -28,7 +29,9 @@ use crate::pose::{
 use crate::runtime::{RootStep, RootYawBase};
 use crate::sampling::{hips_position, hips_yaw_rad, to_joint_delta};
 use crate::scratch::WorkerScratch;
-use crate::two_bone_ik::{Bend, EndGoal, LookAtIk, TwoBoneIk, solve_look_at, solve_two_bone_ik};
+use crate::two_bone_ik::{
+    Bend, EndGoal, LookAtIk, TwoBoneIk, solve_look_at, solve_two_bone_ik, tilt_toward,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct HipsPose {
@@ -424,6 +427,20 @@ fn rise_m(frame: &LocomotionFrame, velocity_mps: Vec3) -> f32 {
     velocity_mps.y * frame.delta_sec / frame.entity_scale.y.abs().max(0.01)
 }
 
+/// The place and the normal of the ground under each foot.
+fn found_ground(foot_run: &FootPlacementRuntime) -> [(Vec3, Vec3); 2] {
+    [
+        (
+            foot_run.left_foot_ground_model_m,
+            foot_run.left_foot_model_normal,
+        ),
+        (
+            foot_run.right_foot_ground_model_m,
+            foot_run.right_foot_model_normal,
+        ),
+    ]
+}
+
 /// Follows the ground that was found under each foot: at once along a slope, softly over a step.
 fn track_foot_ground(
     foot_run: Option<&FootPlacementRuntime>,
@@ -432,40 +449,38 @@ fn track_foot_ground(
     state: &mut LocomotionAdjustmentState,
 ) {
     const GROUND_HALF_LIFE_SEC: f32 = 0.04;
-    const MAX_SLOPE_PROBE_SPEED_MPS: f32 = 3.6;
     let Some(foot_run) = foot_run else {
         state.foot_ground = None;
         return;
     };
-    let probed_m = [
-        foot_run.left_foot_ground_model_m.y,
-        foot_run.right_foot_ground_model_m.y,
-    ];
+    let found = found_ground(foot_run);
     let Some(grounds) = &mut state.foot_ground else {
-        state.foot_ground = Some(probed_m.map(|probed_m| FootGround {
-            height_m: probed_m,
-            probed_m,
+        state.foot_ground = Some(found.map(|(place, _)| FootGround {
+            height_m: if state.airborne { 0.0 } else { place.y },
+            probed: frame.world_position(place),
             velocity_mps: 0.0,
         }));
         return;
     };
     let rise_m = rise_m(frame, velocity_mps);
-    for (ground, probed_m) in grounds.iter_mut().zip(probed_m) {
+    for (ground, (place, normal)) in grounds.iter_mut().zip(found) {
+        let probed = frame.world_position(place);
         if frame.delta_sec > 0.0 {
-            let mut offset_m = ground.height_m - rise_m - probed_m;
-            let probe_step_m = probed_m + rise_m - ground.probed_m;
-            if probe_step_m.abs() <= MAX_SLOPE_PROBE_SPEED_MPS * frame.delta_sec {
-                offset_m += probe_step_m;
-            }
+            let step = frame.entity_rotation.inverse()
+                * probed.offset_from(ground.probed).as_vec3()
+                * safe_inverse_scale(frame.entity_scale);
+            let slope_m = rise_along_slope_m(normal, step);
+            let mut offset_m = ground.height_m - rise_m - place.y
+                + slope_m.clamp(step.y.min(0.0), step.y.max(0.0));
             decay_spring(
                 &mut offset_m,
                 &mut ground.velocity_mps,
                 GROUND_HALF_LIFE_SEC,
                 frame.delta_sec,
             );
-            ground.height_m = probed_m + offset_m;
+            ground.height_m = place.y + offset_m;
         }
-        ground.probed_m = probed_m;
+        ground.probed = probed;
     }
 }
 
@@ -564,7 +579,8 @@ fn pelvis_ground_offset_m(
     state.pelvis_offset_m
 }
 
-/// Sets both feet on the ground under them, at the height the clip holds them.
+/// Sets both feet on the ground under them, at the height the clip holds them. Returns how high the ground is
+/// under the ball of each foot.
 fn place_feet(
     foot_run: &FootPlacementRuntime,
     grounds: &[FootGround; 2],
@@ -572,28 +588,34 @@ fn place_feet(
     pelvis_offset_m: f32,
     legs: &[Option<Leg>; 2],
     pose: &mut PoseEdit,
-) {
-    let normals = [
-        foot_run.left_foot_model_normal,
-        foot_run.right_foot_model_normal,
-    ];
+) -> [f32; 2] {
+    let found = found_ground(foot_run);
+    let mut floor_m = grounds.map(|ground| ground.height_m);
     for (foot, leg) in legs.iter().enumerate() {
         let Some(leg) = leg else {
             continue;
         };
-        let animated = pose.model_position(leg.foot);
+        let [thigh, calf, animated] =
+            [leg.thigh, leg.calf, leg.foot].map(|joint| pose.model_position(joint));
+        let (place, normal) = found[foot];
+        let ground_m =
+            |under: Vec3| grounds[foot].height_m + rise_along_slope_m(normal, under - place);
         let ankle_m = lowest_ankle_m.max(animated.y - pelvis_offset_m);
-        let ik = TwoBoneIk {
-            root: leg.thigh,
-            mid: leg.calf,
-            end: leg.foot,
-            target: Vec3::new(animated.x, grounds[foot].height_m + ankle_m, animated.z),
-            bend: Bend::AsPosed,
-            end_goal: EndGoal::TiltTo(normals[foot]),
-            weight: foot_run.weight,
-        };
-        solve_two_bone_ik(&ik, pose);
+        let on_ground = Vec3::new(animated.x, ground_m(animated) + ankle_m, animated.z);
+        let rotation = pose.model_rotation(leg.foot);
+        let tilt = Quat::IDENTITY.slerp(tilt_toward(normal), foot_run.weight);
+        let length_m = (thigh - calf).length() + (calf - animated).length();
+        put_down_foot(
+            leg,
+            animated.lerp(on_ground, foot_run.weight),
+            tilt * rotation,
+            (length_m * FootLockSettings::default().pinned_reach_ratio)
+                .max((thigh - animated).length()),
+            pose,
+        );
+        floor_m[foot] = ground_m(pose.model_position(leg.toes.unwrap_or(leg.foot)));
     }
+    floor_m
 }
 
 /// Lean, ground, crouch, landing, stride and foot lock, in this order. Leaves the model matrices of the pose.
@@ -687,7 +709,7 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
 
     if let Some((foot_run, grounds)) = foot_run.zip(state.foot_ground) {
         let lowest_ankle_m = lowest_ankle_height_m(humanoid);
-        place_feet(
+        frame.foot_floor_m = place_feet(
             foot_run,
             &grounds,
             lowest_ankle_m,
@@ -695,7 +717,6 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
             &joints.legs,
             pose,
         );
-        frame.foot_floor_m = grounds.map(|ground| ground.height_m);
     }
     state.lock_feet(&foot_lock_settings(humanoid), &frame, &joints, pose);
 }

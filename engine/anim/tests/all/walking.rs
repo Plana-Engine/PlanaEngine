@@ -484,3 +484,59 @@ fn a_character_that_strafes_plays_the_strafe_clip_of_the_blend_space() {
         assert!(weights[index] > 0.8, "{clip}: {weights:?}");
     }
 }
+
+#[test]
+fn on_a_slope_the_foot_that_stands_keeps_its_place_and_does_not_sink_in() {
+    for slope_deg in [0.0_f32, 10.0, 20.0, 30.0] {
+        let rise = slope_deg.to_radians().tan();
+        let normal = Vec3::new(0.0, 1.0, rise).normalize();
+        let mut mannequin = Mannequin::new();
+        let mut locked: [Option<Vec3>; 2] = [None; 2];
+        let mut locked_ticks = 0;
+        for tick in 0..120 {
+            mannequin.walk_on(WALK_MPS);
+            mannequin.rise_to(-mannequin.position.z * f64::from(rise));
+            mannequin
+                .stage
+                .place(mannequin.entity, mannequin.position, 0.0);
+            if tick > 0 {
+                let on_ground = |foot| {
+                    let foot = mannequin.bone(foot);
+                    Vec3::new(foot.x, -foot.z * rise, foot.z)
+                };
+                let feet = FootPlacementRuntime {
+                    active: true,
+                    weight: 1.0,
+                    left_foot_ground_model_m: on_ground(BoneId::LeftFoot),
+                    right_foot_ground_model_m: on_ground(BoneId::RightFoot),
+                    left_foot_model_normal: normal,
+                    right_foot_model_normal: normal,
+                    ..FootPlacementRuntime::default()
+                };
+                place_feet(&mut mannequin, feet);
+            }
+            mannequin.stage.ticks(1);
+            if tick < 40 {
+                continue;
+            }
+            for (side, toes) in [BoneId::LeftToes, BoneId::RightToes]
+                .into_iter()
+                .enumerate()
+            {
+                let ball = mannequin.bone_in_world(toes);
+                assert!(
+                    ball.y > -ball.z * rise - 0.01,
+                    "{slope_deg} deg, tick {tick}"
+                );
+                let stands = mannequin.run().locomotion.feet[side].is_locked();
+                locked[side] = stands.then(|| locked[side].unwrap_or(ball));
+                if let Some(place) = locked[side] {
+                    locked_ticks += 1;
+                    let slip_m = (ball - place).with_y(0.0).length();
+                    assert!(slip_m < 0.02, "{slope_deg} deg, tick {tick}: {slip_m}");
+                }
+            }
+        }
+        assert!(locked_ticks > 60, "{slope_deg} deg: {locked_ticks}");
+    }
+}
