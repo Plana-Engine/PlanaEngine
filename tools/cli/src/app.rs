@@ -23,13 +23,13 @@ use crate::film::Film;
 use crate::game::{GameFolder, OpenGame, TEMPLATE, find_game, find_samples_folder, test_game};
 use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
-use crate::package::{build_of_content, cook_far_views, package_game};
+use crate::package::{build_of_content, cook_levels, package_game};
 
 const BAD_OPTIONS: u8 = 2;
 const REQUEST_FAILED: u8 = 5;
 
 fn open_game(game: &GameFolder, options: &DevelopmentOptions) -> Result<OpenGame> {
-    if options.cook_far_views.is_some() {
+    if options.cook_levels.is_some() {
         game.open_shipped()
     } else {
         game.open(options.edit.editor)
@@ -108,9 +108,9 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
             Err(error) => fail(&error.message, 1),
         };
     }
-    if let (Some(build), Some(folder)) = (&options.cook_far_views, &folder) {
+    if let (Some(build), Some(folder)) = (&options.cook_levels, &folder) {
         let built_game = build_of_content(build, folder);
-        return end_task(cook_far_views(config, game, build, &built_game));
+        return end_task(cook_levels(config, game, build, &built_game));
     }
     let requests = match options.agents.read_requests() {
         Ok(requests) => requests,

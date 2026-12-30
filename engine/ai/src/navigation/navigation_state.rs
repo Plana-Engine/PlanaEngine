@@ -7,8 +7,9 @@ use plana_core::error::{ErrorCode, Result};
 use plana_core::math::WorldPosition;
 use plana_world::{Resource, write_key};
 
+use super::cooked::CookedTiles;
 use super::navigation_mesh::{
-    Haste, MeshArea, MeshBuild, NavigationMesh, NavigationMeshConfig, ObstacleBox, Reuse, Triangle,
+    Extent, Haste, MeshArea, MeshBuild, NavigationMesh, NavigationMeshConfig, ObstacleBox, Triangle,
 };
 
 write_key! {
@@ -34,6 +35,8 @@ const AREA_STEP_M: f64 = 16.0;
 pub struct NavigationArea {
     pub around: Vec<WorldPosition>,
     pub reach_m: f64,
+    /// Positions on the mesh are meters from here, wherever in the level the game begins.
+    pub origin: WorldPosition,
 }
 impl NavigationArea {
     fn has_moved_from(&self, old: &Self) -> bool {
@@ -44,14 +47,14 @@ impl NavigationArea {
         !self.around.iter().all(is_near_old)
     }
 
-    fn on_mesh(&self, origin: WorldPosition) -> MeshArea {
+    fn on_mesh(&self, origin: WorldPosition) -> Extent {
         let around = self.around.iter();
-        MeshArea {
+        Extent::Near(MeshArea {
             around: around
                 .map(|place| place.offset_from(origin).as_vec3())
                 .collect(),
             reach_m: self.reach_m as f32,
-        }
+        })
     }
 }
 
@@ -59,7 +62,7 @@ impl NavigationArea {
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = NavigationKey)]
 pub struct NavigationState {
-    cooked: Option<Arc<Vec<u8>>>,
+    cooked: Option<CookedTiles>,
     rebuild: Option<Arc<Rebuild>>,
     /// Until the rebuild counts.
     delay_sec: f32,
@@ -83,6 +86,10 @@ impl NavigationState {
     pub fn origin(&self) -> WorldPosition {
         self.origin
     }
+    /// Where a mesh of the level has to have its origin.
+    pub(crate) fn fixed_origin(&self) -> Option<WorldPosition> {
+        self.area.as_ref().map(|area| area.origin)
+    }
     /// Another number whenever ways may have changed.
     pub fn mesh_version(&self) -> u64 {
         self.mesh_version
@@ -100,9 +107,9 @@ impl NavigationState {
         self.is_built
     }
 
-    /// The file of `NavigationMesh::cook` for the next `build`.
-    pub fn set_cooked_tiles(&mut self, bytes: Vec<u8>) {
-        self.cooked = Some(Arc::new(bytes));
+    /// What is baked already of the level.
+    pub fn set_cooked_tiles(&mut self, cooked: CookedTiles) {
+        self.cooked = Some(cooked);
     }
 
     /// `None`: the mesh covers the whole level.
@@ -127,8 +134,12 @@ impl NavigationState {
         std::mem::take(&mut self.is_rebuild_asked) || has_moved
     }
 
+    fn extent(&self, origin: WorldPosition) -> Extent {
+        let area = self.area.as_ref();
+        area.map_or(Extent::Everywhere, |area| area.on_mesh(origin))
+    }
+
     pub fn build(&mut self, origin: WorldPosition, triangles: &[Triangle]) {
-        let cooked = self.cooked.take();
         self.reset();
         self.is_built = true;
         self.origin = origin;
@@ -137,14 +148,11 @@ impl NavigationState {
             warn!("No navigation mesh: the scene has no static colliders");
             return;
         }
-        let reuse = cooked
-            .as_deref()
-            .map_or(Reuse::Nothing, |bytes| Reuse::Cooked(bytes));
-        let area = self.area.as_ref().map(|area| area.on_mesh(origin));
         let build = MeshBuild {
             config: NavigationMeshConfig::default(),
-            reuse,
-            area,
+            previous: None,
+            cooked: self.cooked.as_ref(),
+            extent: self.extent(origin),
             haste: Haste::GameWaits,
         };
         match build.run(triangles) {
@@ -185,8 +193,9 @@ impl NavigationState {
         self.rebuild = Some(rebuild.clone());
         let previous = self.mesh.clone().filter(|_| origin == self.origin);
         self.planned_area.clone_from(&self.area);
-        let area = self.area.as_ref().map(|area| area.on_mesh(origin));
-        let haste = if area.is_some() {
+        let extent = self.extent(origin);
+        let cooked = self.cooked.clone();
+        let haste = if self.area.is_some() {
             self.delay_sec = AREA_DELAY_SEC;
             Haste::BesideTheGame
         } else {
@@ -194,11 +203,11 @@ impl NavigationState {
             Haste::GameWaits
         };
         rayon::spawn(move || {
-            let reuse = previous.as_deref().map_or(Reuse::Nothing, Reuse::Mesh);
             let build = MeshBuild {
                 config: NavigationMeshConfig::default(),
-                reuse,
-                area,
+                previous: previous.as_deref(),
+                cooked: cooked.as_ref(),
+                extent,
                 haste,
             };
             let mesh = build.run(&make_triangles());
@@ -270,6 +279,7 @@ impl NavigationState {
             mesh_version,
             urgent_version: mesh_version,
             area: self.area.take(),
+            cooked: self.cooked.take(),
             ..Self::default()
         };
     }

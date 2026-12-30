@@ -65,6 +65,8 @@ pub struct GaitQuery<'a> {
     pub run_speed_mps: f32,
     pub flight_also_runs: bool,
     pub min_remaining_sec: f32,
+    /// Only frames from where the clip goes no farther than this.
+    pub max_way_left_m: Option<f32>,
     pub activity: Option<Activity>,
     pub activity_mismatch_cost: f32,
     pub goal: Option<Goal>,
@@ -76,6 +78,10 @@ pub struct GaitQuery<'a> {
 }
 
 impl GaitQuery<'_> {
+    pub fn goes_too_far(&self, frame: &DatabaseFrame) -> bool {
+        (self.max_way_left_m).is_some_and(|way_m| frame.way_left_m > way_m)
+    }
+
     pub fn plays(&self, clip: usize) -> bool {
         (self.clips.get(clip)).is_none_or(|clip| clip.plays_in(self.situation, self.aims))
     }
@@ -338,6 +344,7 @@ fn is_left_out(
         left_out.clip == frame.clip
             && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
     }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
+        || gait.goes_too_far(frame)
 }
 
 /// `start` and the squared distance, or something above `stop_at` once it gets there.

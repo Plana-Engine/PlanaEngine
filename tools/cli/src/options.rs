@@ -70,14 +70,17 @@ pub struct DevelopmentOptions {
     /// Only compile the shaders of the engine and of the game's materials into this folder, for a package
     #[arg(long, value_name = "DIR", help_heading = CONTENT)]
     pub cook_shaders: Option<PathBuf>,
-    /// Only make what stands in the far view of the --game's large scenes, from the cooked content in this folder and
-    /// into it, for a package
+    /// Only make the far views and the navigation of the --game's scenes, from the cooked content in this folder and into
+    /// it, for a package
     #[arg(long, value_name = "DIR", requires = "game", help_heading = CONTENT)]
-    pub cook_far_views: Option<PathBuf>,
+    pub cook_levels: Option<PathBuf>,
 
     /// Frames per second of a run without a window [default: the tick rate]. Another rate draws frames between ticks
     #[arg(long, value_name = "HZ", conflicts_with_all = ["window", "editor"], help_heading = FRAMES)]
     pub frame_rate: Option<NonZeroU32>,
+    /// Without a window, run on by the real clock as a game does in its window, but as fast as it can (benchmarks)
+    #[arg(long, conflicts_with_all = ["window", "editor", "frame_rate"], help_heading = FRAMES)]
+    pub real_time: bool,
     /// Simulation ticks per second instead of the game's fixed_tick_hz (10..240)
     #[arg(long, value_name = "HZ", help_heading = FRAMES)]
     pub tick_rate: Option<u32>,
@@ -164,10 +167,11 @@ impl DevelopmentOptions {
     pub fn mode(&self) -> PlatformMode {
         let runs_on_its_own = self.play.runs_on_its_own()
             || self.frame_rate.is_some()
+            || self.real_time
             || self.draws_without_window()
             || self.agents.runs_on_request();
         let has_no_frames =
-            self.play.content_check || self.cook_shaders.is_some() || self.cook_far_views.is_some();
+            self.play.content_check || self.cook_shaders.is_some() || self.cook_levels.is_some();
         let shows_window = self.play.window || self.edit.editor;
         if has_no_frames || (runs_on_its_own && !shows_window) {
             PlatformMode::Headless
@@ -182,6 +186,9 @@ impl DevelopmentOptions {
 
     pub fn frame_run(&self) -> FrameRun {
         let mode = self.mode();
+        if self.real_time && self.play.frames.is_none() {
+            return FrameRun::UntilQuit;
+        }
         let runs_on = mode == PlatformMode::Window || self.play.is_multiplayer();
         if self.play.frames.is_none() && !runs_on && self.agents.runs_on_request() {
             return FrameRun::OnRequest;
@@ -230,9 +237,11 @@ impl DevelopmentOptions {
             hot_reload: !self.no_hot_reload,
             random_seed: config.random_seed.or(repeated_seed),
             tick_hz: self.tick_rate.unwrap_or(config.tick_hz),
-            headless_clock: self.frame_rate.map_or(config.headless_clock, |rate| {
-                HeadlessClock::FrameSec(1.0 / f64::from(rate.get()))
-            }),
+            headless_clock: match self.frame_rate {
+                Some(rate) => HeadlessClock::FrameSec(1.0 / f64::from(rate.get())),
+                None if self.real_time => HeadlessClock::RealTime,
+                None => config.headless_clock,
+            },
             person: self
                 .player
                 .as_ref()

@@ -119,7 +119,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// What only the engine itself can make: the shaders and the far views.
+/// What only the engine itself can make: the shaders and what it makes of whole levels.
 fn prepare_in_engine(
     plana: &Path,
     game: &GameFolder,
@@ -137,10 +137,11 @@ fn prepare_in_engine(
         .arg(game.path.join("content"));
     run_step(compile).context("the shaders were not compiled")?;
 
-    let mut far_views = Command::new(plana);
-    far_views.arg("--game").arg(&game.path);
-    far_views.arg("--cook-far-views").arg(build);
-    run_step(far_views).context("the far views were not made")
+    log::info!("Baking the far views and the navigation of the levels");
+    let mut levels = Command::new(plana);
+    levels.arg("--game").arg(&game.path);
+    levels.arg("--cook-levels").arg(build);
+    run_step(levels).context("the levels were not baked")
 }
 
 /// Where a build has the content of the game.
@@ -152,7 +153,7 @@ pub fn build_of_content(build: &Path, game: &GameFolder) -> PathBuf {
 }
 
 /// `build` holds the cooked content of the engine, `game_content` that of the game.
-pub fn cook_far_views(
+pub fn cook_levels(
     config: RuntimeConfig,
     game: Option<Box<dyn Game>>,
     build: &Path,
@@ -166,9 +167,15 @@ pub fn cook_far_views(
         hot_reload: false,
         ..config
     };
-    let count =
-        Runtime::new(config, game)?.cook_far_views(&cooker, &game_content.join("cooked"))?;
-    log::info!("The far views need {count} meshes");
+    let cooked = Runtime::new(config, game)?.cook_levels(&cooker, &game_content.join("cooked"))?;
+    log::info!("The far views need {} meshes", cooked.far_meshes);
+    let navigation = cooked.navigation;
+    log::info!(
+        "The navigation has {} tiles, {} of them new, in {:.1} MB",
+        navigation.tiles,
+        navigation.baked,
+        navigation.size_bytes as f64 / 1e6
+    );
     Ok(())
 }
 

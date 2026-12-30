@@ -219,7 +219,7 @@ fn a_situation_follows_the_speed_and_the_asked_way() {
         situation,
         ..SituationState::default()
     };
-    let after = |last, speed_mps, goal| from(last).next(ahead(speed_mps), &goal).situation;
+    let after = |last, speed_mps, goal| from(last).next(ahead(speed_mps), &goal, None).situation;
     let stand = Goal::default();
     assert_eq!(after(Situation::Go, 0.1, stand), Situation::Stand);
     assert_eq!(after(Situation::Go, 3.0, stand), Situation::Stop);
@@ -237,7 +237,7 @@ fn a_situation_follows_the_speed_and_the_asked_way() {
         travel_rad: Some(FRAC_PI_2),
         ..go(3.0)
     };
-    let turned = from(Situation::Go).next(ahead(3.0), &strafe);
+    let turned = from(Situation::Go).next(ahead(3.0), &strafe, None);
     assert_eq!(turned.situation, Situation::Turn);
     assert_near(turned.turn_rad, FRAC_PI_2, 1e-4);
 }
@@ -391,6 +391,19 @@ fn a_search_prefers_a_clip_that_gets_to_the_asked_heading_and_speed() {
         ..GaitQuery::default()
     };
     assert_eq!(best_clip(straight_costs_more), 1);
+}
+
+#[test]
+fn a_search_in_front_of_a_wall_takes_a_clip_that_stays() {
+    let database = database(&[walker(0.0), walker(3.0)]);
+    let runs = query(&database, database.frame_at(1, 1.0).unwrap(), &ahead(3.0));
+    let goes_no_farther = GaitQuery {
+        max_way_left_m: Some(0.1),
+        ..GaitQuery::default()
+    };
+    assert_eq!(best_clip(&database, &runs), 1);
+    let stays = best(&database, &runs, &goes_no_farther);
+    assert_eq!(database.frames[stays].clip, 0);
 }
 
 #[test]

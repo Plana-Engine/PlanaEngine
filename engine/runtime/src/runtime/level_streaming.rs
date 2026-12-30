@@ -3,16 +3,12 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use log::{info, warn};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
-use plana_core::asset_path::SCENE_SUFFIX;
-use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::scene_files::read_scene;
 use plana_core::string_id::StringId;
 use plana_physics::physics_world::{PhysicsWorld, TriangleShape};
 use plana_platform::disk::path_text;
@@ -23,7 +19,6 @@ use plana_world::world::{ParkedEntities, World};
 use rustc_hash::FxHashSet;
 
 use super::Runtime;
-use super::content_check::load_beside;
 use super::frame::FrameSpan;
 use crate::asset_cooking::{CookProcess, find_cooker};
 use crate::config::GAME_MANIFEST;
@@ -141,7 +136,7 @@ impl Runtime {
             .ok();
     }
 
-    fn find_meshes_of(&self, order: &mut FarMeshOrder) {
+    pub(super) fn find_meshes_of(&self, order: &mut FarMeshOrder) {
         let meshes = order.wanted.iter().flat_map(|(_, it)| &it.meshes);
         let meshes: BTreeSet<_> = meshes.cloned().collect();
         let files = meshes.into_iter().filter_map(|mesh| {
@@ -153,42 +148,12 @@ impl Runtime {
         order.cooked_files = files.collect();
     }
 
-    /// The merged meshes that the scene needs, as it was loaded into `world` alone.
-    pub(super) fn list_far_meshes(&self, world: &mut World, scene: &str) -> FarMeshOrder {
+    /// The merged meshes that no manifest has of a scene that was loaded into `world` alone.
+    pub(super) fn count_missing_far_meshes(&self, world: &mut World, scene: &str) -> usize {
         world.sync_transforms();
         let (_, mut order) = DividedLevel::divide(world, &self.assets, scene);
-        self.find_meshes_of(&mut order);
-        order
-    }
-
-    /// Those of a scene that no manifest has.
-    pub(super) fn count_missing_far_meshes(&self, world: &mut World, scene: &str) -> usize {
-        let mut order = self.list_far_meshes(world, scene);
         self.keep_uncooked(&mut order);
         order.wanted.len()
-    }
-
-    /// For a package, which cannot make them itself: cooks the far views of all scenes of the game into the folder.
-    pub fn cook_far_views(&self, cooker: &Path, cooked_folder: &Path) -> Result<usize> {
-        let mut count = 0;
-        for scene in self.files.list_files("game://", SCENE_SUFFIX, true) {
-            let root = read_scene(&*self.files, &scene)?;
-            let mut world = load_beside(&self.world, &root).context(scene.clone())?;
-            let order = self.list_far_meshes(&mut world, &scene);
-            if order.wanted.is_empty() {
-                continue;
-            }
-            count += order.wanted.len();
-            let mut cooking = CookProcess::start_far_meshes(cooker, order, cooked_folder)?;
-            let report = loop {
-                match cooking.take_report() {
-                    Some(report) => break report,
-                    None => std::thread::sleep(Duration::from_millis(10)),
-                }
-            };
-            report.context(scene)?;
-        }
-        Ok(count)
     }
 
     pub(super) fn take_in_far_meshes(&mut self) {
@@ -245,7 +210,8 @@ impl Runtime {
         }
         if !self.divided_level().is_whole() {
             let change = self.change_level(|level, world| level.follow_viewers(world, play_began));
-            let area = find_navigation_area(&self.world, play_began);
+            let origin = self.divided_level().navigation_origin();
+            let area = find_navigation_area(&self.world, origin.unwrap_or_default(), play_began);
             if let (Some(area), Some(navigation)) =
                 (area, self.world.resource_mut::<NavigationState>())
             {
