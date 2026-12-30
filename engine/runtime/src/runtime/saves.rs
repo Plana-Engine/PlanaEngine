@@ -164,14 +164,13 @@ impl Runtime {
     fn load_save(&mut self, slot: StringId) -> Result<()> {
         let path = save_slot_path(slot)?;
         let root = self.files.read_json(&path).context("save")?;
-        let contents =
-            save_game_from_json(root.clone(), &self.world, SaveScope::Game).context(&path)?;
+        let contents = save_game_from_json(root, &self.world, SaveScope::Game).context(&path)?;
         let scene = contents.scene.clone();
         let game_state = contents.game_state;
         // Not the scene's own code: a missing scene is a broken save, a missing slot is not.
         self.go_to_scene(scene.as_deref(), Some(contents), 0)
             .map_err(|error| Error::invalid(error.context(&path).message))?;
-        self.loaded_save = Some(root);
+        self.loaded_save = Some(SaveScope::Game);
         if let Some(next) = game_state {
             self.world.send_request(GameStateChangeRequest { next });
         }
