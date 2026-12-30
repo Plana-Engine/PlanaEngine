@@ -298,7 +298,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroListViewModel.turn",
+              "from": "HeroViewModel.turn",
               "to": "Slider.value"
             }
           ]

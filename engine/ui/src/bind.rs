@@ -36,7 +36,7 @@ impl Bindable<'_> {
             UiPurpose::Runtime => ("ViewModel", game.view_model_types()),
             UiPurpose::Editor => ("resource", game.game_resource_types()),
         };
-        let name = source.resource.text();
+        let name = source.owner.text();
         if let Some(owner) = types.iter().find(|info| info.name == name) {
             let Some(field) = owner.find_field(&source.field) else {
                 let known: Vec<_> = owner.fields.iter().map(|field| field.key).collect();
@@ -119,7 +119,7 @@ impl<'g> GameValues<'g> {
     }
 
     pub fn find_field(&mut self, source: &UiBindSource) -> Option<ShownField<'g>> {
-        let (game, name) = (self.game, source.resource);
+        let (game, name) = (self.game, source.owner);
         if self.purpose == UiPurpose::Editor {
             let field = game.find_game_field(name.text(), &source.field)?;
             return Some(ShownField::OfResource(field));

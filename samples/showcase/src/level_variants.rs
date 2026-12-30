@@ -1,4 +1,4 @@
-//! Buttons that switch between the scenes of one level, such as its day and its night.
+//! The Model of the scenes of one level, such as its day and its night, between which the player switches.
 
 use plana_core::asset_path::{ScenePath, UiScreenPath};
 use plana_gameplay::game::{GameSystems, GameTypes};

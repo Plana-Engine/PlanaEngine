@@ -50,8 +50,11 @@ Gameplay showcase.act_hero
     <- showcase.use_hero_buttons (after in showcase.act_hero)
 Gameplay showcase.age_units
     <- showcase.choose_unit (before in showcase.choose_unit)
+Gameplay showcase.aim_at_unit
+    <- showcase.age_units (reads AgedUnit)
+    <- showcase.film_hero (reads Transform)
 Gameplay showcase.cast_toon_stage
-    <- showcase.choose_toon_stage (after in showcase.cast_toon_stage)
+    <- showcase.choose_toon_stage (reads ToonChoice)
     <- showcase.film_view (reads Transform)
 Gameplay showcase.catch_player
     <- ai.perceive (reads PerceptionRuntime)
@@ -59,7 +62,6 @@ Gameplay showcase.change_weather
 Gameplay showcase.choose_toon_stage
 Gameplay showcase.choose_unit
     <- showcase.choose_view (after in showcase.choose_unit)
-    <- showcase.film_hero (reads Transform)
 Gameplay showcase.choose_view
 Gameplay showcase.choose_weather
 Gameplay showcase.close_video
@@ -76,7 +78,7 @@ Gameplay showcase.film_hero
 Gameplay showcase.film_toon_stage
     <- showcase.light_toon_stage (after in showcase.film_toon_stage)
 Gameplay showcase.film_view
-    <- showcase.choose_unit (before in showcase.choose_unit)
+    <- showcase.aim_at_unit (before in showcase.aim_at_unit)
 Gameplay showcase.greet_hero
     <- showcase.use_hero_buttons (reads Hero, HeroSelection)
 Gameplay showcase.light_bench

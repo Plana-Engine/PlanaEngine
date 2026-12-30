@@ -51,7 +51,6 @@ fn select_bag_item(
 pub struct BagRowItem {
     pub number: String,
     pub name_key: String,
-    pub sort_key: String,
     pub count: u32,
     pub weight: String,
     pub selected: bool,
@@ -112,7 +111,6 @@ fn bag_view_model(
         BagRowItem {
             number: (index + 1).to_string(),
             name_key: format!("item.{}", thing.kind),
-            sort_key: format!("sort.{}", thing.sort),
             count: thing.count,
             weight: format!("{:.1}", thing.total_kg()),
             selected,

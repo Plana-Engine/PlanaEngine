@@ -26,7 +26,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use crate::destruction_showcase::iron_balls;
 use crate::input_action::{InputAction, InputAxis};
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
-use crate::material_showcase::{aged_units, aged_units_view_model};
+use crate::material_showcase::{aged_units, aged_units_view_3d, aged_units_view_model};
 use crate::sequence_showcase::stage;
 use crate::sound_showcase::{headphone_switch, speakers};
 use crate::toon_showcase::{toon_stage, toon_stage_view_3d, toon_stage_view_model};
@@ -103,6 +103,7 @@ impl Game for Showcase {
         level_variants_view_model::add_systems(systems);
         aged_units::add_systems(systems);
         aged_units_view_model::add_systems(systems);
+        aged_units_view_3d::add_systems(systems);
         toon_stage_view_model::add_systems(systems);
         toon_stage_view_3d::add_systems(systems);
         weather_picker_view_model::add_systems(systems);

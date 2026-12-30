@@ -13,7 +13,7 @@ use plana_world::{Component, Reflect};
 #[component(requires(Weather))]
 pub struct WeatherPicker {
     pub weathers: Vec<PrefabPath>,
-    /// Which of Weathers the scene's Weather came from, counted from 0
+    /// Which of `weathers` the scene's Weather came from, counted from 0
     pub selected: u32,
     /// How often a weather was picked
     #[field(transient)]

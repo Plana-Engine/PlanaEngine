@@ -14,23 +14,24 @@ use crate::bound_field::{BOUND_FIELDS, BoundField};
 /// The item of the list row that a node is in.
 pub static LIST_ITEM: LazyLock<StringId> = LazyLock::new(|| StringId::new("item"));
 
-/// "Resource.Field", "item" or "item.Field".
+/// "BagViewModel.weight", "item" or "item.field".
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct UiBindSource {
-    pub resource: StringId,
+    /// The ViewModel, or the resource of an Editor panel.
+    pub owner: StringId,
     /// Empty for the whole item.
     pub field: String,
 }
 
 impl UiBindSource {
     pub fn is_item(&self) -> bool {
-        self.resource == *LIST_ITEM
+        self.owner == *LIST_ITEM
     }
 }
 
 impl std::fmt::Display for UiBindSource {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-        formatter.write_str(self.resource.text())?;
+        formatter.write_str(self.owner.text())?;
         if !self.field.is_empty() {
             write!(formatter, ".{}", self.field)?;
         }
@@ -45,21 +46,21 @@ impl FieldValue for UiBindSource {
     }
     fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         let Some(text) = value.as_str() else {
-            bail!(r#"expected a source such as "InteractionPrompt.text" or "item.name""#);
+            bail!(r#"expected a source such as "BagViewModel.weight" or "item.name""#);
         };
-        let (resource, field) = match text.split_once('.') {
-            Some((resource, field)) => (resource, Some(field)),
+        let (owner, field) = match text.split_once('.') {
+            Some((owner, field)) => (owner, Some(field)),
             None => (text, None),
         };
         let is_known_form = match field {
-            Some(field) => !resource.is_empty() && !field.is_empty() && !field.contains('.'),
-            None => resource == LIST_ITEM.text(),
+            Some(field) => !owner.is_empty() && !field.is_empty() && !field.contains('.'),
+            None => owner == LIST_ITEM.text(),
         };
         if !is_known_form {
-            bail!(r#"'{text}' is not a source: "Resource.field", "item" or "item.field""#);
+            bail!(r#"'{text}' is not a source: "BagViewModel.weight", "item" or "item.field""#);
         }
         Ok(Self {
-            resource: StringId::new(resource),
+            owner: StringId::new(owner),
             field: field.unwrap_or_default().to_owned(),
         })
     }
@@ -124,7 +125,7 @@ impl FieldValue for UiBinding {
             value.contains("from"),
             value.members().len(),
         ) else {
-            bail!(r#"expected {{"to": "Text.args.ammo", "from": "PlayerAmmo.current"}}"#);
+            bail!(r#"expected {{"to": "Text.args.ammo", "from": "AmmoViewModel.current"}}"#);
         };
         Ok(Self {
             to: to.parse()?,

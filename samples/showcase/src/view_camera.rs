@@ -1,5 +1,4 @@
-//! Films a level from the places listed on the camera and glides from one to the next. The screen lists the views and
-//! picks one with `camera_view.choose`.
+//! The Model of the views of a level: the camera films from one of the places listed on it and glides to the next.
 
 use plana_core::angle::Degrees;
 use plana_core::asset_path::UiScreenPath;

@@ -5,6 +5,7 @@ use std::ops::Deref;
 
 use plana_core::string_id::StringId;
 use plana_gameplay::game::GameTypes;
+use plana_world::entity::EntityId;
 use plana_world::{Component, Reflect};
 
 pub(super) const MOST_STARS: u32 = 5;
@@ -50,7 +51,7 @@ pub struct HeroLine {
 /// UI showcase: what a character is and can do; it goes on the entity that also has the 3D model
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Hero {
-    /// Place in the list, from 0
+    /// Lower comes first in the list
     pub order: u32,
     /// Its texts are the keys hero.<Name> and hero.<Name>.title, its picture heroes/<Name>
     pub name: StringId,
@@ -174,6 +175,16 @@ impl<'a, H: Deref<Target = Hero>> HeroParty<'a, H> {
     pub(super) fn holder_of(&self, kind: StringId) -> Option<usize> {
         self.heroes.iter().position(|hero| hero.gear == kind)
     }
+}
+
+/// The hero at this place in the list, counted from 0.
+pub(super) fn find_hero_at<'a>(
+    place: u32,
+    heroes: impl Iterator<Item = (EntityId, &'a Hero)>,
+) -> Option<EntityId> {
+    let mut heroes: Vec<_> = heroes.collect();
+    heroes.sort_by_key(|(_, hero)| hero.order);
+    heroes.get(place as usize).map(|(entity, _)| *entity)
 }
 
 impl HeroParty<'_, &mut Hero> {

@@ -15,7 +15,7 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect};
 
-use super::hero::{Hero, HeroLine};
+use super::hero::{Hero, HeroLine, find_hero_at};
 use super::hero_view_model::{HeroSelection, HeroTab, PAGE, use_hero_buttons};
 use super::ui_pages::UiPages;
 use super::workbench_view_3d::film_bench;
@@ -85,8 +85,8 @@ pub(crate) fn film_hero(
     let Some(view) = views.find(|view| view.tab == selection.tab).cloned() else {
         return;
     };
-    let hero = heroes.iter().find(|(_, hero)| hero.order == selection.hero);
-    let Some(stage) = hero.and_then(|(hero, _)| Some(places.get(hero)?.position)) else {
+    let hero = find_hero_at(selection.hero, heroes.iter());
+    let Some(stage) = hero.and_then(|hero| Some(places.get(hero)?.position)) else {
         return;
     };
 
@@ -109,31 +109,32 @@ pub(crate) fn film_hero(
     focus.focus_distance_m = sight.length();
 }
 
-/// The voice line that the hero reads now.
+/// The voice line that the chosen hero reads now.
 fn line_of<'a>(hero: &'a Hero, selection: &HeroSelection) -> Option<&'a HeroLine> {
-    if hero.order != selection.hero || selection.tab != HeroTab::Record {
-        return None;
-    }
-    hero.lines.get(selection.line as usize)
+    let line = hero.lines.get(selection.line as usize);
+    line.filter(|_| selection.tab == HeroTab::Record)
 }
 
 fn act_hero(
     time: Res<FixedTime>,
     selection: Res<HeroSelection>,
-    mut heroes: Query<(&Hero, &HeroFace, &mut Transform, &mut Expression)>,
+    mut heroes: Query<(EntityId, &Hero, &HeroFace, &mut Transform, &mut Expression)>,
 ) {
-    for (hero, acting, mut place, face) in &mut heroes {
+    let all = heroes.iter().map(|(entity, hero, ..)| (entity, hero));
+    let chosen = find_hero_at(selection.hero, all);
+    for (entity, hero, acting, mut place, face) in &mut heroes {
+        let is_chosen = chosen == Some(entity);
         let blend = smoothing_blend(acting.follow_per_sec, time.delta_sec);
-        let [happy, relaxed, sad, surprised] = line_of(hero, &selection)
-            .map_or([0.0, acting.smile, 0.0, 0.0], |line| {
-                [line.happy, line.relaxed, line.sad, line.surprised]
-            });
+        let line = line_of(hero, &selection).filter(|_| is_chosen);
+        let [happy, relaxed, sad, surprised] = line.map_or([0.0, acting.smile, 0.0, 0.0], |line| {
+            [line.happy, line.relaxed, line.sad, line.surprised]
+        });
         face.happy_weight = face.happy_weight.lerp(happy, blend);
         face.relaxed_weight = face.relaxed_weight.lerp(relaxed, blend);
         face.sad_weight = face.sad_weight.lerp(sad, blend);
         face.surprised_weight = face.surprised_weight.lerp(surprised, blend);
 
-        let turn = if hero.order == selection.hero {
+        let turn = if is_chosen {
             selection.turn
         } else {
             Degrees(0.0)
@@ -151,8 +152,10 @@ fn greet_hero(
     mut heroes: Query<(EntityId, &Hero, &mut HeroGreeting)>,
     mut montages: Sender<AnimationMontageRequest>,
 ) {
-    for (entity, hero, greeting) in &mut heroes {
-        let is_on_stage = pages.shows(PAGE) && hero.order == selection.hero;
+    let all = heroes.iter().map(|(entity, hero, _)| (entity, hero));
+    let chosen = find_hero_at(selection.hero, all);
+    for (entity, _, greeting) in &mut heroes {
+        let is_on_stage = pages.shows(PAGE) && chosen == Some(entity);
         if is_on_stage && !greeting.on_stage {
             montages.send(AnimationMontageRequest {
                 target: entities.make_ref(entity),

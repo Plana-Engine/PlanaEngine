@@ -1,4 +1,5 @@
-//! The ViewModel of the scanner: what its button does and the values that are shown. The Model is `scan`.
+//! The ViewModel of the scanner, a heads-up display over the running game: what its button does and the values that are
+//! shown. The Model is `scan`.
 
 use plana_core::angle::Radians;
 use plana_core::math::{Vec2, WorldPosition};
@@ -11,7 +12,7 @@ use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, ResMut};
 use plana_world::{Reflect, ViewModel};
 
-use super::scan::{Scan, ScanTarget, ScanView, update_scan};
+use super::scan::{PAGE, Scan, ScanTarget, ScanView, update_scan};
 use super::ui_pages::UiPages;
 
 /// The compass tape in content/ui/ui_showcase/scan_hud.ui.json has this many pixels for each degree.
@@ -30,7 +31,7 @@ fn use_scan_buttons(
     cameras: Query<&ScanView>,
     mut scan: ResMut<Scan>,
 ) {
-    let Some(view) = cameras.first().filter(|_| pages.shows("scan")) else {
+    let Some(view) = cameras.first().filter(|_| pages.shows(PAGE)) else {
         return;
     };
     for ScanAction::TakeHit in actions.iter() {
@@ -66,7 +67,6 @@ pub struct ScanLockViewModel {
     pub name_key: String,
     pub note_key: String,
     pub fill: String,
-    pub percent: String,
 }
 
 /// UI showcase: where the camera looks
@@ -151,7 +151,6 @@ fn scan_lock_view_model(cameras: Query<&ScanView>, scan: Res<Scan>) -> ScanLockV
         },
         name_key,
         fill: percent(read_part),
-        percent: percent_number(read_part),
     }
 }
 
