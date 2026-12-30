@@ -46,6 +46,8 @@ pub struct LightOrder {
     pub sorted: Vec<u32>,
     /// By index in the scene.
     pub places: Vec<u32>,
+    /// The far lights stand before it.
+    pub first_near: u32,
     pub first_with_source: u32,
     pub first_rect: u32,
 }
@@ -65,7 +67,18 @@ impl LightOrder {
             first_rect: first(LightKind::Rect),
             sorted,
             places,
+            first_near: 0,
         }
+    }
+
+    /// Makes room for the far lights of the scene.
+    fn stand_after(&mut self, far_count: u32) {
+        for place in &mut self.places {
+            *place += far_count;
+        }
+        self.first_near += far_count;
+        self.first_with_source += far_count;
+        self.first_rect += far_count;
     }
 
     /// Turns the lights that instances name as in the scene into those of the GPU.
@@ -118,13 +131,15 @@ impl LocalLights {
             beams: Vec::new(),
             atlas_resolution: scene.local_light_settings.shadow_atlas_resolution,
         };
-        let sorted: Vec<_> = placed
-            .order
-            .sorted
-            .iter()
-            .map(|&index| &scene.local_lights[index as usize])
-            .collect();
         let view = camera.camera_relative_view();
+        let shape = ClusterView::of_camera(camera);
+        let far = scene.far_lights.iter();
+        let mut sorted: Vec<_> = far
+            .filter(|light| sphere_of(light, camera, &view).is_in_view(&shape))
+            .collect();
+        placed.order.stand_after(sorted.len() as u32);
+        let near = placed.order.sorted.iter();
+        sorted.extend(near.map(|&index| &scene.local_lights[index as usize]));
         for &light in &sorted {
             placed.add(light, camera, &view, slots);
         }
@@ -166,10 +181,6 @@ impl LocalLights {
             rect_size_and_source: [0.0, 0.0, 0.0, light.source_area_m2],
             ..Default::default()
         };
-        let mut sphere = Sphere {
-            center: position,
-            radius_m: range_m,
-        };
         let across = light.right - direction * light.right.dot(direction);
         let right = safe_normalize(across, Vec3::X);
         match &light.shape {
@@ -184,7 +195,6 @@ impl LocalLights {
                 let cookie = slots.texture(spot.cookie_texture.as_ref()).unwrap_or(0.0);
                 gpu.cookie_right_and_texture = right.extend(cookie).to_array();
                 gpu.ies_profile[0] = slots.texture(spot.light_profile.as_ref()).unwrap_or(0.0);
-                sphere = Sphere::around_cone(position, direction, range_m, spot.outer_cone_radians);
                 if spot.toon_key_light && self.toon_key_light.is_none() {
                     self.toon_key_light = Some(self.lights.len() as u32);
                 }
@@ -204,9 +214,8 @@ impl LocalLights {
                 ];
             }
         }
-        sphere.center = view.transform_point3(sphere.center);
         self.lights.push(gpu);
-        self.spheres.push(sphere);
+        self.spheres.push(sphere_of(light, camera, view));
     }
 
     /// Those with shadows, the ones that are large in the picture first.
@@ -344,6 +353,7 @@ impl LocalLights {
         globals.cluster_slices = grid.slices;
         globals.cluster_z_params = [clusters.z_scale, clusters.z_bias, 0.0, 0.0];
         globals.local_light_count = self.lights.len() as u32;
+        globals.first_near_light = self.order.first_near;
         globals.first_light_with_source = self.order.first_with_source;
         globals.first_rect_light = self.order.first_rect;
         if let Some(light) = self.toon_key_light {
@@ -354,6 +364,24 @@ impl LocalLights {
             globals.local_shadow_atlas_texel = 1.0 / resolution as f32;
         }
     }
+}
+
+/// Around what a light reaches, in the space of the view.
+fn sphere_of(light: &LocalLight, camera: &Camera, view: &Mat4) -> Sphere {
+    let position = light.position.offset_from(camera.world_origin).as_vec3();
+    let radius_m = light.range_m.max(0.01);
+    let mut sphere = match &light.shape {
+        LocalLightShape::Spot(spot) => {
+            let direction = safe_normalize(light.direction, Vec3::NEG_Z);
+            Sphere::around_cone(position, direction, radius_m, spot.outer_cone_radians)
+        }
+        _ => Sphere {
+            center: position,
+            radius_m,
+        },
+    };
+    sphere.center = view.transform_point3(sphere.center);
+    sphere
 }
 
 /// Larger for a light that reaches farther and is nearer to the camera.

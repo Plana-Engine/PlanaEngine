@@ -190,6 +190,8 @@ impl Runtime {
         let objects = far.objects.into_iter();
         let objects = objects.filter(|object| mesh_of(object).as_ref().is_some_and(is_cooked));
         request.more_objects.extend(objects);
+        request.far_lights = far.lights;
+        request.light_glows = far.glows;
         let coming = far.coming.into_iter().filter(is_cooked);
         request.coming_meshes.extend(coming);
     }
