@@ -6,12 +6,16 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_gameplay::game::Game;
 use plana_platform::disk::{path_text, real_path};
 use plana_platform::known_games::{find_project_file, project_file_name};
 use plana_platform::pak::PACKAGE_DATA_FOLDER_NAME;
 use plana_platform::process::{executable_folder, run};
+use plana_runtime::asset_cooking::find_cooker;
+use plana_runtime::config::RuntimeConfig;
 use plana_runtime::game_build::{OutsideBuild, find_checkout, outside_library};
 use plana_runtime::game_library::library_file_name;
+use plana_runtime::runtime::Runtime;
 
 use crate::engine_parts::EngineParts;
 use crate::game::{GameFolder, build_outside_game};
@@ -70,14 +74,17 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
 
     log::info!("Compressing the textures of '{name}'");
     let game_content = game.path.join("content");
-    let built_game = Path::new("samples").join(name).join("content");
     // An installed engine has its content, and that of its samples, only cooked and compressed.
     let is_installed = checkout.is_none();
     for (content, built, is_only_cooked) in [
-        (&engine.content, Path::new("content"), is_installed),
-        (&game_content, &built_game, is_installed && !game.is_outside),
+        (&engine.content, build.join("content"), is_installed),
+        (
+            &game_content,
+            build_of_content(&build, game),
+            is_installed && !game.is_outside,
+        ),
     ] {
-        let cooked = build.join(built).join("cooked");
+        let cooked = built.join("cooked");
         if is_only_cooked {
             copy_folder(&content.join("cooked"), &cooked, |_| true)?;
             continue;
@@ -88,14 +95,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
         cook.arg("--compress-textures");
         run_step(cook).context(path_text(content))?;
     }
-    log::info!("Compiling the shaders");
-    let mut compile = Command::new(plana);
-    compile
-        .arg("--cook-shaders")
-        .arg(build.join("shaders/cooked"));
-    compile.arg("--content-root").arg(&engine.content);
-    compile.arg("--game-content-root").arg(&game_content);
-    run_step(compile).context("the shaders were not compiled")?;
+    prepare_in_engine(&plana, game, &engine, &build)?;
 
     let mut pack = Command::new(&cooker);
     pack.arg("--package").arg(&game.path);
@@ -116,6 +116,59 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     check.arg("--content-check").current_dir(&output);
     run_step(check).context("the package does not run")?;
     log::info!("The package of '{name}' is in {}", path_text(&output));
+    Ok(())
+}
+
+/// What only the engine itself can make: the shaders and the far views.
+fn prepare_in_engine(
+    plana: &Path,
+    game: &GameFolder,
+    engine: &EngineParts,
+    build: &Path,
+) -> Result<()> {
+    log::info!("Compiling the shaders");
+    let mut compile = Command::new(plana);
+    compile
+        .arg("--cook-shaders")
+        .arg(build.join("shaders/cooked"));
+    compile.arg("--content-root").arg(&engine.content);
+    compile
+        .arg("--game-content-root")
+        .arg(game.path.join("content"));
+    run_step(compile).context("the shaders were not compiled")?;
+
+    let mut far_views = Command::new(plana);
+    far_views.arg("--game").arg(&game.path);
+    far_views.arg("--cook-far-views").arg(build);
+    run_step(far_views).context("the far views were not made")
+}
+
+/// Where a build has the content of the game.
+pub fn build_of_content(build: &Path, game: &GameFolder) -> PathBuf {
+    build
+        .join("samples")
+        .join(&game.project.name)
+        .join("content")
+}
+
+/// `build` holds the cooked content of the engine, `game_content` that of the game.
+pub fn cook_far_views(
+    config: RuntimeConfig,
+    game: Option<Box<dyn Game>>,
+    build: &Path,
+    game_content: &Path,
+) -> Result<()> {
+    let cooker = find_cooker().ok_or_else(|| missing("plana_cooker"))?;
+    let manifests = [&build.join("content"), game_content]
+        .map(|content| path_text(&content.join("cooked/asset_manifest.json")));
+    let config = RuntimeConfig {
+        asset_manifests: manifests.into(),
+        hot_reload: false,
+        ..config
+    };
+    let count =
+        Runtime::new(config, game)?.cook_far_views(&cooker, &game_content.join("cooked"))?;
+    log::info!("The far views need {count} meshes");
     Ok(())
 }
 

@@ -11,6 +11,8 @@ mod cooked_files;
 mod drawn_maps;
 mod engine_code_assets;
 mod errors;
+mod far_mesh;
+mod far_view;
 mod fbx;
 mod fracture;
 mod game_packages;

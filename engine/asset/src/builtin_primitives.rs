@@ -4,6 +4,8 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use plana_core::math::{Vec2, Vec3};
 
+use crate::format::{OctahedralNormal, OctahedralTangent, StaticVertex};
+
 pub const BOX_MESH_PATH: &str = "engine://primitives/box";
 pub const SPHERE_MESH_PATH: &str = "engine://primitives/sphere";
 pub const PLANE_MESH_PATH: &str = "engine://primitives/plane";
@@ -35,6 +37,24 @@ pub struct PrimitiveVertex {
     pub position: Vec3,
     pub normal: Vec3,
     pub uv: Vec2,
+}
+
+impl PrimitiveVertex {
+    /// As the GPU gets it.
+    pub fn packed(&self) -> StaticVertex {
+        let normal = self.normal.normalize();
+        let axis = if normal.y.abs() < 0.99 {
+            Vec3::Y
+        } else {
+            Vec3::X
+        };
+        StaticVertex {
+            position: self.position.to_array(),
+            normal: OctahedralNormal::new(normal),
+            tangent: OctahedralTangent::new(axis.cross(normal).normalize().extend(1.0).to_array()),
+            uv0: self.uv.to_array(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]

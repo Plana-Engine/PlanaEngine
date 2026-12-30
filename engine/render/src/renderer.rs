@@ -346,6 +346,7 @@ impl Renderer {
         };
         let view = FrameView::new(scene, self.targets.size, None);
         let camera = view.camera;
+        self.assets.free_meshes(&scene.gone_meshes);
         let freed_indices = self
             .assets
             .begin_frame(&self.gpu, &scene.material_overrides);

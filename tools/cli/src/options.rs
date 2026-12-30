@@ -70,6 +70,10 @@ pub struct DevelopmentOptions {
     /// Only compile the shaders of the engine and of the game's materials into this folder, for a package
     #[arg(long, value_name = "DIR", help_heading = CONTENT)]
     pub cook_shaders: Option<PathBuf>,
+    /// Only make what stands in the far view of the --game's large scenes, from the cooked content in this folder and
+    /// into it, for a package
+    #[arg(long, value_name = "DIR", requires = "game", help_heading = CONTENT)]
+    pub cook_far_views: Option<PathBuf>,
 
     /// Frames per second of a run without a window [default: the tick rate]. Another rate draws frames between ticks
     #[arg(long, value_name = "HZ", conflicts_with_all = ["window", "editor"], help_heading = FRAMES)]
@@ -162,7 +166,8 @@ impl DevelopmentOptions {
             || self.frame_rate.is_some()
             || self.draws_without_window()
             || self.agents.runs_on_request();
-        let has_no_frames = self.play.content_check || self.cook_shaders.is_some();
+        let has_no_frames =
+            self.play.content_check || self.cook_shaders.is_some() || self.cook_far_views.is_some();
         let shows_window = self.play.window || self.edit.editor;
         if has_no_frames || (runs_on_its_own && !shows_window) {
             PlatformMode::Headless
