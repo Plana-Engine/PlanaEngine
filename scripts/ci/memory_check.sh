@@ -9,6 +9,9 @@ target=x86_64-unknown-linux-gnu
 # These replace the flags of .cargo/config.toml. crash-handler takes over the start of threads from the sanitizer
 # unless it knows of it.
 export RUSTFLAGS="-Zsanitizer=address --cfg sanitizer_compat"
+# The tests that build a game do so with the compiler and the flags of everybody.
+stable=$(rustup show active-toolchain | cut --delimiter=' ' --fields=1)
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="env --unset=RUSTFLAGS RUSTUP_TOOLCHAIN=$stable"
 # Without a screen: the X11 libraries leak.
 unset DISPLAY
 
