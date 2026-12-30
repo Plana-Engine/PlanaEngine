@@ -10,6 +10,7 @@ test = false
 
 [dependencies]
 bytemuck.workspace = true
+flate2 = "1.1"
 log.workspace = true
 # Recast and Detour.
 navmesh-rs = { version = "0.2.6", default-features = false, features = ["std", "tilecache", "polyref64"] }

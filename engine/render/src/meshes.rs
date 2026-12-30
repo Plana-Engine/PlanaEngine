@@ -72,6 +72,7 @@ impl MeshPlaces {
             }
         });
         let (center, radius_m) = bounding_sphere(mesh, submesh);
+        let past_center = |corner: [f32; 3]| (Vec3::from(corner) - center).abs();
         MeshPart {
             lods,
             lod_count,
@@ -91,6 +92,7 @@ impl MeshPlaces {
             material_index: submesh.material_slot,
             center,
             radius_m,
+            half_sides: past_center(submesh.bounds_min).max(past_center(submesh.bounds_max)),
             meters_per_uv: mesh.meters_per_uv.get(submesh_index).copied().flatten(),
         }
     }

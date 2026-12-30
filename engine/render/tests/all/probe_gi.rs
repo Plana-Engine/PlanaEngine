@@ -13,8 +13,8 @@ use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::gpu_types::GI_MAX_RAYS_PER_PROBE;
 use plana_render::probe_grids::{
-    DueProbe, ProbeGrid, ProbeSchedule, ProbeUpdate, count_settle_frames, history_weight_of_update,
-    round_rays_per_probe,
+    AxisBox, DueProbe, ProbeGrid, ProbeSchedule, ProbeUpdate, count_settle_frames,
+    history_weight_of_update, round_rays_per_probe,
 };
 use plana_render::scene::{
     BuiltinMesh, GiGrid, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
@@ -278,6 +278,32 @@ fn a_picture_with_changed_surface_code_keeps_the_light_that_was_gathered() {
     rooms.renderer.forget_light_probes();
     let gathered_anew = rooms.draw_settled(&scene);
     assert!(mean_difference(&green, &gathered_anew) < 0.002);
+    assert_no_complaints();
+}
+
+#[test]
+fn a_still_picture_waits_for_no_probes_but_those_it_reads() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut scene = with_grids_of_games(two_rooms(LIT_ROOM_X));
+    let probes: u32 = GiGrid::OF_GAMES
+        .iter()
+        .map(|grid| grid.probe_counts.iter().product::<u32>())
+        .sum();
+    let of_all = count_settle_frames(probes, scene.post_process.gi.probes_per_frame);
+    let settled = rooms.draw_settled(&scene);
+    let frames = rooms.renderer.count_settle_frames(&scene);
+    assert!(frames * 3 < of_all, "{frames} of {of_all} frames");
+    rooms.renderer.forget_light_probes();
+    let later = rooms.draw(&scene, of_all);
+    let difference = mean_difference(&settled, &later);
+    assert!(difference < 0.002, "{difference}");
+
+    // The fog reads them everywhere in the air.
+    scene.volumetrics.enabled = true;
+    rooms.settle(&scene);
+    assert_eq!(rooms.renderer.count_settle_frames(&scene), of_all);
     assert_no_complaints();
 }
 
@@ -841,6 +867,57 @@ fn every_probe_gets_its_turn_those_in_view_sooner_and_new_ones_at_once() {
     assert_eq!(schedule.due().iter().filter(new).count(), 15);
     probes.sort_unstable();
     assert!(probes.windows(2).all(|pair| pair[0] < pair[1]));
+}
+
+#[test]
+fn a_still_picture_lights_only_the_probes_that_are_read() {
+    const PROBES: u32 = 300;
+    let read = [7, 8, 150, 299];
+    let mut schedule = ProbeSchedule::new(PROBES);
+    schedule.next_settling_frame(&read, &read, 3);
+    let due = |schedule: &ProbeSchedule| -> Vec<u32> {
+        schedule.due().iter().map(|due| due.probe).collect()
+    };
+    assert_eq!(due(&schedule), read);
+    for expected in [[299, 7, 8], [150, 299, 7], [8, 150, 299]] {
+        schedule.next_settling_frame(&[], &read, 3);
+        assert_eq!(due(&schedule), expected);
+    }
+    schedule.next_settling_frame(&[], &[], 3);
+    assert_eq!(schedule.due(), []);
+    assert!(!schedule.is_unlit(8));
+    assert_eq!(schedule.list_unlit().len(), 296);
+}
+
+#[test]
+fn a_surface_reads_the_probes_at_the_corners_of_its_cells() {
+    let grid = GiGrid {
+        probe_counts: [6, 4, 6],
+        spacing_m: 2.0,
+    };
+    // The memory of the grid does not begin at its first probe.
+    let camera = WorldPosition::new(7.0, 0.0, -30.0);
+    let probes = ProbeGrid::around(camera, &grid);
+    let first = probes.first_probe().offset_from(camera).as_vec3();
+    let marked = |center: Vec3, half_side_m: f32| {
+        let of = AxisBox {
+            center,
+            half_sides: Vec3::splat(half_side_m),
+        };
+        let mut is_read = vec![false; probes.probe_count() as usize];
+        probes.mark_read(camera, &of, 0.0, &mut is_read);
+        is_read
+    };
+    let in_cell = first + Vec3::new(3.0, 1.0, 5.0);
+    let is_read = marked(in_cell, 0.1);
+    assert_eq!(is_read.iter().filter(|is_read| **is_read).count(), 8);
+    let [wrap_x, wrap_y, wrap_z] = probes.wrap();
+    for (x, y, z) in [(1, 0, 2), (2, 1, 3)] {
+        let slot = (x + wrap_x) % 6 + 6 * ((y + wrap_y) % 4 + 4 * ((z + wrap_z) % 6));
+        assert!(is_read[slot as usize]);
+    }
+    assert!(marked(in_cell, 50.0).iter().all(|is_read| *is_read));
+    assert!(!marked(Vec3::Y * 100.0, 1.0).contains(&true));
 }
 
 fn with_grids_of_games(mut scene: RenderScene) -> RenderScene {

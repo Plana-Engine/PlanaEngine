@@ -2,7 +2,7 @@
 
 mod build;
 pub mod components;
-mod cooked;
+pub mod cooked;
 mod follow_paths;
 pub mod navigation_mesh;
 pub mod navigation_state;

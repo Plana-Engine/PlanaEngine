@@ -4,9 +4,7 @@ use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
 use plana_core::asset_path::ScenePath;
 use plana_core::bail;
-use plana_core::error::{Error, Result, ResultContext};
-use plana_core::files::Files;
-use plana_core::hash::hash_string64;
+use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::file_name;
@@ -24,6 +22,7 @@ use plana_world::scene::{SCHEMA_VERSION, load_scene_with, resolve_file_names};
 use plana_world::world::World;
 
 use super::Runtime;
+use super::cook_levels::find_cooked_navigation;
 use super::particle_edits::{EFFECT_SUFFIX, is_effect_file, parse_effect};
 use super::restore_save::restore_save;
 use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
@@ -301,8 +300,7 @@ impl Runtime {
     /// What the modules made from the scene before: bodies, marks on the ground, poses, particles, the light of
     /// probes and navigation.
     fn forget_derived_state(&mut self) {
-        let cooked = self.navigation_file(self.scene.path_or_empty());
-        let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
+        let cooked = find_cooked_navigation(self.files.clone(), self.scene.path_or_empty());
         if let Some(physics) = self.world.resource_mut::<PhysicsWorld>() {
             physics.reset();
         }
@@ -319,36 +317,10 @@ impl Runtime {
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             // Counts mesh versions from the start again, so that a replay in another engine agrees with it.
             *navigation = NavigationState::default();
-            if let Some(Ok(cooked)) = cooked {
+            if let Some(cooked) = cooked {
                 navigation.set_cooked_tiles(cooked);
             }
         }
-    }
-
-    fn navigation_file(&self, scene: &str) -> String {
-        format!(
-            "cooked://navigation/{:016x}/{:016x}.navmesh",
-            hash_string64(self.game_name().unwrap_or_default()),
-            hash_string64(scene)
-        )
-    }
-
-    /// Writes the navigation mesh of the open scene to its cooked file, which later loads start from.
-    pub fn bake_navigation(&self) -> Result<String> {
-        let scene = self.scene.path_or_empty();
-        let is_shared = scene.starts_with("engine://") || scene.starts_with("game://");
-        if !is_shared || scene.contains("://local/") {
-            return Err(Error::refused(
-                "navigation_bake needs a non-local engine or game scene",
-            ));
-        }
-        let navigation = self.world.resource::<NavigationState>();
-        let Some(mesh) = navigation.and_then(NavigationState::mesh) else {
-            bail!("navigation_bake needs a walkable NavigationSurface after sim_step");
-        };
-        let path = self.navigation_file(scene);
-        self.files.write_bytes(&path, &mesh.cook())?;
-        Ok(path)
     }
 
     /// The mesh that stood while the scene was edited does not fit the edits: the first tick played builds it again.

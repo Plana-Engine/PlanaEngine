@@ -10,7 +10,7 @@ use crate::instances::{InstanceSource, Instances, Sight, SingleDraw};
 use crate::local_lights::LocalLights;
 use crate::passes::particles::{ParticleSource, transparent_items};
 use crate::passes::precipitation::{Drops, falling_drops};
-use crate::passes::probe_gi::ProbeGi;
+use crate::passes::probe_gi::{ProbeGi, ProbesFirst};
 use crate::passes::rect_light_visibility::RectLightVisibility;
 use crate::passes::screen_occlusion::ScreenOcclusion;
 use crate::passes::screen_reflections::ScreenReflections;
@@ -241,8 +241,12 @@ impl Frame<'_> {
         if let Some(rays) = world.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
             let probe_gi = &mut rays.probe_gi;
             let camera = Frustum::new(&view.view_projection);
-            let seen_first = (!settles_light).then_some(&camera);
-            gi_grid_count = probe_gi.place(gpu, &mut self.encoder, scene, seen_first);
+            let first = if settles_light {
+                ProbesFirst::ReadBy(&instances.boxes)
+            } else {
+                ProbesFirst::InView(&camera)
+            };
+            gi_grid_count = probe_gi.place(gpu, &mut self.encoder, scene, first);
             needed_light_frames = probe_gi.settle_frames(scene);
             self.settled_light
                 .check(scene, &instances, self.assets.materials.revision);

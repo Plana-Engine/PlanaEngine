@@ -1,6 +1,7 @@
 mod capture;
 mod changed_files;
 mod content_check;
+mod cook_levels;
 mod frame;
 mod frame_times;
 mod graphics;

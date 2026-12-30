@@ -60,6 +60,7 @@ const LOAD_M: f64 = 384.0;
 const UNLOAD_M: f64 = 448.0;
 /// NPCs find their way this near. All that touches the ground there is in the world.
 const NAVIGATION_REACH_M: f64 = STILL.in_at_once_m - 16.0;
+const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 /// A still thing that the game carried away leaves its cell.
 const CARRIED_AWAY_M: f64 = 1.0;
 
@@ -216,7 +217,11 @@ fn find_viewers(world: &World, play_began: bool) -> Vec<DVec3> {
 }
 
 /// Where NPCs find their way in a level that is not whole. `None` while everything stays as it is.
-pub(crate) fn find_navigation_area(world: &World, play_began: bool) -> Option<NavigationArea> {
+pub(crate) fn find_navigation_area(
+    world: &World,
+    origin: WorldPosition,
+    play_began: bool,
+) -> Option<NavigationArea> {
     let places = find_viewers(world, play_began).into_iter();
     let around: Vec<_> = places
         .map(|place| WorldPosition::default() + place)
@@ -224,6 +229,7 @@ pub(crate) fn find_navigation_area(world: &World, play_began: bool) -> Option<Na
     (!around.is_empty()).then_some(NavigationArea {
         around,
         reach_m: NAVIGATION_REACH_M,
+        origin,
     })
 }
 
@@ -259,6 +265,14 @@ impl DividedLevel {
 
     pub fn is_whole(&self) -> bool {
         self.units.is_empty()
+    }
+    /// Near the middle of the level, on a coarse grid, so that it stays when the level is edited. `None` for a level
+    /// that stays whole.
+    pub fn navigation_origin(&self) -> Option<WorldPosition> {
+        let still = self.units.iter().filter(|unit| !unit.moves);
+        let level = still.map(|unit| unit.bounds).reduce(Bounds::joined_with)?;
+        let middle = (level.center() / NAVIGATION_ORIGIN_GRID_M).round() * NAVIGATION_ORIGIN_GRID_M;
+        Some(WorldPosition::default() + middle)
     }
     pub fn parked(&self) -> impl Iterator<Item = &Rc<ParkedEntities>> {
         self.units.iter().filter_map(|unit| unit.parked.as_ref())

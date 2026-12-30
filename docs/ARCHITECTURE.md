@@ -323,7 +323,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   - 무엇을 합칠지는 실행 중인 엔진이 레벨을 나누면서 정하고, 쿠커(`far_mesh.rs`)가 뒤에서 만듭니다.
     에셋 키가 내용의 해시(`<씬 경로>/far/<해시>`)라서, 레벨을 고치면 바뀐 셀과 블록만 다시 만듭니다.
     다 만들 때까지는 먼 곳이 비어 보입니다.
-  - 패키지에는 모든 큰 씬의 것을 미리 만들어 넣고(`--cook-far-views`), 빠진 것이 있으면 패키지의 content check가 실패합니다.
+  - 패키지에는 모든 큰 씬의 것을 미리 만들어 넣고(`--cook-levels`), 빠진 것이 있으면 패키지의 content check가 실패합니다.
   - 빠진 셀의 조명은 그림자와 빛줄기 없이 표면만 비추고(`RenderScene::far_lights`), 자기 범위의 64배 거리에서 사라집니다.
     레이가 맞은 곳은 비추지 않습니다: 그곳의 셰이더는 모든 광원을 하나씩 계산하기 때문입니다.
     `SourceMesh`가 1 m 이하인 광원은 그 메시 대신 빛나는 점(`LightGlow`)으로, 1픽셀보다 작아져도 보입니다.
@@ -363,6 +363,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   쿠커가 조각, 볼록 껍질, 조각끼리 맞닿은 관계, 부서진 면을 미리 만들고, 게임 중에는 메시를 자르지 않습니다.
   닫히지 않은 모델도 되도록 거리 격자로 속을 채운 모양을 잘라 단면을 얻고, 겉면은 원래 삼각형을 나눠 씁니다.
   통처럼 속이 빈 모델은 벽 두께 `wall_thickness_m`을 함께 적습니다.
+  조각의 충돌 모양은 물체가 나타날 때 다른 스레드가 만들어 두어, 첫 타격이 기다리지 않습니다.
   고정된 물체는 맞은 조각이 떨어지고, 바닥에 이어지지 않게 된 나머지는 한 덩어리로 쓰러집니다.
   움직이는 물체는 통째로 부서집니다.
   엔티티는 조각 수와 관계없이 하나이고, 상태는 떨어진 조각의 번호(`BreakableRuntime`)뿐이라 저장과 복제가 작습니다.
@@ -371,8 +372,11 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   무게를 견디지 못해 휘거나 무너지는 계산은 하지 않습니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacle`로 따로 둡니다.
   Recast와 Detour를 Rust로 옮긴 `navmesh-rs`를 씁니다(`rerecast`에는 길 찾기와 장애물이 없음).
-  첫 메시는 그 틱에 바로 굽고, `NavigationRebuildRequest`는 바뀐 타일만 뒤에서 구워 다음 틱에 바꿉니다.
-  셀로 나뉜 레벨에서는 플레이어와 카메라 둘레 208 m에만 메시가 있습니다: 그들이 16 m 움직일 때마다 바뀐 타일만 백그라운드에서 굽고, 언제 끝나든 1초 뒤의 정해진 틱에 바꿉니다.
+  패키지에는 모든 씬의 타일을 미리 구워 넣습니다(`--cook-levels`, `cook_levels.rs`): 약 120 m 사각형마다 압축한 파일 하나입니다.
+  타일마다 원본 삼각형의 해시가 있어서, 벽이 부서지거나 레벨을 고쳐 달라진 타일만 실행 중에 굽습니다.
+  미리 구운 타일과 실행 중에 구운 타일은 같습니다: 삼각형은 엔티티의 uuid 순서이고, 메시의 원점은 플레이어의 위치가 아니라 레벨이 정합니다.
+  첫 메시는 그 틱에 바로 만들고, `NavigationRebuildRequest`는 바뀐 타일만 뒤에서 구워 다음 틱에 바꿉니다.
+  셀로 나뉜 레벨에서는 플레이어와 카메라 둘레 208 m에만 메시가 있습니다: 그들이 16 m 움직일 때마다 새 타일만 백그라운드에서 읽고, 언제 끝나든 1초 뒤의 정해진 틱에 바꿉니다.
   목적지가 그 밖이면 그쪽으로 갈 수 있는 데까지 가고, 메시가 늘어나면 이어서 갑니다.
   `NavigationAgent`는 위치를 옮기지 않고 `CharacterMoveInput`만 채웁니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
@@ -845,6 +849,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 로컬 전용 씬 검사 (`engine/content/local/`) | `plana --content-check` |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
+| 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템과 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
@@ -856,7 +861,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `plana --game <이름> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
-| 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
+| 내비게이션 미리 굽기 (패키지를 만들면 저절로 함) | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러와 런처 빌드 | `cargo build -p plana_launcher --profile shipping` |

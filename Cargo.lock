@@ -3334,6 +3334,7 @@ name = "plana_ai"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "log",
  "navmesh-rs",
  "plana_asset",
@@ -3559,6 +3560,7 @@ dependencies = [
  "plana_core",
  "plana_world",
  "rapier3d-f64",
+ "rayon",
 ]
 
 [[package]]

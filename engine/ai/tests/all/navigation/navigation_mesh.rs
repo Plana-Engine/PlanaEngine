@@ -1,7 +1,12 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use plana_ai::navigation::cooked::CookedTiles;
 use plana_ai::navigation::navigation_mesh::{
     NavigationMesh, NavigationMeshConfig, ObstacleBox, Reuse, Triangle,
 };
-use plana_core::error::ErrorCode;
+use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::math::Vec3;
 
 use super::{add_box, add_quad, boxes};
@@ -12,6 +17,56 @@ fn build(triangles: &[Triangle]) -> NavigationMesh {
 fn build_with(triangles: &[Triangle], reuse: Reuse) -> NavigationMesh {
     NavigationMesh::build(triangles, NavigationMeshConfig::default(), reuse).unwrap()
 }
+
+/// Cooked files in memory.
+#[derive(Default)]
+struct CookedFiles(Mutex<BTreeMap<String, Vec<u8>>>);
+impl Files for CookedFiles {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        let files = self.0.lock().unwrap();
+        files
+            .get(path)
+            .cloned()
+            .ok_or_else(|| Error::not_found(path))
+    }
+    fn write(&self, _: &str, _: &str) -> Result<()> {
+        unreachable!("tiles are not text")
+    }
+    fn list(&self, _: &str, _: &str) -> Vec<String> {
+        self.all().into_keys().collect()
+    }
+}
+impl CookedFiles {
+    fn all(&self) -> BTreeMap<String, Vec<u8>> {
+        self.0.lock().unwrap().clone()
+    }
+    fn has(&self, files: &BTreeMap<String, Vec<u8>>) -> bool {
+        self.all() == *files
+    }
+    fn tiles(self: &Arc<Self>) -> CookedTiles {
+        CookedTiles::new(self.clone(), "level/".to_owned())
+    }
+    fn cook(self: &Arc<Self>, level: &[Triangle], obstacles: &[ObstacleBox]) {
+        let write = |path: &str, bytes: &[u8]| {
+            self.0
+                .lock()
+                .unwrap()
+                .insert(path.to_owned(), bytes.to_vec());
+            Ok(())
+        };
+        let config = NavigationMeshConfig::default();
+        let cooked = self
+            .tiles()
+            .cook_triangles(level, &config, obstacles, &write);
+        cooked.unwrap();
+    }
+    fn with_each(&self, change: impl Fn(&[u8]) -> Vec<u8>) -> Arc<Self> {
+        let files = self.all().into_iter();
+        let changed = files.map(|(path, bytes)| (path, change(&bytes)));
+        Arc::new(Self(Mutex::new(changed.collect())))
+    }
+}
+
 fn small_tiles() -> NavigationMeshConfig {
     NavigationMeshConfig {
         tile_size_cells: 32,
@@ -52,15 +107,21 @@ fn tiles_keep_seams_connected_and_reuse_only_unchanged_inputs() {
     let way = initial.find_path(from, to);
     assert!((path_length(&way) - 32.0).abs() < 0.1);
 
-    let cooked = initial.cook();
+    let files = Arc::new(CookedFiles::default());
+    files.cook(&level, &[]);
+    assert_eq!(files.all().len(), 2);
+    let cooked = files.tiles();
     let loaded = build_with(&level, Reuse::Cooked(&cooked));
     assert_eq!(loaded.rebuilt_tile_count(), 0);
     assert_eq!(loaded.find_path(from, to), way);
-    assert!(loaded.cook() == cooked);
-    let mut damaged = cooked.clone();
-    *damaged.last_mut().unwrap() ^= 1;
-    for unusable in [&damaged[..], &cooked[..20], &cooked[..3], &[]] {
-        let recovered = build_with(&level, Reuse::Cooked(unusable));
+    let damage = |bytes: &[u8]| {
+        let mut damaged = bytes.to_vec();
+        *damaged.last_mut().unwrap() ^= 1;
+        damaged
+    };
+    let cut = |size: usize| files.with_each(|bytes| bytes[..size].to_vec());
+    for unusable in [files.with_each(damage), cut(20), cut(3), cut(0)] {
+        let recovered = build_with(&level, Reuse::Cooked(&unusable.tiles()));
         assert_eq!(recovered.rebuilt_tile_count(), 6);
     }
     let resized = NavigationMesh::build(&level, small_tiles(), Reuse::Cooked(&cooked)).unwrap();
@@ -252,12 +313,18 @@ fn obstacles_cover_many_tiles_and_leave_the_original_mesh_when_they_go() {
     assert_eq!(blocked.rebuilt_tile_count(), base.tile_count());
     assert_eq!(blocked.tile_count(), 0);
     assert!(!has_way(&blocked, from, to));
-    let cooked = blocked.cook();
-    assert!(cooked.len() > base.cook().len());
-    let loaded = build_with(&level, Reuse::Cooked(&cooked));
+    let files = Arc::new(CookedFiles::default());
+    let size = || files.all().values().map(Vec::len).sum::<usize>();
+    files.cook(&level, &[]);
+    let size_without_obstacles = size();
+    files.cook(&level, &everywhere());
+    assert!(size() > size_without_obstacles);
+    let cooked = files.all();
+    let loaded = build_with(&level, Reuse::Cooked(&files.tiles()));
     assert_eq!(loaded.rebuilt_tile_count(), 0);
     assert_eq!(loaded.find_path(from, to), straight);
-    assert!(loaded.cook() == cooked);
+    files.cook(&level, &everywhere());
+    assert!(files.has(&cooked));
     assert_eq!(loaded.with_obstacles(everywhere()).unwrap().tile_count(), 0);
 
     let wall = blocked

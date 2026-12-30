@@ -184,6 +184,7 @@ fn sync_from_world<'w>(
         entities.local_peer(),
         &[
             &colliders,
+            &breakables,
             &transforms,
             &characters.movements,
             characters.steering.changes(),
@@ -199,8 +200,8 @@ fn sync_from_world<'w>(
         &mut runtimes,
     );
     let mut second_shapes = Vec::new();
-    let changed = changed.iter().flat_map(|&block| colliders.iter_in(block));
-    for (entity, collider, body, locked, sensor) in changed {
+    let of_changed = changed.iter().flat_map(|&block| colliders.iter_in(block));
+    for (entity, collider, body, locked, sensor) in of_changed {
         let is_enabled = collider.enabled
             && body.is_none_or(|body| body.enabled)
             && !simulation.breaking.broken.contains_key(&entity);
@@ -246,10 +247,23 @@ fn sync_from_world<'w>(
     let teleports = requests.teleports.take();
     simulation.teleport(teleports, &movables, &mut transforms, &mut runtimes);
     if time.delta_sec > 0.0 {
-        let velocities = requests.velocities.take();
-        simulation.set_velocities(velocities, &movables, &mut runtimes);
+        simulation.set_velocities(requests.velocities.take(), &movables, &mut runtimes);
     }
     physics.warn_of_second_shapes(second_shapes);
+    prepare_breakables(&mut physics, &changed, &breakables, &transforms);
+}
+
+fn prepare_breakables(
+    physics: &mut PhysicsWorld,
+    changed: &[EntityBlock],
+    breakables: &Query<(EntityId, &'static Mesh, &'static BreakableRuntime)>,
+    transforms: &Query<&'static mut Transform>,
+) {
+    for (entity, mesh, _) in changed.iter().flat_map(|&block| breakables.iter_in(block)) {
+        if let Some(transform) = transforms.get(entity) {
+            physics.prepare_to_break(entity, mesh, transform.scale);
+        }
+    }
 }
 
 /// The characters and the ragdolls that some of them have become.
