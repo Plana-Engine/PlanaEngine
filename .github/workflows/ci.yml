@@ -43,8 +43,8 @@ concurrency:
 # job succeeded or was skipped.
 #   pull request   Lint, and Clippy on Linux, which also compiles every file
 #   merge queue    Lint, and Clippy and all tests on Linux and Windows, with the coverage of the changed lines
-#   push to main   Lint; the merge queue tested the same commit. When a manifest changed, the tests are also built, to
-#                  save the built crates of others
+#   push to main   Lint; the merge queue tested the same commit. When a manifest or the parts of the tests changed,
+#                  the tests are also built, to save the built crates of others
 #   nightly        everything, the drawing tests on Windows too, mutation testing, the memory check and random plays
 jobs:
   changes:
@@ -125,7 +125,9 @@ jobs:
             # Not the commit before: GitHub skips the runs of pushes that wait while another runs.
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha')
-            if git diff --quiet "$last" HEAD -- '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo; then linux=false; tests=false; fi
+            # This file and test.sh say which caches there are.
+            if git diff --quiet "$last" HEAD -- '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo \
+              .github/workflows/ci.yml scripts/ci/test.sh; then linux=false; tests=false; fi
           fi
           if [ -n "$BASE_SHA" ]; then
             changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
