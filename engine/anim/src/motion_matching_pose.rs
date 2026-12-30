@@ -742,14 +742,20 @@ fn steer_toward_goal(
     let arrive_at_clip_sec = motion
         .commitment
         .map_or(0.0, |chosen| chosen.arrive_at_clip_sec);
-    let ahead_sec = settings
-        .min_steer_sec
-        .max((arrive_at_clip_sec - at.time_sec) / playback);
+    let (ahead_sec, max_deg_per_sec) = if goal.travel_rad.is_some() && goal.speed_mps > 0.0 {
+        (settings.aim_steer_sec, settings.aim_steer_deg_per_sec)
+    } else {
+        let arrives_in_sec = (arrive_at_clip_sec - at.time_sec) / playback;
+        (
+            settings.min_steer_sec.max(arrives_in_sec),
+            settings.steer_deg_per_sec,
+        )
+    };
     let later = matching
         .database
         .root_at(at.clip, at.time_sec + ahead_sec * playback);
     let left_rad = wrap_signed_rad(goal.turn_rad - (later.yaw_rad - clip_yaw_rad));
-    let max_rate = settings.steer_deg_per_sec.to_radians();
+    let max_rate = max_deg_per_sec.to_radians();
     (left_rad / ahead_sec).clamp(-max_rate, max_rate) * item.playback_delta_sec
 }
 

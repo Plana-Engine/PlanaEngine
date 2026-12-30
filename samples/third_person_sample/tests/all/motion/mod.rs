@@ -12,7 +12,7 @@ use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
 use plana_core::input::KeyCode;
 use plana_core::json_object;
-use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition, yaw_rad_of};
+use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition, wrap_signed_rad, yaw_rad_of};
 use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_playtest::Held;
 use plana_render_extract::{FrameRequest, RenderExtractor};
@@ -177,6 +177,36 @@ fn an_aiming_motion_matching_player_runs_any_way_with_its_aim_clips_and_faces_th
     run(&mut session, RIGHT, 120);
     let animation = shown_animation(&session);
     assert!(!animation.contains("_Aim"), "{animation}");
+}
+
+#[test]
+fn a_player_that_circles_its_target_keeps_its_face_on_it() {
+    const NEAR_M: f64 = 3.0;
+    let mut session = follow_session();
+    start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 12.0], 0.0);
+    let target = session.at() + Vec3::new(0.0, 0.0, -NEAR_M as f32);
+    for (keys, most_deg) in [(&[][..], 15.0), (&[KeyCode::LeftShift][..], 30.0)] {
+        for tick in 0..150 {
+            let yaw_rad = yaw_rad_of(target.offset_from(session.at()).as_vec3());
+            session.set_camera(yaw_rad.to_degrees(), 15.0);
+            let player = session.player;
+            let world = session.world_and_edits().0;
+            let input = world.get_mut::<CharacterMoveInput>(player).unwrap();
+            input.facing_yaw_rad = Some(Radians(yaw_rad));
+            let held = Held {
+                stick: RIGHT,
+                keys,
+                ..Held::default()
+            };
+            session.hold(1, held);
+            let faces_rad = yaw_rad_of(session.place().forward());
+            let off_deg = wrap_signed_rad(yaw_rad - faces_rad).to_degrees().abs();
+            assert!(
+                tick < 60 || off_deg < most_deg,
+                "{keys:?} {tick}: {off_deg}"
+            );
+        }
+    }
 }
 
 /// The debug lines stay after the tick for which a picture that keeps them is asked.
