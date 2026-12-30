@@ -867,9 +867,9 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
+| 비싼 라이트, 이펙트, 메시, 머티리얼 찾기 (멈춘 한 순간을 하나씩 빼고 다시 그려 비교) | 에이전트의 `perf_costs` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
-| 비싼 라이트, 이펙트, 메시, 머티리얼 찾기 (멈춘 한 순간을 하나씩 빼고 다시 그려 비교) | 에이전트의 `perf_costs` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
