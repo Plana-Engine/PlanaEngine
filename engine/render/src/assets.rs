@@ -21,7 +21,7 @@ use crate::instances::{InstanceLists, pack_mesh_copy};
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshSize, MeshTargets};
 use crate::passes::sky_light::SkyTextures;
-use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
+use crate::scene::{MeshCopies, Poses, RenderScene, SkinnedBones};
 use crate::settings::EnvironmentSettings;
 use crate::textures::{TextureDetail, TextureTable, mip_choices, try_create_texture, upload};
 use crate::uploads::{UploadBudget, UploadPace, Uploads, Urgency};
@@ -86,10 +86,11 @@ impl GpuAssets {
     pub fn begin_frame(
         &mut self,
         gpu: &Gpu,
-        overrides: &Arc<MaterialOverrides>,
+        scene: &RenderScene,
         pace: UploadPace,
     ) -> Vec<Range<u32>> {
         self.frame += 1;
+        self.meshes.free(&mut self.geometry, &scene.gone_meshes);
         self.budget.begin_frame(pace);
         let freed_indices = self.geometry.begin_frame(gpu);
         self.copies.begin_frame(gpu);
@@ -106,7 +107,8 @@ impl GpuAssets {
         {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
-        self.materials.begin_frame(self.frame, overrides);
+        self.materials
+            .begin_frame(self.frame, &scene.material_overrides);
         self.textures.begin_frame();
         freed_indices
     }
@@ -344,10 +346,6 @@ impl GpuAssets {
             .and_then(|texture| self.textures.add(&texture));
         self.banks_in_use.push((Arc::clone(banks), index));
         index
-    }
-
-    pub fn free_meshes(&mut self, meshes: &[StringId]) {
-        self.meshes.free(&mut self.geometry, meshes);
     }
 
     /// `free_unused` frees what no frame draws from here on.

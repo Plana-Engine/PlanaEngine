@@ -221,6 +221,8 @@ def main(argv=None):
     report = FOLDER / "report.json"
     report.write_text(json.dumps({"samples": samples, "whole": whole}), encoding="utf-8")
     verdicts = judge(still_things, samples, whole)
+    left_out = (FOLDER / "engine.log").read_text(encoding="utf-8").count("is not drawn: ")
+    verdicts.append(("meshes that were not drawn", f"{left_out}", left_out == 0))
     print(f"playing {whole['replay']['tick_count']} ticks again", flush=True)
     told = play_again(plana, whole["replay"])
     end = told["result"]

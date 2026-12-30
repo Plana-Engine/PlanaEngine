@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -58,9 +59,28 @@ static STEPPERS: LazyLock<Mutex<ThreadPool>> = LazyLock::new(|| {
 /// second one is stepped in the common pool.
 fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
     match STEPPERS.try_lock() {
-        Ok(steppers) => steppers.install(|| rapier.step_with_events(&(), contacts)),
+        Ok(steppers) => run_in(&steppers, || rapier.step_with_events(&(), contacts)),
         Err(_) => rapier.step_with_events(&(), contacts),
     }
+}
+
+/// How long work in a pool takes before its threads are woken again.
+const WAKE_AGAIN_AFTER: Duration = Duration::from_millis(1);
+
+/// Runs work that blocks its thread until another thread of the pool did a part of it. Rayon may fail to wake a thread for
+/// a job that comes from within the pool, about once in a million times, and then nobody would ever do that part. A job
+/// from outside always wakes one.
+fn run_in(pool: &ThreadPool, work: impl FnOnce() + Send) {
+    let (done, is_done) = mpsc::channel::<()>();
+    pool.in_place_scope(|scope| {
+        scope.spawn(move |_| {
+            work();
+            drop(done);
+        });
+        while is_done.recv_timeout(WAKE_AGAIN_AFTER) == Err(RecvTimeoutError::Timeout) {
+            scope.spawn(|_| ());
+        }
+    });
 }
 
 /// What every body follows besides its own components.
