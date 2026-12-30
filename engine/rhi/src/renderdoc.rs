@@ -61,6 +61,14 @@ pub fn capture(file: &Path, draw: impl FnOnce() -> Result<()>) -> Result<PathBuf
              <plana program> <its options>`, or 'Launch Application' in RenderDoc",
         ));
     };
+    capture_with(api, file, draw)
+}
+
+fn capture_with(
+    api: &RENDERDOC_API_1_4_1,
+    file: &Path,
+    draw: impl FnOnce() -> Result<()>,
+) -> Result<PathBuf> {
     let template = file.to_str().and_then(|file| CString::new(file).ok());
     let template = template
         .ok_or_else(|| Error::invalid(format!("RenderDoc cannot write {}", file.display())))?;
@@ -111,5 +119,96 @@ fn newest_capture(api: &RENDERDOC_API_1_4_1) -> Result<PathBuf> {
         path.retain(|&letter| letter != 0);
         let path = String::from_utf8(path).map_err(|error| failed(error.to_string()))?;
         Ok(path.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::ffi::CStr;
+
+    use super::*;
+
+    thread_local! {
+        static FILE: RefCell<Vec<u8>> = RefCell::default();
+        static IS_RECORDING: Cell<bool> = Cell::default();
+        static WRITES: Cell<bool> = Cell::default();
+        static CAPTURES: Cell<u32> = Cell::default();
+    }
+
+    unsafe extern "C" fn set_file(template: *const c_char) {
+        // SAFETY: only `capture_with` calls this, with a text.
+        let template = unsafe { CStr::from_ptr(template) }.to_bytes();
+        FILE.set([template, b"_frame3.rdc\0"].concat());
+    }
+
+    unsafe extern "C" fn start(_: *mut c_void, _: *mut c_void) {
+        IS_RECORDING.set(true);
+    }
+
+    unsafe extern "C" fn end(_: *mut c_void, _: *mut c_void) -> u32 {
+        IS_RECORDING.set(false);
+        CAPTURES.set(CAPTURES.get() + u32::from(WRITES.get()));
+        WRITES.get().into()
+    }
+
+    unsafe extern "C" fn count() -> u32 {
+        CAPTURES.get()
+    }
+
+    unsafe extern "C" fn get(place: u32, path: *mut c_char, length: *mut u32, _: *mut u64) -> u32 {
+        assert_eq!(place + 1, CAPTURES.get(), "the newest");
+        FILE.with_borrow(|file| {
+            // SAFETY: only `newest_capture` calls this, with room for as many letters as it was told of, or with none.
+            unsafe {
+                *length = file.len() as u32;
+                if !path.is_null() {
+                    path.cast::<u8>().copy_from(file.as_ptr(), file.len());
+                }
+            }
+        });
+        1
+    }
+
+    fn made_up_renderdoc() -> RENDERDOC_API_1_4_1 {
+        // SAFETY: a table of functions that may be missing.
+        let mut api: RENDERDOC_API_1_4_1 = unsafe { std::mem::zeroed() };
+        api.__bindgen_anon_2.SetCaptureFilePathTemplate = Some(set_file);
+        api.StartFrameCapture = Some(start);
+        api.EndFrameCapture = Some(end);
+        api.GetNumCaptures = Some(count);
+        api.GetCapture = Some(get);
+        api
+    }
+
+    #[test]
+    fn what_is_drawn_is_recorded_and_the_written_file_is_told() {
+        WRITES.set(true);
+        let api = made_up_renderdoc();
+        let draw = || {
+            assert!(IS_RECORDING.get());
+            Ok(())
+        };
+        let written = capture_with(&api, Path::new("folder/picture"), draw).unwrap();
+        assert_eq!(written, Path::new("folder/picture_frame3.rdc"));
+        assert!(!IS_RECORDING.get());
+    }
+
+    #[test]
+    fn a_capture_that_fails_says_why_and_ends() {
+        let mut api = made_up_renderdoc();
+        let file = Path::new("picture");
+        let error = capture_with(&api, file, || Ok(())).unwrap_err();
+        assert!(error.message.contains("did not record"), "{error}");
+        let error = capture_with(&api, file, || Err(failed("no picture"))).unwrap_err();
+        assert!(error.message.contains("no picture"), "{error}");
+        assert!(!IS_RECORDING.get());
+        let error = newest_capture(&api).unwrap_err();
+        assert!(error.message.contains("it has none"), "{error}");
+        api.GetCapture = None;
+        assert!(newest_capture(&api).is_err());
+        api.StartFrameCapture = None;
+        let error = capture_with(&api, file, || panic!("nothing records it")).unwrap_err();
+        assert!(error.message.contains("lacks a function"), "{error}");
     }
 }

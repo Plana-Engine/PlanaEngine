@@ -19,7 +19,9 @@ const NAMED_BEFORE: usize = 3;
 #[derive(Default)]
 struct MarkedFrame {
     passes: Vec<&'static str>,
-    /// For each pass, and maybe more from an earlier frame.
+    /// The places of the passes that have a mark.
+    marked: Vec<usize>,
+    /// For each of these, and maybe more from an earlier frame.
     marks: Vec<Mark>,
 }
 
@@ -45,17 +47,19 @@ impl PassMarks {
             .flatten()
             .unwrap_or_default();
         frame.passes.clear();
+        frame.marked.clear();
         frame
     }
 
     pub fn describe(&self) -> String {
         let frames = self.frames.lock().unwrap_or_else(PoisonError::into_inner);
         let stopped = frames.iter().find_map(|frame| {
-            let mut marks = frame.marks.iter().take(frame.passes.len());
-            let begun = marks.position(|mark| !mark.is_cleared())?;
+            let mut marks = frame.marked.iter().zip(&frame.marks);
+            let (&begun, _) = marks.find(|(_, mark)| !mark.is_cleared())?;
             Some(describe_place(&frame.passes, begun))
         });
-        stopped.unwrap_or_else(|| "The graphics card had come past every pass".to_owned())
+        stopped
+            .unwrap_or_else(|| "The graphics card had come to the end of its last frame".to_owned())
     }
 }
 
@@ -97,12 +101,16 @@ impl FrameEncoder {
         }
     }
 
-    /// What was recorded since the last pass was this one.
-    pub(crate) fn end_pass(&mut self, pass: &'static str) {
+    /// What was recorded since the last pass was this one. Without a mark it counts as begun when the next one has.
+    pub(crate) fn end_pass(&mut self, pass: &'static str, has_mark: bool) {
         let Some((_, frame)) = &mut self.marked else {
             return;
         };
-        let place = frame.passes.len();
+        frame.passes.push(pass);
+        if !has_mark {
+            return;
+        }
+        let place = frame.marked.len();
         if place == frame.marks.len() {
             let Ok(Some(mark)) = Mark::new(&self.device) else {
                 return;
@@ -111,7 +119,7 @@ impl FrameEncoder {
         }
         let mark = &frame.marks[place];
         mark.set();
-        frame.passes.push(pass);
+        frame.marked.push(frame.passes.len() - 1);
         self.encoder
             .clear_buffer(&mark.buffer, 0, Some(Mark::BYTES));
     }
@@ -177,17 +185,20 @@ mod tests {
         let marks = Arc::new(PassMarks::new(&gpu.device).unwrap().unwrap());
         let record = || {
             let mut encoder = FrameEncoder::new(&gpu.device, Some(Arc::clone(&marks)));
-            encoder.end_pass("depth");
-            encoder.end_pass("fog");
+            encoder.end_pass("culling", false);
+            encoder.end_pass("depth", true);
+            encoder.end_pass("fog", true);
             encoder.finish()
         };
         for _ in 0..2 * REMEMBERED_FRAMES {
             gpu.queue.submit(record());
             gpu.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-            assert!(marks.describe().ends_with("past every pass"));
+            assert!(marks.describe().ends_with("end of its last frame"));
         }
         let forgotten = record();
-        assert!(marks.describe().contains("come to the pass 'depth'"));
+        let place = marks.describe();
+        assert!(place.contains("come to the pass 'depth'"), "{place}");
+        assert!(place.ends_with("before: 'culling'"), "{place}");
         drop(forgotten);
         gpu.check().unwrap();
     }

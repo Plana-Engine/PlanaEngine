@@ -1,6 +1,6 @@
 use plana_core::error::ErrorCode;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
+use plana_rhi::{BindResource, GpuTimer, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
 
 use crate::open_gpu;
 
@@ -123,8 +123,18 @@ fn a_panic_of_wgpu_while_it_asks_a_lost_device_is_an_error() {
         mapped_at_creation: false,
     });
     buffer.map_async(wgpu::MapMode::Read, .., |_| panic!("the device is lost"));
+    let mut timer = GpuTimer::new(&gpu);
+    let mut encoder = gpu.frame_encoder();
+    timer.lap(&mut encoder, "depth");
+    timer.lap(&mut encoder, "fog");
+    let never_run = encoder.finish();
     let error = gpu.end_frame(None).unwrap_err();
+    drop(never_run);
     assert_eq!(error.code, ErrorCode::DeviceLost);
+    assert!(
+        error.message.contains("come to the pass 'depth'"),
+        "{error}"
+    );
     assert!(error.message.contains("the device is lost"), "{error}");
     gpu.end_frame(None).unwrap();
 }

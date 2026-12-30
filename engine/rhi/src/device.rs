@@ -282,13 +282,17 @@ impl Gpu {
         }
     }
 
-    /// With where the graphics card stopped and what the driver knows of it. Only for a device that is lost.
+    /// With what the driver knows of it, which may only be asked for a device that is lost.
     fn explain_loss(&self, message: &str) -> Error {
+        let fault = vulkan::describe_fault(&self.device);
+        self.explain_stop(message, fault)
+    }
+
+    /// With where the graphics card stopped.
+    fn explain_stop(&self, message: &str, fault: Option<String>) -> Error {
         let place = self.pass_marks.as_ref().map(|marks| marks.describe());
-        let details = place
-            .into_iter()
-            .chain(vulkan::describe_fault(&self.device));
-        let message = std::iter::once(message.trim_end_matches('.').to_owned()).chain(details);
+        let message = std::iter::once(message.trim_end_matches('.').to_owned());
+        let message = message.chain(place).chain(fault);
         unusable(message.collect::<Vec<_>>().join(". "))
     }
 
@@ -322,9 +326,8 @@ impl Gpu {
         polled.map(drop).or_else(|error| {
             self.check()?;
             let error = error.message;
-            Err(unusable(format!(
-                "The graphics device did not answer: {error}"
-            )))
+            let message = format!("The graphics device did not answer: {error}");
+            Err(self.explain_stop(&message, None))
         })
     }
 

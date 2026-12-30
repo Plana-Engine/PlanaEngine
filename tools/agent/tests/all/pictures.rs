@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
+use plana_asset::format::{MeshHeader, StaticVertex, SubmeshRecord};
+use plana_asset::mesh::Mesh;
 use plana_audio::{Sound, SoundCategory, encode_wav_pcm16};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::error::ErrorCode;
@@ -26,6 +28,39 @@ const SCENE: &str = "game://scenes/stage.scene.json";
 const CRATE: &str = "game://prefabs/crate.prefab.json";
 const THUMBNAIL_SCENE: &str = "engine://editor/scenes/prefab_thumbnail.scene.json";
 const SPARKS: &str = "game://particles/sparks.particle.json";
+
+const SHEET: &str = "game://made/sheet";
+
+/// One triangle.
+fn sheet() -> Mesh {
+    let bounding_sphere = [0.0, 0.0, 0.0, 1.0];
+    let corners = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]];
+    let mut submesh = SubmeshRecord {
+        vertex_count: 3,
+        bounding_sphere,
+        ..SubmeshRecord::default()
+    };
+    submesh.lods[0].index_count = 3;
+    Mesh {
+        header: MeshHeader {
+            total_vertex_count: 3,
+            total_index_count: 3,
+            submesh_count: 1,
+            bounding_sphere,
+            ..MeshHeader::default()
+        },
+        submeshes: vec![submesh],
+        material_paths: vec![String::new()],
+        vertices: corners
+            .map(|position| StaticVertex {
+                position,
+                ..StaticVertex::default()
+            })
+            .into(),
+        indices: vec![0, 1, 2],
+        ..Mesh::default()
+    }
+}
 
 fn crate_with(mesh: &str) -> String {
     format!(
@@ -62,6 +97,10 @@ fn files() -> Vec<(&'static str, String)> {
     );
     vec![
         ("scenes/stage.scene.json", stage.to_owned()),
+        (
+            "scenes/sheet.scene.json",
+            stage.replace("engine://primitives/sphere", SHEET),
+        ),
         (
             "prefabs/crate.prefab.json",
             crate_with(&mesh("engine://primitives/box")),
@@ -186,6 +225,26 @@ fn the_renderer_tells_what_it_draws_and_on_what() {
         let taken = mb("used_mb") + mb("gaps_mb");
         assert!(taken <= mb("size_mb") && mb("size_mb") <= mb("limit_mb"));
     }
+
+    let _sheet = studio
+        .0
+        .commands
+        .runtime()
+        .assets()
+        .add_made(SHEET, sheet());
+    let runtime = studio.0.commands.runtime_mut();
+    runtime
+        .load_scene("game://scenes/sheet.scene.json")
+        .unwrap();
+    studio.frames(3);
+    let memory = &studio.run("perf_inspect", Json::object())["memory"];
+    let [largest] = memory["largest_meshes"].elements() else {
+        panic!("{memory:?}");
+    };
+    assert_eq!(largest.str_or("path", ""), SHEET);
+    assert_eq!(largest["vertices"].as_u64(), Some(3));
+    assert_eq!(largest["triangles"].as_u64(), Some(1));
+    assert!(largest["mb"].as_f64() > Some(0.0));
 }
 
 #[test]

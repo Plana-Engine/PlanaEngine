@@ -25,6 +25,9 @@ pub struct GpuTimes {
 const MOST_LAPS: u32 = 127;
 const BYTES: u64 = (MOST_LAPS as u64 + 1) * wgpu::QUERY_SIZE as u64;
 
+/// A pass that took less than this has nothing to do, and a mark would cost about as much as the pass.
+const TINY_PASS_MS: f64 = 0.005;
+
 /// The state of a buffer that is being mapped.
 const WAITING: u8 = 0;
 const READY: u8 = 1;
@@ -93,7 +96,8 @@ impl GpuTimer {
             self.passes.push(pass);
             encoder.write_timestamp(&queries.set, self.passes.len() as u32);
         }
-        encoder.end_pass(pass);
+        let is_tiny = |time: &PassTime| time.pass == pass && time.ms < TINY_PASS_MS;
+        encoder.end_pass(pass, !self.latest.passes.iter().any(is_tiny));
     }
 
     /// Records the last commands of the frame. Hand them over and then call `submitted`.
