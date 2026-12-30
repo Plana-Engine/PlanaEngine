@@ -5,8 +5,7 @@ use plana_render::Renderer;
 use plana_render::camera::Projection;
 use plana_render::reflection_probes::{MAX_REFLECTION_PROBES, order_reflection_probes};
 use plana_render::scene::{
-    BuiltinMesh, GiVolume, LocalLight, LocalLightShape, ObjectShape, ReflectionProbe, RenderScene,
-    SpotLight,
+    BuiltinMesh, LocalLight, LocalLightShape, ObjectShape, ReflectionProbe, RenderScene, SpotLight,
 };
 use plana_render::settings::AntiAliasingMode;
 
@@ -14,7 +13,7 @@ use crate::pictures::{
     add_material, assert_no_complaints, engine_assets, logged_with, mean_difference, mean_luma,
     open_renderer,
 };
-use crate::probe_gi::solid_box;
+use crate::probe_gi::{AROUND_ROOM, solid_box};
 
 const SIZE: (u32, u32) = (320, 240);
 
@@ -348,12 +347,7 @@ fn a_probe_shows_the_light_that_gi_brings_into_the_room() {
         range_m: 10.0,
         ..LocalLight::new(spot, WorldPosition::new(0.0, 2.8, 0.0))
     }];
-    scene.gi_volumes = vec![GiVolume {
-        entity_id: 1,
-        position: WorldPosition::new(0.0, 1.5, 0.0),
-        half_extents_m: Vec3::new(3.0, 1.5, 3.0),
-        probe_spacing_m: 1.0,
-    }];
+    scene.gi_grids = vec![AROUND_ROOM];
     let mut ball = solid_box([0.0, 1.5, -1.5], [1.0; 3]);
     ball.shape = ObjectShape::Builtin {
         mesh: BuiltinMesh::Sphere,

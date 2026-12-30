@@ -7,10 +7,6 @@
       "name": "Level",
       "components": {
         "Transform": {},
-        "GiVolume": {
-          "half_extents_m": [7.2, 2.1, 8.2],
-          "probe_spacing_m": 1.0
-        },
         "PlayLevel": {
           "name": "ai",
           "goals": ["be_heard", "be_seen", "get_away", "block_way"]

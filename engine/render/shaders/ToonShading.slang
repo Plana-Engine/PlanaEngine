@@ -6,8 +6,8 @@
 #include "ToonRim.slang"
 
 float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P, float3 V, float3 Direction) {
-    float3 OutsideVolumes = SampleBlendedIrradiance(Globals, Probes, Direction);
-    return BlendGiIrradiance(Globals, P, Direction, V, length(P), OutsideVolumes);
+    float3 Outside = SampleBlendedIrradiance(Globals, Probes, Direction);
+    return BlendGiIrradiance(Globals, P, Direction, GiViewer(V, length(P), float3(0.0, 0.0, 0.0)), Outside);
 }
 
 float SceneExposure(GpuSceneGlobals Globals) {

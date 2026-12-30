@@ -4,7 +4,8 @@ use plana_core::math::Vec3;
 
 use crate::instances::Instances;
 use crate::passes::ray_scene::hits_of_probes;
-use crate::scene::{GiVolume, LocalLight, ReflectionProbe, RenderScene, SceneObject};
+use crate::probe_grids::ProbeGrid;
+use crate::scene::{LocalLight, ReflectionProbe, RenderScene, SceneObject};
 use crate::settings::{AdvancedSettings, EnvironmentSettings, GiSettings};
 
 /// Everything that the light in the probes comes from.
@@ -20,7 +21,6 @@ struct ProbeLight {
     advanced: AdvancedSettings,
     objects: Vec<SceneObject>,
     local_lights: Vec<LocalLight>,
-    gi_volumes: Vec<GiVolume>,
     reflection_probes: Vec<ReflectionProbe>,
     /// What the rays of the probes hit. More appears while assets load.
     hit_instances: Vec<(u32, u8)>,
@@ -51,7 +51,6 @@ impl ProbeLight {
             advanced: scene.post_process.advanced,
             objects: scene.objects.iter().map(as_probes_see).collect(),
             local_lights: scene.local_lights.clone(),
-            gi_volumes: scene.gi_volumes.clone(),
             reflection_probes: scene.reflection_probes.clone(),
             hit_instances: hits_of_probes(instances).collect(),
             materials_revision,
@@ -63,6 +62,8 @@ impl ProbeLight {
 #[derive(Default)]
 pub struct SettledLight {
     light: Option<ProbeLight>,
+    /// Where the light was gathered.
+    grids: Vec<ProbeGrid>,
     pub frames: u32,
 }
 
@@ -73,8 +74,14 @@ impl SettledLight {
 
     /// Forgets the light when the scene has another one now.
     pub fn check(&mut self, scene: &RenderScene, instances: &Instances, materials_revision: u64) {
+        let grids = ProbeGrid::of_scene(scene);
         let differs = |light: &ProbeLight| {
-            *light != ProbeLight::of_scene(scene, instances, materials_revision)
+            grids.len() != self.grids.len()
+                || !grids
+                    .iter()
+                    .zip(&self.grids)
+                    .all(|(now, then)| now.is_close_to(then))
+                || *light != ProbeLight::of_scene(scene, instances, materials_revision)
         };
         if self.light.as_ref().is_some_and(differs) {
             self.forget();
@@ -87,8 +94,11 @@ impl SettledLight {
         instances: &Instances,
         materials_revision: u64,
     ) {
-        self.light
-            .get_or_insert_with(|| ProbeLight::of_scene(scene, instances, materials_revision));
+        if self.light.is_none() {
+            let light = ProbeLight::of_scene(scene, instances, materials_revision);
+            self.light = Some(light);
+            self.grids = ProbeGrid::of_scene(scene);
+        }
         self.frames += 1;
     }
 

@@ -114,7 +114,7 @@ fn view_images<'a>(
     ]
 }
 
-/// The GI volumes, when they light the frame.
+/// The light probes, when they light the frame.
 pub(super) fn lit_gi<'a>(world: &'a WorldPasses, content: &FrameContent) -> Option<&'a ProbeGi> {
     let rays = world.rays.as_ref().filter(|_| content.has_gi());
     rays.map(|rays| &rays.probe_gi)
@@ -142,7 +142,7 @@ pub(super) fn scene_buffers<'a>(
         world.reflection_probes.table(),
     ];
     buffers.extend(light_buffers.bindings());
-    buffers.extend(lit_gi(world, content).map(ProbeGi::volumes));
+    buffers.extend(lit_gi(world, content).map(ProbeGi::grids));
     buffers
 }
 
@@ -338,7 +338,7 @@ impl Frame<'_> {
         self.wind.blow(&scene.wind, !self.is_first);
         self.wind.fill(&scene.wind, &mut globals);
         globals.rays_miss_casters = u32::from(content.instances.has_copies_with_shadows);
-        globals.gi_volume_count = content.gi_volume_count;
+        globals.gi_grid_count = content.gi_grid_count;
         self.light_buffers.write(
             gpu,
             &view.camera,
@@ -358,7 +358,8 @@ impl Frame<'_> {
             .sea
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);
         let has_all_light = self.settled_light.is_settled(content.needed_light_frames);
-        let gi = lit_gi(world, content).and_then(|gi| gi.around_reflection_probes(has_all_light));
+        let gi =
+            lit_gi(world, content).and_then(|gi| gi.around_reflection_probes(scene, has_all_light));
         globals.toon = toon_look(&scene.toon.shading, view.size.1);
         let around = AroundProbes {
             to_sun: view.to_sun,

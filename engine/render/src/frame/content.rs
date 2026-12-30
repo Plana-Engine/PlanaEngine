@@ -51,8 +51,8 @@ pub struct FrameContent {
     pub traced: TracedLight,
     /// Those to the sun hit only what throws a shadow into the picture.
     pub rays_hit_characters: bool,
-    /// The GI volumes that light this frame.
-    pub gi_volume_count: u32,
+    /// The grids of light probes that light this frame.
+    pub gi_grid_count: u32,
     /// Until the light probes show the scene as it is now.
     pub needed_light_frames: u32,
     pub has_occlusion: bool,
@@ -67,10 +67,10 @@ pub struct FrameContent {
 
 impl FrameContent {
     pub fn has_gi(&self) -> bool {
-        self.gi_volume_count > 0
+        self.gi_grid_count > 0
     }
 
-    /// The light of the GI volumes is looked up once for each pixel.
+    /// The light of the probes is looked up once for each pixel.
     pub fn looks_up_gi(&self) -> bool {
         self.has_gi() && self.has_objects()
     }
@@ -134,7 +134,7 @@ impl FrameContent {
 impl Frame<'_> {
     /// Brings what the scene shows onto the graphics card, and records what moves its vertices and particles.
     #[expect(clippy::too_many_lines)]
-    pub(super) fn gather(&mut self) -> Result<FrameContent> {
+    pub(super) fn gather(&mut self, settles_light: bool) -> Result<FrameContent> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let (camera, environment, post) = (view.camera, &scene.environment, &scene.post_process);
         let world = &mut *self.world;
@@ -237,10 +237,12 @@ impl Frame<'_> {
         traced.sun &= has_objects;
         traced.rect_lights &= has_objects;
         traced.reflections &= has_reflections;
-        let (mut gi_volume_count, mut needed_light_frames) = (0, 0);
+        let (mut gi_grid_count, mut needed_light_frames) = (0, 0);
         if let Some(rays) = world.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
             let probe_gi = &mut rays.probe_gi;
-            gi_volume_count = probe_gi.place(gpu, &mut self.encoder, scene, &camera);
+            let camera = Frustum::new(&view.view_projection);
+            let seen_first = (!settles_light).then_some(&camera);
+            gi_grid_count = probe_gi.place(gpu, &mut self.encoder, scene, seen_first);
             needed_light_frames = probe_gi.settle_frames(scene);
             self.settled_light
                 .check(scene, &instances, self.assets.materials.revision);
@@ -255,7 +257,7 @@ impl Frame<'_> {
             culls_hidden: post.gpu_culling_enabled && post.occlusion_culling_enabled && has_objects,
             has_occlusion: ScreenOcclusion::is_wanted(scene),
             has_reflections,
-            gi_volume_count,
+            gi_grid_count,
             needed_light_frames,
             traced,
             rays_hit_characters,

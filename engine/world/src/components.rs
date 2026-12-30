@@ -72,7 +72,6 @@ pub(crate) fn register_world_components(world: &mut World) {
     world.register::<ParticleEffectRuntime>();
     world.register::<SequencePlayerRuntime>();
     world.register::<ReflectionProbe>();
-    world.register::<GiVolume>();
     world.register::<Prefab>();
     world.register::<RuntimeSpawned>();
     world.register::<Replicated>();
@@ -702,18 +701,6 @@ pub struct ReflectionProbe {
     /// A change forces a recapture
     #[field(transient)]
     pub recapture_serial: u32,
-}
-
-/// Axis-aligned box of realtime GI probes that light its inside with bounced light (needs GPU ray tracing)
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Transform))]
-pub struct GiVolume {
-    /// Half size of the probe box in meters (world axes; rotation and scale are ignored)
-    #[field(default = Vec3::new(5.0, 2.0, 5.0), at_least = 0.0, step = 0.1)]
-    pub half_extents_m: Vec3,
-    /// Distance between neighboring probes in meters (smaller = finer light, more probes to update)
-    #[field(default = 1.0, at_least = 0.1, step = 0.05)]
-    pub probe_spacing_m: f32,
 }
 
 /// Made while the game ran (a prefab a system spawned, a joining player's Player), not by the scene: scene saves

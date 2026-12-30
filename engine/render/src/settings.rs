@@ -383,10 +383,10 @@ pub struct ScreenReflectionSettings {
 
 #[derive(Clone, Copy, Debug, PartialEq, Reflect)]
 pub struct GiSettings {
-    /// Realtime probe GI inside GiVolume boxes (needs GPU ray tracing; off = sky IBL and reflection probes only)
+    /// Realtime probe GI around the camera (needs GPU ray tracing; off = sky IBL and reflection probes only)
     #[field(default = true)]
     pub enabled: bool,
-    /// GI probes re-traced per frame over every volume; more probes than this update less often
+    /// GI probes re-traced per frame, first of all those in view near the camera
     #[field(default = 2048, range(64, 16384))]
     pub probes_per_frame: u32,
     /// Share of its old light a GI probe keeps per update (higher = steadier, slower to follow lights)

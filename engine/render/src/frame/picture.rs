@@ -71,7 +71,7 @@ impl Frame<'_> {
         Ok(())
     }
 
-    /// Shadows of rays, occlusion, light of the GI volumes and reflections, for each pixel.
+    /// Shadows of rays, occlusion, light of the probes and reflections, for each pixel.
     fn record_screen_lighting(
         &mut self,
         content: &FrameContent,
