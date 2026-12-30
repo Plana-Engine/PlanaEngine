@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_platform::disk::path_text;
@@ -43,6 +44,22 @@ impl CookProcess {
         Self::run(command, path_text(content))
     }
 
+    /// Makes the merged meshes of a level.
+    pub fn start_far_meshes(
+        cooker: &Path,
+        order: FarMeshOrder,
+        cooked_folder: &Path,
+    ) -> Result<Self> {
+        let mut command = Command::new(cooker);
+        command
+            .arg("--far-meshes")
+            .arg("--output")
+            .arg(cooked_folder);
+        let cooked = order.key_start.clone();
+        // It can be long.
+        Self::run_with_input(command, cooked, move || order.to_json().to_compact_text())
+    }
+
     /// Reports the image files an .fbx needs beside it: `{"found": [paths], "missing": [names]}`.
     pub fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Self> {
         let mut command = Command::new(cooker);
@@ -72,8 +89,15 @@ impl CookProcess {
     }
 
     fn run(command: Command, cooked: String) -> Result<Self> {
+        Self::run_with_input(command, cooked, String::new)
+    }
+    fn run_with_input(
+        command: Command,
+        cooked: String,
+        input: impl FnOnce() -> String + Send + 'static,
+    ) -> Result<Self> {
         let mut process = ChildProcess::start(command).context("plana_cooker did not start")?;
-        process.close_input();
+        process.write_last(input);
         Ok(Self {
             process,
             cooked,

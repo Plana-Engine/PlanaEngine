@@ -55,7 +55,7 @@ pub(crate) struct RigidMeshes<'w> {
 }
 
 /// Puts the look of a MaterialOverride on an object.
-pub(crate) fn apply_material(material: Option<&MaterialOverride>, object: &mut SceneObject) {
+pub fn apply_material(material: Option<&MaterialOverride>, object: &mut SceneObject) {
     let Some(material) = material else {
         return;
     };

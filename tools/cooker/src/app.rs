@@ -6,6 +6,7 @@ use plana_asset::source_files::{
 };
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::logging::{self, History, Level};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -19,9 +20,11 @@ use crate::texture::missing_file;
 use crate::video_stills::{StillsWanted, read_stills};
 use crate::vmd::VmdCookOptions;
 use crate::{
-    audio, fbx, level_files, material, sea_shore, terrain, texture, video, vmd, water_flow,
+    audio, far_mesh, fbx, level_files, material, sea_shore, terrain, texture, video, vmd,
+    water_flow,
 };
-use plana_core::error::{Result, ResultContext};
+use plana_asset::far_mesh::FarMeshOrder;
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::{bail, json_object};
 use plana_platform::disk::path_text;
@@ -42,7 +45,7 @@ pub struct Options {
         short,
         long,
         value_name = "FILE|DIR",
-        required_unless_present = "content"
+        required_unless_present_any = ["content", "far_meshes"]
     )]
     pub input: Option<PathBuf>,
     /// Folder for the cooked files [default: cooked/ in the --content, else engine/content/cooked]
@@ -93,6 +96,10 @@ pub struct Options {
     /// cooker
     #[arg(long, requires = "content")]
     pub while_running: bool,
+    /// Merge the things of a level that are seen from far away into the folder --output, as the engine lists them in the
+    /// standard input
+    #[arg(long, requires = "output")]
+    pub far_meshes: bool,
     /// Print a report of the cook as JSON
     #[arg(long)]
     pub json: bool,
@@ -599,6 +606,16 @@ fn cook_folder(options: &Options, content: &Path) -> Result<()> {
 fn run_options(options: &Options) -> Result<()> {
     if let Some(content) = &options.content {
         return cook_folder(options, content);
+    }
+    if options.far_meshes {
+        let mut order = Vec::new();
+        std::io::stdin()
+            .read_to_end(&mut order)
+            .map_err(|error| Error::invalid(format!("the order cannot be read: {error}")))?;
+        let order = FarMeshOrder::parse(&Json::parse(&order)?)?;
+        let count = far_mesh::cook_far_meshes(&order, &options.output())?;
+        print_report(json_object! { "ok": true, "far_meshes": count as u64 });
+        return Ok(());
     }
     let Some(input) = &options.input else {
         bail!("there is nothing to cook");

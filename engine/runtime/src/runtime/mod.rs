@@ -69,6 +69,7 @@ use plana_world::world_systems::{ActiveCamera, add_world_systems};
 use self::changed_files::WatchedContent;
 use self::graphics::{Graphics, LostGraphics, RunningRecording};
 use self::input::InputReader;
+use self::level_streaming::FarViewWork;
 use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
 use self::particle_edits::ParticleEdits;
@@ -157,6 +158,7 @@ pub struct Runtime {
     input: InputReader,
     scene: OpenScene,
     loading: LoadingScene,
+    far_view: FarViewWork,
     particle_edits: ParticleEdits,
     material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
@@ -252,6 +254,7 @@ impl Runtime {
             input: InputReader::default(),
             scene: OpenScene::default(),
             loading,
+            far_view: FarViewWork::default(),
             particle_edits: ParticleEdits::default(),
             material_edits: MaterialEdits::default(),
             loaded_save: None,

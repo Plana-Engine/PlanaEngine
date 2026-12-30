@@ -5,6 +5,7 @@ mod asset_recooker;
 pub mod config;
 mod engine_files;
 pub mod entity_bounds;
+mod far_view;
 pub mod game_build;
 pub mod game_library;
 pub mod input_log;

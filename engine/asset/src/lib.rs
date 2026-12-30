@@ -5,6 +5,7 @@ pub mod asset_manager;
 pub mod avatar_json;
 pub mod builtin_primitives;
 pub mod cloth_folds;
+pub mod far_mesh;
 pub mod fold_poses;
 pub mod format;
 pub mod fracture;
