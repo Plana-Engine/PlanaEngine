@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use log::warn;
@@ -18,8 +18,9 @@ use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
+use rayon::{ThreadPool, ThreadPoolBuilder};
 
-use crate::bodies::{Body, Simulation, groups_of};
+use crate::bodies::{Simulation, groups_of};
 use crate::breaking::Broken;
 pub use crate::breaking::DrawnPiece;
 use crate::components::{
@@ -42,6 +43,24 @@ pub struct BodyBounds {
     pub center: WorldPosition,
     pub half_extents_m: Vec3,
     pub linear_velocity_mps: Vec3,
+}
+
+/// Rapier hands work to every thread of a pool and waits for the last one, so that a single thread that the machine runs
+/// late holds up the whole step. Few threads are seldom late. How many there are never changes the result.
+static STEPPERS: LazyLock<Mutex<ThreadPool>> = LazyLock::new(|| {
+    let builder = ThreadPoolBuilder::new()
+        .thread_name(|index| format!("physics {index}"))
+        .num_threads((rayon::current_num_threads() / 4).clamp(2, 8));
+    Mutex::new(builder.build().expect("the threads of physics start"))
+});
+
+/// A step blocks a thread while it waits for work that it left to the pool: two worlds at once would wait forever, so the
+/// second one is stepped in the common pool.
+fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
+    match STEPPERS.try_lock() {
+        Ok(steppers) => steppers.install(|| rapier.step_with_events(&(), contacts)),
+        Err(_) => rapier.step_with_events(&(), contacts),
+    }
 }
 
 /// What every body follows besides its own components.
@@ -203,7 +222,7 @@ impl PhysicsWorld {
         simulation.rapier.integration_parameters.dt = delta_sec.into();
         let contacts = ContactCollector::default();
         sections::time("physics.step.solver", || {
-            simulation.rapier.step_with_events(&(), &contacts);
+            step(&mut simulation.rapier, &contacts);
         });
         simulation.contacts = contacts.into_messages(&simulation.rapier, entities);
         simulation.steps += 1;
@@ -230,7 +249,7 @@ impl PhysicsWorld {
         let body = simulation.bodies.get(&entity);
         let body = body.filter(|_| character.is_none()).into_iter();
         let whole = character.map(|character| character.collider).into_iter();
-        let whole = whole.chain(body.flat_map(Body::colliders));
+        let whole = whole.chain(body.flat_map(|body| body.colliders()));
         let broken = simulation.breaking.broken.get(&entity).into_iter();
         let all = whole.chain(broken.flat_map(Broken::colliders));
         all.filter_map(|collider| simulation.rapier.colliders.get(collider))
@@ -242,14 +261,14 @@ impl PhysicsWorld {
     }
     pub(crate) fn sensors_of(&self, entity: EntityId) -> impl Iterator<Item = &Collider> {
         let body = self.simulation.bodies.get(&entity).into_iter();
-        body.flat_map(Body::colliders)
+        body.flat_map(|body| body.colliders())
             .filter_map(|collider| self.rapier().colliders.get(collider))
             .filter(|collider| collider.is_sensor())
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())
             .filter(|body| body.motion() == BodyMotionKind::Static && !body.wanted.is_sensor)
-            .flat_map(Body::colliders)
+            .flat_map(|body| body.colliders())
             .chain((self.simulation.breaking.broken.values()).flat_map(Broken::colliders))
             .map(|collider| &self.rapier().colliders[collider])
     }

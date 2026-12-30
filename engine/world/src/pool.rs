@@ -1,14 +1,14 @@
 //! Where the components of one type live: values side by side, found by entity through a sparse index.
 
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
 use std::ops::Deref;
 use std::rc::Rc;
 
 use crate::changes::Changing;
 use crate::entity::EntityId;
-use crate::saved_blocks::SavedBlocks;
+use crate::saved_blocks::{SavedBlocks, SavedCopy};
 use crate::world::World;
 use crate::world::sharing::{PeerValue, unpack_checked};
 use plana_core::bits::BitWriter;
@@ -272,7 +272,8 @@ pub struct Pool<T> {
     /// Of each block, by entity.
     values: Vec<Vec<T>>,
     changes: Revisions,
-    saved: SavedBlocks<SavedBlock<T>>,
+    saved_blocks: SavedBlocks<SavedBlock<T>>,
+    saved: RefCell<SavedCopy<SavedPool<T>>>,
 }
 
 struct SavedBlock<T> {
@@ -435,8 +436,8 @@ pub trait AnyPool: Any {
     ) -> Result<Box<dyn Any>>;
     fn store(&mut self, entity: EntityId, value: Box<dyn Any>);
     fn clone_empty(&self) -> Box<dyn AnyPool>;
-    /// A copy of all members and values, for `restore`.
-    fn save(&self) -> Box<dyn Any>;
+    /// A copy of all members and values, for `restore`. The same one as before while nothing changed.
+    fn save(&self) -> Rc<dyn Any>;
     /// Takes the members and values of a saved copy; the revisions still go on, so that caches notice.
     fn restore(&mut self, saved: &dyn Any);
     fn remove(&mut self, entity: EntityId);
@@ -541,10 +542,11 @@ impl<T: Component> AnyPool for Pool<T> {
             members: Members::default(),
             values: Vec::new(),
             changes: Revisions::default(),
-            saved: SavedBlocks::default(),
+            saved_blocks: SavedBlocks::default(),
+            saved: RefCell::default(),
         })
     }
-    fn save(&self) -> Box<dyn Any> {
+    fn save(&self) -> Rc<dyn Any> {
         let copy = |block: usize| {
             let mask = self.members.mask(block);
             (mask != 0).then(|| SavedBlock {
@@ -554,13 +556,16 @@ impl<T: Component> AnyPool for Pool<T> {
             })
         };
         let count = self.members.masks.len();
-        Box::new(SavedPool {
-            blocks: self
-                .saved
-                .save(count, |block| self.block_revision(block), copy),
-            member_revisions: self.members.revisions.clone(),
-            changes: self.changes.clone(),
-        })
+        let make = || {
+            let revision = |block| self.block_revision(block);
+            Some(SavedPool {
+                blocks: self.saved_blocks.save(count, revision, copy),
+                member_revisions: self.members.revisions.clone(),
+                changes: self.changes.clone(),
+            })
+        };
+        let saved = self.saved.borrow_mut().save(self.revision(), make);
+        saved.expect("a pool always has a copy")
     }
     fn restore(&mut self, saved: &dyn Any) {
         let saved = saved

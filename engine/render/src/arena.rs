@@ -221,15 +221,17 @@ impl<T: NoUninit> Arena<T> {
         self.freed.push(range);
     }
 
-    /// Grows at once unless a quarter is free: a larger buffer takes the graphics driver milliseconds.
-    pub fn leave_room(&mut self, gpu: &Gpu) {
-        let capacity = Self::capacity(&self.buffer);
-        let is_roomy = self.ranges.used_end() <= capacity - capacity / 4;
-        if is_roomy || capacity >= Self::largest_capacity(gpu) {
+    /// Grows at once until this many times what is used fits: a larger buffer takes the graphics driver milliseconds.
+    pub fn leave_room(&mut self, gpu: &Gpu, times_used: f64) {
+        let wanted = f64::from(self.ranges.used_end()) * times_used;
+        let wanted = wanted.min(f64::from(Self::largest_capacity(gpu))) as u32;
+        if wanted <= Self::capacity(&self.buffer) {
             return;
         }
         let started = self.growth.take();
-        let growth = started.unwrap_or_else(|| self.start_growth(gpu, 0));
+        let growth = started
+            .filter(|growth| wanted <= Self::capacity(&growth.larger))
+            .unwrap_or_else(|| self.start_growth(gpu, wanted));
         self.grow(gpu, growth, u64::MAX);
     }
 
@@ -272,6 +274,27 @@ mod tests {
             pipeline_cache_file: None,
         };
         Some(Gpu::open(config).unwrap())
+    }
+
+    #[test]
+    fn what_comes_into_the_room_that_was_left_moves_nothing() {
+        let Some(gpu) = open_gpu() else {
+            return;
+        };
+        let mut arena = Arena::<u32>::new(&gpu, "test", wgpu::BufferUsages::empty(), 1000);
+        let first = arena.upload(&gpu, &[3; 900]).unwrap();
+        arena.leave_room(&gpu, 2.5);
+        let roomy = arena.buffer.clone();
+        assert_eq!(roomy.size(), 2250 * 4);
+        for _ in 0..10 {
+            arena.begin_frame(&gpu);
+            arena.upload(&gpu, &[4; 100]).unwrap();
+        }
+        assert_eq!(arena.buffer, roomy);
+        let bytes = gpu.read_buffer(&arena.buffer).unwrap();
+        let all: &[u32] = bytemuck::cast_slice(&bytes);
+        assert_eq!(all[first.start as usize..first.end as usize], [3; 900]);
+        gpu.check().unwrap();
     }
 
     #[test]

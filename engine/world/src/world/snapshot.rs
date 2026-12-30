@@ -1,4 +1,5 @@
 use std::any::{Any, TypeId};
+use std::rc::Rc;
 
 use super::World;
 use super::entities::SavedEntities;
@@ -14,7 +15,7 @@ use plana_core::reflect::{FieldFilter, TypeInfo};
 /// Entities and UUIDs spawned after a restore come out the same again. Snapshots share what did not change between them.
 pub struct Snapshot {
     entities: SavedEntities,
-    pools: Vec<(&'static TypeInfo, Box<dyn Any>)>,
+    pools: Vec<(&'static TypeInfo, Rc<dyn Any>)>,
     resources: Vec<(TypeId, Box<dyn AnyResource>)>,
     events: Vec<(TypeId, Box<dyn AnyQueue>)>,
 }

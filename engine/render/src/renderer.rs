@@ -13,7 +13,7 @@ use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
-use crate::assets::{GpuAssetCounts, GpuAssets, SlotFinder};
+use crate::assets::{GpuAssetCounts, GpuAssets, Room, SlotFinder};
 use crate::decals::Decals;
 use crate::frame::{Frame, FrameBuffers, FrameCounts, FramePurpose, Targets};
 use crate::frustum::Frustum;
@@ -394,11 +394,12 @@ impl Renderer {
         self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
         // wgpu keeps what is written until the next submit: that of the first picture would carry the whole scene.
         gpu.queue.submit([]);
-        let has_all = !self.has_assets_left();
-        if has_all {
-            self.assets.leave_room(&self.gpu);
-        }
-        Ok(has_all)
+        Ok(!self.has_assets_left())
+    }
+
+    /// Makes room for the meshes that a level brings in while it is played, once `prepare_assets` is done.
+    pub fn leave_room(&mut self, room: Room) {
+        self.assets.leave_room(&self.gpu, room);
     }
 
     /// The same for surface code by its content paths, so that nothing waits for it once it is drawn.
