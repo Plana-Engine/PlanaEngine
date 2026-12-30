@@ -12,6 +12,7 @@ use plana_asset::named_assets::{
 };
 use plana_asset::source_files::{MATERIAL_SUFFIX, SEA_SHORE_SUFFIX, WATER_FLOW_SUFFIX, has_suffix};
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
+use plana_core::asset_path::write_in_code;
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, Result};
 use plana_core::scene_files::scene_of_entity_file;
@@ -96,7 +97,10 @@ fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
             if !is_asset(engine, name) {
                 problems += &format!("\n  {path}: '{name}' is no asset that games can use");
             } else if file.is_code && !found.is_in_path_type() {
-                problems += &format!("\n  {path}: '{name}' is in a plain string");
+                problems += &format!(
+                    "\n  {path}: '{name}' is in a plain string; write {}",
+                    write_in_code(name)
+                );
             }
         }
     }
@@ -104,8 +108,8 @@ fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
         return Ok(());
     }
     Err(Error::refused(format!(
-        "packaging cannot find these engine assets. Write the whole name, in code straight into its path type \
-             (MeshPath::new(\"engine://...\")); only names of the game's own content can be put together \
+        "packaging cannot find these engine assets. Write the whole name, in code straight into its path type; \
+             only names of the game's own content can be put together \
              (AssetPath::in_game):{problems}"
     )))
 }
