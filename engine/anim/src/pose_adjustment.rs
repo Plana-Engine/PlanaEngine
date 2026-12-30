@@ -18,9 +18,9 @@ use crate::graph::upper_body_mask;
 use crate::humanoid_joints::{ArmJoints, HumanoidJoints};
 use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::locomotion_adjustment::{
-    CrouchSettings, FootGround, FootLockSettings, LandingSettings, LeanSettings, Leg,
+    CrouchSettings, FootGround, FootLockSettings, FootOnGround, LandingSettings, LeanSettings, Leg,
     LocomotionAdjustmentState, LocomotionFrame, LocomotionJoints, StrideWarpingSettings,
-    put_down_foot,
+    ankle_to_ball,
 };
 use crate::motion::MotionRoot;
 use crate::pose::{
@@ -418,6 +418,8 @@ fn locomotion_frame(item: &WorkItem) -> LocomotionFrame {
         uses_clip_contacts: run.pose_output.uses_clip_contacts,
         clip_contacts: run.pose_output.clip_contacts,
         foot_floor_m: [0.0; 2],
+        foot_ground_normal: [Vec3::Y; 2],
+        foot_on_ground: [None; 2],
         recorded_stride_scale: run.pose_output.recorded_stride_scale,
     }
 }
@@ -579,43 +581,36 @@ fn pelvis_ground_offset_m(
     state.pelvis_offset_m
 }
 
-/// Sets both feet on the ground under them, at the height the clip holds them. Returns how high the ground is
-/// under the ball of each foot.
-fn place_feet(
+/// Finds where both feet belong on the ground under them, at the height the clip holds them.
+fn find_feet_on_ground(
     foot_run: &FootPlacementRuntime,
     grounds: &[FootGround; 2],
     lowest_ankle_m: f32,
     pelvis_offset_m: f32,
     legs: &[Option<Leg>; 2],
-    pose: &mut PoseEdit,
-) -> [f32; 2] {
+    pose: &PoseEdit,
+    frame: &mut LocomotionFrame,
+) {
     let found = found_ground(foot_run);
-    let mut floor_m = grounds.map(|ground| ground.height_m);
+    frame.foot_floor_m = grounds.map(|ground| ground.height_m);
     for (foot, leg) in legs.iter().enumerate() {
         let Some(leg) = leg else {
             continue;
         };
-        let [thigh, calf, animated] =
-            [leg.thigh, leg.calf, leg.foot].map(|joint| pose.model_position(joint));
         let (place, normal) = found[foot];
         let ground_m =
             |under: Vec3| grounds[foot].height_m + rise_along_slope_m(normal, under - place);
+        let animated = pose.model_position(leg.foot);
         let ankle_m = lowest_ankle_m.max(animated.y - pelvis_offset_m);
-        let on_ground = Vec3::new(animated.x, ground_m(animated) + ankle_m, animated.z);
-        let rotation = pose.model_rotation(leg.foot);
-        let tilt = Quat::IDENTITY.slerp(tilt_toward(normal), foot_run.weight);
-        let length_m = (thigh - calf).length() + (calf - animated).length();
-        put_down_foot(
-            leg,
-            animated.lerp(on_ground, foot_run.weight),
-            tilt * rotation,
-            (length_m * FootLockSettings::default().pinned_reach_ratio)
-                .max((thigh - animated).length()),
-            pose,
+        let ankle = animated.lerp(
+            animated.with_y(ground_m(animated) + ankle_m),
+            foot_run.weight,
         );
-        floor_m[foot] = ground_m(pose.model_position(leg.toes.unwrap_or(leg.foot)));
+        let tilt = Quat::IDENTITY.slerp(tilt_toward(normal), foot_run.weight);
+        let rotation = tilt * pose.model_rotation(leg.foot);
+        frame.foot_floor_m[foot] = ground_m(ankle + ankle_to_ball(leg, rotation, pose));
+        frame.foot_on_ground[foot] = Some(FootOnGround { ankle, rotation });
     }
-    floor_m
 }
 
 /// Lean, ground, crouch, landing, stride and foot lock, in this order. Leaves the model matrices of the pose.
@@ -641,6 +636,9 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
     let state = &mut item.run.locomotion;
     let motion = state.track_motion(&frame);
     let velocity_mps = motion.velocity_mps;
+    if let Some(foot_run) = foot_run {
+        frame.foot_ground_normal = found_ground(foot_run).map(|(_, normal)| normal);
+    }
     state.lean(
         &LeanSettings::default(),
         &frame,
@@ -709,13 +707,14 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
 
     if let Some((foot_run, grounds)) = foot_run.zip(state.foot_ground) {
         let lowest_ankle_m = lowest_ankle_height_m(humanoid);
-        frame.foot_floor_m = place_feet(
+        find_feet_on_ground(
             foot_run,
             &grounds,
             lowest_ankle_m,
             pelvis_offset_m,
             &joints.legs,
             pose,
+            &mut frame,
         );
     }
     state.lock_feet(&foot_lock_settings(humanoid), &frame, &joints, pose);

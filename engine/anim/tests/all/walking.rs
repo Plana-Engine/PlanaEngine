@@ -487,6 +487,10 @@ fn a_character_that_strafes_plays_the_strafe_clip_of_the_blend_space() {
 
 #[test]
 fn on_a_slope_the_foot_that_stands_keeps_its_place_and_does_not_sink_in() {
+    const LEG_ENDS: [[BoneId; 2]; 2] = [
+        [BoneId::LeftUpperLeg, BoneId::LeftFoot],
+        [BoneId::RightUpperLeg, BoneId::RightFoot],
+    ];
     for slope_deg in [0.0_f32, 10.0, 20.0, 30.0] {
         let rise = slope_deg.to_radians().tan();
         let normal = Vec3::new(0.0, 1.0, rise).normalize();
@@ -494,7 +498,8 @@ fn on_a_slope_the_foot_that_stands_keeps_its_place_and_does_not_sink_in() {
         let mut locked: [Option<Vec3>; 2] = [None; 2];
         let mut locked_ticks = 0;
         for tick in 0..120 {
-            mannequin.walk_on(WALK_MPS);
+            // Physics turns the way along the slope, which leaves less of it level.
+            mannequin.walk_on(WALK_MPS / (1.0 + rise * rise));
             mannequin.rise_to(-mannequin.position.z * f64::from(rise));
             mannequin
                 .stage
@@ -534,6 +539,13 @@ fn on_a_slope_the_foot_that_stands_keeps_its_place_and_does_not_sink_in() {
                     locked_ticks += 1;
                     let slip_m = (ball - place).with_y(0.0).length();
                     assert!(slip_m < 0.02, "{slope_deg} deg, tick {tick}: {slip_m}");
+                    let [thigh, foot] = LEG_ENDS[side].map(|joint| mannequin.bone(joint));
+                    let pushes_off = foot.z > thigh.z + 0.1;
+                    let leg_m = (thigh - foot).length();
+                    assert!(
+                        !pushes_off || leg_m > 0.8,
+                        "{slope_deg} deg, tick {tick}: {leg_m}"
+                    );
                 }
             }
         }
