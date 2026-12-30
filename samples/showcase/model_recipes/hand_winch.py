@@ -18,7 +18,6 @@ from model_kit.shapes import circle, combine, extruded, gear_outline, rod, round
 from model_kit.surface import Scan, Surface, SurfaceGraph
 from scipy.spatial import cKDTree
 
-GAME = "showcase"
 TEXTURE_SIZE = 2048
 SCANS = {
     "rust": Scan(

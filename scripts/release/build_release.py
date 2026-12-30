@@ -34,6 +34,11 @@ COOK_RECORD = "cooked_sources.json"  # Which files the cooker read for each asse
 PROGRAM_FILES = [ENGINE, "plana_dylib.dll", "plana_cooker.exe", "plana_player.exe"]
 # What compiling to SPIR-V needs of the 180 MB of a Slang release.
 SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
+# Folder -> what of it makes models from recipes, with the recipes to learn from.
+MODEL_MAKER_FILES = {
+    "scripts/content": ["make_model.py", "make_model_requirements.txt", "cc0_assets.py", "model_kit"],
+    "samples/showcase": ["model_recipes"],
+}
 GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
 GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product with a pack of its own.
 # The launcher gets it by itself for a game with code of its own (tools/launcher/src/my_games.rs).
@@ -158,6 +163,14 @@ def collect_products_and_packs(
     packs["libraries"] = {path.name: path for path in [*bin_folder.glob("std-*.dll"), *runtime.glob("*.dll")]}
     packs["libraries"] |= {f"slang/bin/{name}": slang / "bin" / name for name in SLANG_FILES}
     packs["libraries"]["licenses/slang.txt"] = slang / "LICENSE"
+
+    # Run by the person's own Blender, never by the engine: GPL, so its license and a readable form go along.
+    packs["model_maker"] = {
+        f"model_maker/{path.relative_to(root / folder).as_posix()}": path
+        for folder, names in MODEL_MAKER_FILES.items()
+        for name in names
+        for path in tracked_files(root, f"{folder}/{name}")
+    }
 
     # Apart, because the compiler changes only with the version of Rust.
     tools = {path.relative_to(code_tools).as_posix(): path for path in files_below(code_tools)}

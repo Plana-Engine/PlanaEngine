@@ -678,7 +678,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   바람에 휘는 재질이면 지나가는 몸에도 밀려 눕고, 흔들리다가 일어섭니다.
   그림자와 이전 프레임도 같은 함수로 휘며, 밀림은 게임 결과에 영향을 주지 않습니다.
 - **소품 모델 만들기** (`scripts/content/make_model.py`): 모델 하나가 파이썬 레시피 하나이고, AI가 레시피를 쓰고 고쳐 가며 다듬습니다.
-  스크립트가 Blender를 창 없이 돌려 점 약 200만 개짜리 형태를 조각하고, 그 표면을 게임용 메시의 텍스처로 구워 `.glb` 하나로 씁니다.
+  PC에 설치된 Blender(5.0 이상)를 AI가 찾아 창 없이 돌리면, 스크립트가 점 약 200만 개짜리 형태를 조각하고, 그 표면을 게임용 메시의 텍스처로 구워 `.glb` 하나로 씁니다.
   결과 `.glb`를 커밋하므로 빌드, CI, 게임에는 Blender가 필요 없고, 켜 둔 엔진은 바뀐 `.glb`를 스스로 다시 쿠킹해 바꿔 끼웁니다.
   부품마다 실물에서 잰 치수를 적게 하고, 굽기 전에 몇 초 만에 치수, 떠 있는 부품, 깊이 파고든 부품을 검사해 틀린 곳을 모두 알려 줍니다.
   재질마다 스캔의 잔무늬를 디테일 텍스처(`.cook.json`의 `detail`)로 뽑아 엔진이 표면에 되풀이해 겹치므로, 구운 텍스처를 키우지 않아도 가까이에서 선명합니다.
@@ -686,8 +686,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   레시피는 실물 사진을 먼저 보고 쓰고, 점수는 레시피를 보지 않은 새 AI가 매깁니다.
   Editor에 모델링 화면을 두지 않는 것은 레시피가 텍스트라 AI가 고치고 비교하기 쉽기 때문입니다.
   중간 거리에서 보는 단단한 소품과 건축에 맞고, 코앞에서 보는 물건, 캐릭터, 식물은 만들지 않습니다.
-  Blender가 GPL이라 이를 부르는 스크립트도 GPL이므로 배포본과 게임 패키지에 넣지 않습니다(만든 모델은 해당하지 않음).
-  그래서 소스 없이 설치한 Editor에서는 쓸 수 없습니다.
+  레시피는 게임 폴더의 `model_recipes/`에 두고, 모델은 그 게임의 `content/models/`에 생깁니다.
+  Blender가 GPL이라 이를 부르는 스크립트도 GPL입니다(만든 모델은 해당하지 않음).
+  배포본에는 Blender 없이 이 스크립트만 `model_maker/`에 라이선스와 함께 따로 넣고, 엔진은 이를 불러오지 않으며, 게임 패키지에는 넣지 않습니다.
 - **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
   수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
@@ -862,7 +863,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 라이브러리 라이선스와 취약점 검사 | `cargo deny --workspace check` |
 | 에셋 하나 쿠킹 | `plana_cooker --input <파일> --output engine/content/cooked --prefix engine://<content/ 아래 파일 경로>` |
 | 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임을 열 때 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
-| 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
+| 레시피로 소품 모델 만들기 | `blender --background --factory-startup --python-exit-code 1 --python scripts/content/make_model.py -- samples/<게임>/model_recipes/<이름>.py` |
 | 레시피로 연기·불 텍스처 만들기 | `uv run --script scripts/content/make_effect_texture.py <레시피>` (`--draft`는 빠른 초안) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
