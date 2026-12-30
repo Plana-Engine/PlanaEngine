@@ -39,6 +39,8 @@ impl GameProject {
                 let problem = format!("is {schema}, this engine reads {SCHEMA_VERSION}");
                 return Err(project.error("schema_version", problem));
             }
+            // `plana` converts what is older before it opens the game.
+            project.skip("content_version");
             let languages: Vec<String> = project.required("languages")?;
             let default_language: String = project.required("default_language")?;
             if !languages.contains(&default_language) {

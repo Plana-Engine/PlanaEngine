@@ -211,7 +211,7 @@ fn every_situation_needs_a_clip_and_aiming_does_once_a_clip_is_for_it() {
 fn a_mirror_beside_its_original_is_refused() {
     refuses(
         r#"{"motion_matching": {"clips": {"a/anim_X": {}, "a/anim_XMirror": {}}}}"#,
-        &["a/anim_XMirror", "migrate_scenes.py"],
+        &["a/anim_XMirror", "when it opens the game"],
     );
 }
 

@@ -9,7 +9,7 @@ use plana_platform::disk::path_text;
 use plana_runtime::asset_cooking::find_cooker;
 
 use crate::game::{GameFolder, find_samples_folder};
-use crate::old_scenes::divide_old_scenes;
+use crate::old_content::convert_local_content;
 
 /// Leaves the content of an installed engine, which comes cooked, and content from folders of the caller's own.
 /// The answer is whether nothing is wrong with what it cooked.
@@ -19,7 +19,7 @@ pub fn cook_changed_content(options: &PlayOptions, game: Option<&GameFolder>) ->
     let mut contents = Vec::new();
     if let (Some(checkout), None) = (&checkout, &options.content_root) {
         let content = checkout.join("engine/content");
-        divide_old_scenes(&content.join("local"));
+        convert_local_content(&content.join("local"));
         contents.push(content);
     }
     if let (Some(game), None) = (game, &options.game_content_root)

@@ -11,6 +11,7 @@ use plana_platform::known_games::{find_project_file, project_file_name};
 use plana_runtime::game_build::has_own_code;
 
 use crate::game::{GameFolder, TEMPLATE};
+use crate::old_content::{VERSION_KEY, current_content_version};
 
 const TEMPLATE_STRUCT: &str = "Template3d";
 const TEMPLATE_DISPLAY_NAME: &str = "빈 게임";
@@ -120,6 +121,7 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     project.set("name", &*name);
     project.set("display_name", display_name);
     project.set("description", "");
+    project.set(VERSION_KEY, current_content_version());
     let agents = AGENTS.replace("{display_name}", display_name);
     let agents = agents.replace("{name}", &name);
     write(&folder.join("AGENTS.md"), &agents)?;
