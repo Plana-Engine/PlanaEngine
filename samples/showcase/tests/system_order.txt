@@ -53,13 +53,13 @@ Gameplay showcase.age_units
 Gameplay showcase.aim_at_unit
     <- showcase.age_units (reads AgedUnit)
     <- showcase.film_hero (reads Transform)
-Gameplay showcase.cast_toon_stage
-    <- showcase.choose_toon_stage (reads ToonChoice)
+Gameplay showcase.cast_toon_character
+    <- showcase.choose_toon_looks (reads ToonChoice)
     <- showcase.film_view (reads Transform)
 Gameplay showcase.catch_player
     <- ai.perceive (reads PerceptionRuntime)
 Gameplay showcase.change_weather
-Gameplay showcase.choose_toon_stage
+Gameplay showcase.choose_toon_looks
 Gameplay showcase.choose_unit
     <- showcase.choose_view (after in showcase.choose_unit)
 Gameplay showcase.choose_view
@@ -67,8 +67,8 @@ Gameplay showcase.choose_weather
 Gameplay showcase.close_video
 Gameplay showcase.end_round
     <- showcase.catch_player (reads PlayerCaughtMessage)
-Gameplay showcase.express_toon_stage
-    <- showcase.film_toon_stage (after in showcase.express_toon_stage)
+Gameplay showcase.express_toon_character
+    <- showcase.film_toon_stage (after in showcase.express_toon_character)
 Gameplay showcase.fill_settings
 Gameplay showcase.film_bench
     <- showcase.update_scan (after in showcase.film_bench)
@@ -84,7 +84,7 @@ Gameplay showcase.greet_hero
 Gameplay showcase.light_bench
     <- showcase.use_workbench (reads Workbench)
 Gameplay showcase.light_toon_stage
-    <- showcase.cast_toon_stage (after in showcase.light_toon_stage)
+    <- showcase.cast_toon_character (after in showcase.light_toon_stage)
 Gameplay showcase.loop_film
 Gameplay showcase.make_running_noise
     <- showcase.film_toon_stage (reads Transform)

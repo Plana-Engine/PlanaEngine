@@ -182,6 +182,9 @@ pub struct CharacterMovementRuntime {
     /// It asks to walk straight against something that does not give way
     #[field(replicated(owner, precision = 0.01))]
     pub is_way_closed: bool,
+    /// How far a character that its clips move can still go before it runs into a wall that is close
+    #[field(replicated(owner, precision = 0.01))]
+    pub wall_ahead_m: Option<f32>,
 }
 
 impl CharacterMovementRuntime {

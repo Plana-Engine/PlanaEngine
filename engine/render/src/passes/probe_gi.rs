@@ -25,7 +25,7 @@ use crate::probe_grids::{
     round_rays_per_probe,
 };
 use crate::reflection_probes::GiAround;
-use crate::scene::RenderScene;
+use crate::scene::{ParticleEmitter, ParticleShape, RenderScene};
 
 const IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DISTANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -172,10 +172,15 @@ fn probes_in_view(grids: &[ProbeGrid], scene: &RenderScene, view: &Frustum) -> V
     grids.iter().map(of_grid).collect()
 }
 
+/// Whether something reads the probes that is not in the boxes of the instances.
+pub fn are_read_in_air(scene: &RenderScene) -> bool {
+    let is_mesh = |emitter: &ParticleEmitter| matches!(emitter.shape, ParticleShape::Mesh(_));
+    Fog::is_wanted(scene) || scene.particle_emitters.iter().any(is_mesh)
+}
+
 /// Probes that something in these boxes reads, counted over all grids.
 fn probes_read_by(grids: &[ProbeGrid], scene: &RenderScene, boxes: &[AxisBox]) -> Vec<u32> {
-    // The fog and particles read them in the air.
-    let reads_air = Fog::is_wanted(scene) || !scene.particle_emitters.is_empty();
+    let reads_air = are_read_in_air(scene);
     /// `GiLookupPoint` adds 0.3 of it along the normal and 0.8 toward the viewer.
     const BIAS_SHARE: f32 = 1.1;
     let bias = BIAS_SHARE * scene.post_process.advanced.gi_surface_bias_fraction;
