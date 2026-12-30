@@ -17,17 +17,14 @@
         },
         "CharacterMovement": {
           "air_control_acceleration_mps2": 1.4,
-          "face_before_accelerating": true,
-          "facing_response_scale": 2.0,
           "gravity_scale": 1.4,
-          "ground_acceleration_mps2": 2.5,
-          "ground_deceleration_mps2": 3.0,
-          "ground_full_speed_sec": 0.93,
-          "ground_turn_friction_per_sec": 0,
-          "jump_takeoff_delay_sec": 0.3333,
+          "ground_deceleration_mps2": 7.0,
+          "ground_full_speed_sec": 0.45,
+          "ground_turn_friction_per_sec": 8,
+          "jump_takeoff_delay_sec": 0.07,
           "jump_velocity_mps": 4.8,
           "sprint_speed_mps": 3.7,
-          "turn_speed_deg_per_sec": 110,
+          "turn_speed_deg_per_sec": 300,
           "walk_speed_mps": 1.25
         },
         "Mesh": {

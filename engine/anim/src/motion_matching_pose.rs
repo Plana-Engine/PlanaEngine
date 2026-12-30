@@ -274,7 +274,7 @@ impl Playing {
         playback_delta_sec: f32,
     ) -> Self {
         let clip_count = database.roots.len();
-        let clip_delta_sec = playback_delta_sec * motion.gait_scale.playback;
+        let clip_delta_sec = playback_delta_sec * motion.playback();
         let playing = motion.playing.as_mut();
         let Some(at) = playing.filter(|at| at.clip < clip_count) else {
             return Self::default();
@@ -617,7 +617,7 @@ pub fn begin_motion_jump_inertialization(item: &mut WorkItem, scratch: &mut Work
     let mut clip_previous = take(&mut scratch.pose_b);
     let mut left_previous = take(&mut scratch.pose_c);
     let mut entered_previous = take(&mut scratch.pose_d);
-    let step_sec = item.playback_delta_sec * motion.gait_scale.playback;
+    let step_sec = item.playback_delta_sec * motion.playback();
     let mut step_back = |at: ClipMoment, shown: &[JointTransform], previous: &mut Vec<_>| {
         let [from, to] =
             step_ending_at(at.time_sec, step_sec).map(|time_sec| ClipMoment { time_sec, ..at });
@@ -679,7 +679,30 @@ pub(crate) fn advance_matched_clip(item: &mut WorkItem, matching: &Matching) {
         } else {
             database.hips_speed_mps(frame)
         };
+        if !matching.settings.clip_moves_capsule {
+            fit_step_rate(item);
+        }
     }
+}
+
+/// Plays a clip that goes slower or faster than the entity at another rate. Stride warping does the rest.
+fn fit_step_rate(item: &mut WorkItem) {
+    const SHARE: f32 = 0.8;
+    const MAX_LOG: f32 = 0.3;
+    const HALF_LIFE_SEC: f32 = 0.05;
+    const STANDING_SPEED_MPS: f32 = 0.3;
+    let run = &mut *item.run;
+    let (motion, clip_speed_mps) = (&mut run.motion_matching, &mut run.pose_output.clip_speed_mps);
+    *clip_speed_mps *= motion.gait_scale.speed();
+    let speed_mps = item.input.local_move_velocity_xz_mps.length();
+    let goal = if clip_speed_mps.min(speed_mps) > STANDING_SPEED_MPS {
+        SHARE * (speed_mps / *clip_speed_mps).ln()
+    } else {
+        0.0
+    };
+    let left = share_left(item.playback_delta_sec, HALF_LIFE_SEC);
+    motion.step_rate_log = (goal.clamp(-MAX_LOG, MAX_LOG)).lerp(motion.step_rate_log, left);
+    *clip_speed_mps *= motion.step_rate_log.exp();
 }
 
 /// A step lands when the other foot becomes the lower one.
@@ -721,7 +744,7 @@ fn accumulate_motion_turn(item: &mut WorkItem, matching: &Matching, at: ClipMome
     if item.playback_delta_sec <= 0.0 {
         return;
     }
-    let clip_delta_sec = item.playback_delta_sec * item.run.motion_matching.gait_scale.playback;
+    let clip_delta_sec = item.playback_delta_sec * item.run.motion_matching.playback();
     let step = matching.step_of(at, clip_delta_sec);
     let [from, to] = step;
     let turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
@@ -745,7 +768,7 @@ fn steer_toward_goal(
 ) -> f32 {
     let settings = matching.settings;
     let motion = &item.run.motion_matching;
-    let playback = motion.gait_scale.playback;
+    let playback = motion.playback();
     let arrive_at_clip_sec = motion
         .commitment
         .map_or(0.0, |chosen| chosen.arrive_at_clip_sec);
@@ -841,7 +864,7 @@ fn update_root_follow(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
     if motion.root_follow.is_some() && delta_sec > 0.0 {
         let moved = position_m - motion.previous_entity_position_m;
         let moved_m = Vec2::new(moved.x as f32, moved.y as f32);
-        let [from, to] = matching.step_of(at, delta_sec * motion.gait_scale.playback);
+        let [from, to] = matching.step_of(at, delta_sec * motion.playback());
         let clip_turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
         let step_m = clip_travel(
             from,
@@ -945,7 +968,7 @@ fn record_shown_root(item: &mut WorkItem) {
     motion.history.record(
         ground_of(item.place.position_on_ground) + to_f64(root.offset_m),
         item.place.yaw_rad() + root.yaw_offset_rad,
-        item.playback_delta_sec * motion.gait_scale.playback,
+        item.playback_delta_sec * motion.playback(),
     );
 }
 

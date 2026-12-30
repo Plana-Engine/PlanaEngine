@@ -315,13 +315,16 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     if !item.skeleton().mmd_rig.is_empty() {
         solve_own_rig(item, scratch);
     }
+    let clip_moves_capsule =
+        (item.motion_settings()).is_some_and(|settings| settings.clip_moves_capsule);
     let run = &mut *item.run;
     run.pose_output.uses_clip_contacts = run.turn_around.is_turning();
     run.pose_output.pose_jump_count =
         run.motion_matching.jump_count + run.motion_matching.source_switch_count;
     let motion = &run.motion_matching;
-    run.pose_output.recorded_stride_scale =
-        (motion.playing).map(|_| motion.gait_scale.travel / item.place.scale.y);
+    run.pose_output.recorded_stride_scale = (motion.playing)
+        .filter(|_| clip_moves_capsule)
+        .map(|_| motion.gait_scale.travel / item.place.scale.y);
 }
 
 /// The two last poses tell how the shown character moves.

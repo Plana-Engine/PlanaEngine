@@ -59,7 +59,7 @@
   ],
   "motion_matching": {
     "activity_mismatch_cost": 3.0,
-    "clip_moves_capsule": true,
+    "clip_moves_capsule": false,
     "foot_position_weight": 0.75,
     "foot_velocity_weight": 1.0,
     "hips_velocity_weight": 3.0,

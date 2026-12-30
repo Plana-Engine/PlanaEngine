@@ -123,6 +123,8 @@ pub struct MotionMatchingState {
     /// It follows its goal softly.
     pub gait_scale: GaitScale,
     pub gait_scale_goal: GaitScale,
+    /// Natural logarithm of how much faster the steps go because the entity is faster than the clip.
+    pub step_rate_log: f32,
     pub since_search_sec: f32,
     pub current_frame: Option<usize>,
     pub jump_pending: bool,
@@ -151,4 +153,11 @@ pub struct MotionMatchingState {
     /// Nothing while there is no such frame.
     pub current_breakdown: Option<CostBreakdown>,
     pub best_breakdown: Option<CostBreakdown>,
+}
+
+impl MotionMatchingState {
+    /// Seconds of the playing clip in a second.
+    pub fn playback(&self) -> f32 {
+        self.gait_scale.playback * self.step_rate_log.exp()
+    }
 }

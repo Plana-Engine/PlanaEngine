@@ -284,7 +284,10 @@ pub fn state_start_sec(item: &WorkItem) -> f32 {
     }
     match item.graph() {
         Some(played) if item.input.falling => played.state.fall_start_sec,
-        _ => 0.0,
+        Some(played) => played.state.air.as_ref().map_or(0.0, |air| {
+            (air.start_sec - item.input.takeoff_sec).max(0.0)
+        }),
+        None => 0.0,
     }
 }
 
