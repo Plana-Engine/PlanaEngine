@@ -183,7 +183,7 @@ impl Runtime {
             game_sec: played.game_sec,
             scene_ticks: played.scene_ticks,
             scene_path: self.scene.path.clone(),
-            scene: Rc::new(edited),
+            scene: Rc::new(edited.into()),
             save,
             ui_screens: self.ui.copy_open_screens(),
             tuning: all_tunings_in_play(&self.world),

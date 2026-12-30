@@ -16,7 +16,7 @@ use plana_physics::ground_marks::GroundMarks;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::RenderExtractor;
 use plana_world::draw_pose::DrawnCamera;
-use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
+use plana_world::prefab::authoring::{apply_instance_edits, put_edits_into_scene};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::{SCHEMA_VERSION, load_scene_with, resolve_file_names};
 use plana_world::world::World;
@@ -169,7 +169,9 @@ impl Runtime {
             return self.scene_file(Some(path.to_owned()), text);
         }
         let root = plana_core::scene_files::read_scene(&*self.files, path).context("scene")?;
-        self.scene_of(path.to_owned(), root.to_canonical_text(), root)
+        let mut text = root.to_canonical_text();
+        text.shrink_to_fit();
+        self.scene_of(path.to_owned(), text, root)
     }
 
     fn scene_of(&self, path: String, text: String, mut root: Json) -> Result<SceneFile> {
@@ -220,7 +222,14 @@ impl Runtime {
             self.check_prefab_file(path, &file.root)?;
         }
         let edited = put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone());
-        let loaded = self.load_world(file.path, file.text, &edited, save, uuid_counter);
+        let loaded = self.load_world(
+            file.path,
+            file.text,
+            &edited.scene,
+            &edited.instance_edits,
+            save,
+            uuid_counter,
+        );
         if edits.is_empty() {
             loaded?;
         } else {
@@ -242,14 +251,15 @@ impl Runtime {
         &mut self,
         path: Option<String>,
         text: String,
-        edited: &EditedScene,
+        scene: &Json,
+        instance_edits: &SceneEditSet,
         save: Option<SaveContents>,
         uuid_counter: u64,
     ) -> Result<()> {
         let counter_before = self.world.uuid_counter();
         self.world.set_uuid_counter(uuid_counter);
-        load_scene_with(&mut self.world, &edited.scene, &|world| {
-            apply_instance_edits(world, &edited.instance_edits)
+        load_scene_with(&mut self.world, scene, &|world| {
+            apply_instance_edits(world, instance_edits)
         })
         .inspect_err(|_| self.world.set_uuid_counter(counter_before))?;
         // A scene made empty has no player until it is played.

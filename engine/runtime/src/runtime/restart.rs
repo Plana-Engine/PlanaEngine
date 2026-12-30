@@ -7,12 +7,10 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
-use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveScope, SavedPlayStart, fast_restart_to_json, save_game_from_json,
 };
-use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::load_scene;
 use plana_world::tuning_file::find_unsaved_tuning_fields;
@@ -129,16 +127,18 @@ impl Runtime {
                 root: empty_scene(&run.new_scene_name.unwrap_or_default(), None),
             }
         };
-        let unedited = EditedScene {
-            scene,
-            instance_edits: SceneEditSet::default(),
-            skipped: Vec::<Uuid>::new(),
-        };
         // The scene load joins this many players.
         let players = self.config.possible_local_players(run.local_players);
         let players_before = std::mem::replace(&mut self.local_players, players);
-        self.load_world(path, text, &unedited, Some(contents), 0)
-            .inspect_err(|_| self.local_players = players_before)?;
+        self.load_world(
+            path,
+            text,
+            &scene,
+            &SceneEditSet::default(),
+            Some(contents),
+            0,
+        )
+        .inspect_err(|_| self.local_players = players_before)?;
         self.platform.set_local_player_count(players as usize);
         for (name, fields) in run.unsaved_tuning.members() {
             for (field, value) in fields.members() {

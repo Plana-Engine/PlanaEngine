@@ -23,7 +23,6 @@ use plana_gameplay::save_game::{
     SaveScope, SaveSlots, SaveSlotsUpdateRequest, save_game_from_json,
 };
 use plana_world::prefab::PrefabLibrary;
-use plana_world::prefab::authoring::EditedScene;
 use plana_world::world::Snapshot;
 use plana_world::world::World;
 
@@ -33,7 +32,7 @@ use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
 use crate::recording::{
-    AtTick, OutsideChange, PlayRecording, TuningChange, unreplayable_changes_to_json,
+    AtTick, KeptScene, OutsideChange, PlayRecording, TuningChange, unreplayable_changes_to_json,
 };
 use crate::sounds::{Release, release_sounds};
 
@@ -56,7 +55,7 @@ pub(super) struct Keyframe {
     world: Snapshot,
     open_screens: Vec<String>,
     /// The scene with the edits that the world has.
-    scene: Rc<EditedScene>,
+    scene: Rc<KeptScene>,
     /// How many edits and writes of its file made that scene.
     scene_revision: (u64, u64),
     /// The prefabs that the instances in the world were made from.
@@ -129,7 +128,7 @@ impl Recording {
         }
     }
     /// The scene as it was at that revision, if the play still holds it.
-    fn find_scene(&self, revision: (u64, u64)) -> Option<&Rc<EditedScene>> {
+    fn find_scene(&self, revision: (u64, u64)) -> Option<&Rc<KeptScene>> {
         match self.keyframes.kept.last() {
             Some(last) if last.scene_revision == revision => Some(&last.scene),
             _ => (self.start_scene_revision == Some(revision)).then_some(&self.play.start.scene),
@@ -192,7 +191,7 @@ pub(super) struct RunningReplay {
     fast_until_tick: u64,
     end_tick: u64,
     /// The scene with the edits that the world had where a rewind starts to replay; `None` when a recording is watched.
-    rewind: Option<Rc<EditedScene>>,
+    rewind: Option<Rc<KeptScene>>,
 }
 
 impl RunningReplay {
@@ -432,8 +431,9 @@ impl Runtime {
         );
         self.load_world(
             start.scene_path.clone(),
-            start.scene.scene.to_canonical_text(),
-            &start.scene,
+            start.scene.text.clone(),
+            &start.scene.read(),
+            &start.scene.instance_edits,
             save,
             start.uuid_counter,
         )

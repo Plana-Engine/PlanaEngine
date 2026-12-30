@@ -154,7 +154,7 @@ impl Frame<'_> {
 
         let freed_indices = sections::time("render.gather.free_assets", || {
             self.assets
-                .begin_frame(self.gpu, &scene.material_overrides, UploadPace::Playing)
+                .begin_frame(self.gpu, scene, UploadPace::Playing)
         });
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);
