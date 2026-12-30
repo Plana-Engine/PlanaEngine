@@ -31,7 +31,7 @@ pub fn commands() -> Vec<EditorCommand> {
              (bool), custom_params [4 values of the custom shader], shading_shift (Toon, higher is lit more), \
              outline_width_scale, rim_scale, specular_scale, shadow_scale (0..1), shade_color [r,g,b], outline_color \
              [r,g,b,blend], skin_under_fabric [r,g,b,show]; Lit PBR: ior (0 or >= 1), specular_factor, specular_color \
-             [r,g,b], clearcoat [factor, roughness], detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. \
+             [r,g,b], clearcoat [factor, roughness], detail_uv_scale, detail_strength; shorter arrays keep the rest. \
              Live only: lasts until material_reset or quit; material_save writes it into the file it is cooked from",
             patch,
         ),

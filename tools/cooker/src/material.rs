@@ -236,11 +236,7 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
 /// hold.
 fn check_images_without_colors(input: &Path, material: &Material) -> Result<Vec<String>> {
     let mut read_files = Vec::new();
-    for slot in [
-        TextureSlot::Normal,
-        TextureSlot::DetailNormal,
-        TextureSlot::Orm,
-    ] {
+    for slot in [TextureSlot::Normal, TextureSlot::Detail, TextureSlot::Orm] {
         let Some(path) = &material.textures[slot] else {
             continue;
         };

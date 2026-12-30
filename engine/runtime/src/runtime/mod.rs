@@ -40,14 +40,13 @@ use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
 use plana_core::files::Files;
-use plana_core::json::Json;
 use plana_core::pacing::{FixedStepper, FramePacer};
 use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
-use plana_gameplay::save_game::SaveSlots;
+use plana_gameplay::save_game::{SaveScope, SaveSlots};
 use plana_net::LineConditions;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::terrain::register_terrain;
@@ -161,7 +160,7 @@ pub struct Runtime {
     particle_edits: ParticleEdits,
     material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
-    loaded_save: Option<Json>,
+    loaded_save: Option<SaveScope>,
     play_start: Option<PlayStart>,
     sequence_preview: Option<PreviewState>,
     local_players: u32,

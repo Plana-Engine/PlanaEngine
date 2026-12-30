@@ -46,13 +46,10 @@ fn a_rule_can_name_one_material_and_a_pmx_summary_is_left_alone() {
     assert_eq!(body.look_fields, json_object! {"outline": false});
 
     let detail = parse(
-        r#"{"materials": [{"match": "Tile", "detail_normal": "tile_detail.png", "detail_uv_scale": 4}]}"#,
+        r#"{"materials": [{"match": "Tile", "detail": "tile_detail.png", "detail_uv_scale": 4}]}"#,
     );
     let tile = &detail.materials[0];
-    assert_eq!(
-        tile.texture_files[&TextureSlot::DetailNormal],
-        "tile_detail.png"
-    );
+    assert_eq!(tile.texture_files[&TextureSlot::Detail], "tile_detail.png");
     assert_eq!(tile.look_fields, json_object! {"detail_uv_scale": 4});
 
     assert_eq!(parse("{}").materials.len(), 0);

@@ -282,7 +282,7 @@ fn need_textures(textures: &mut TextureTable, data: &GpuMaterialData, pixels_per
         textures.need(texture, pixels_per_uv);
     }
     let detail = pixels_per_uv / data.detail_uv_scale.abs();
-    textures.need(data.detail_normal_bindless_index, detail);
+    textures.need(data.detail_bindless_index, detail);
     // The coordinates of these are no places on the mesh, or their exact values count.
     let looked_up = [
         data.ramp_bindless_index,
@@ -362,7 +362,7 @@ fn gpu_material(
         ramp_bindless_index: texture(TextureSlot::Ramp, INVALID_BINDLESS_INDEX),
         face_sdf_bindless_index: texture(TextureSlot::FaceSdf, INVALID_BINDLESS_INDEX),
         mat_cap_bindless_index: texture(TextureSlot::MatCap, INVALID_BINDLESS_INDEX),
-        detail_normal_bindless_index: texture(TextureSlot::DetailNormal, INVALID_BINDLESS_INDEX),
+        detail_bindless_index: texture(TextureSlot::Detail, INVALID_BINDLESS_INDEX),
         toon_control_bindless_index: texture(TextureSlot::ToonControl, INVALID_BINDLESS_INDEX),
         custom_mask_bindless_index: texture(TextureSlot::CustomMask, INVALID_BINDLESS_INDEX),
         shading_model: record.shading_model as u32,
@@ -388,7 +388,7 @@ fn gpu_material(
             0.0,
         ],
         detail_uv_scale: record.detail_uv_scale,
-        detail_normal_scale: record.detail_normal_scale,
+        detail_strength: record.detail_strength,
         wind_bend: record.wind_bend,
         wind_flutter_m: record.wind_flutter_m,
         translucency: record.translucency.clamp(0.0, 1.0),

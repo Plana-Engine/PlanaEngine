@@ -11,6 +11,17 @@ import numpy as np
 from scipy.sparse import csr_matrix
 
 from . import shapes
+from .assembly import check_assembly
+
+
+@dataclass(frozen=True)
+class Material:
+    """`scan` is the key in the recipe's SCANS whose finest bumps the engine repeats over the material up close."""
+
+    name: str  # in the .glb
+    scan: str
+    detail_strength: float
+    detail_grain_m: float = 0.0  # how long the fibers are that the detail is drawn out into, along the parts
 
 
 @dataclass(frozen=True)
@@ -22,17 +33,21 @@ class Part:
     whichever way the plank lies.
     """
 
+    name: str
+    size_m: tuple[float, float, float]  # across, along, out, as measured on the real thing; check_assembly compares
     solid: Any  # a Blender object, used up by Sculpt
-    material: int
+    material: int  # its place in the recipe's MATERIALS
     lay_out: Callable
     point_distance_m: float  # the finest detail the sculpt can hold is about twice this
     triangle_count: int  # in the game
     is_unseen: Callable | None = None  # places -> whether the player never sees them; those faces are left out
     wrap: tuple[float, int] | None = None  # for a band around the model: its length and how many pieces its UVs get
+    texel_density: float = 1.0  # above 1 for a small part that the eye goes to
 
 
 class Sculpt:
     def __init__(self, parts, random_generator):
+        check_assembly(parts)
         self.parts = parts
         points, faces, places, axes = [], [], [], []
         self.point_ranges = []

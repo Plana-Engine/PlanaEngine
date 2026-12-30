@@ -143,6 +143,8 @@ pub struct Held<'a> {
     /// Up is forward.
     pub stick: Vec2,
     pub look_delta: Vec2,
+    /// In pixels of the window, for games that point at things.
+    pub pointer: Option<Vec2>,
     pub keys: &'a [KeyCode],
 }
 
@@ -150,6 +152,7 @@ impl Held<'_> {
     pub const NOTHING: Held<'static> = Held {
         stick: Vec2::ZERO,
         look_delta: Vec2::ZERO,
+        pointer: None,
         keys: &[],
     };
     pub const FORWARD: Held<'static> = Held {
@@ -259,6 +262,7 @@ impl Playtest {
         let input = InputFrame {
             injected_left_stick: held.stick,
             look_delta: held.look_delta,
+            pointer_position: held.pointer,
             keys: self.held_keys,
             injected: true,
             ..InputFrame::default()

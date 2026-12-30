@@ -1,4 +1,6 @@
 use plana_asset::builtin_primitives::{CHECKER_MATERIAL_PATH, GRID_MATERIAL_PATH};
+use plana_asset::format::{MaterialRecord, TextureSlot};
+use plana_asset::material::{Material, TexturePaths};
 use plana_core::math::{DVec3, Mat4, Quat, Vec2, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::camera::Projection;
@@ -7,7 +9,8 @@ use plana_render::settings::{AntiAliasingMode, VisualizationMode};
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    assert_no_complaints, engine_assets, mean_difference, open_renderer, sunlit_shapes,
+    assert_no_complaints, engine_assets, made_texture, mean_difference, mean_luma, object_of,
+    open_renderer, sunlit_shapes,
 };
 
 fn draw(renderer: &mut Renderer, scene: &RenderScene, size: (u32, u32)) -> Picture {
@@ -163,4 +166,54 @@ fn the_grid_material_looks_the_same_30_km_from_the_world_origin() {
     let far = DVec3::new(30720.0, 0.0, -30720.0);
     let difference = mean_difference(&draw_moved_by(DVec3::ZERO), &draw_moved_by(far));
     assert!(difference < 0.0005, "{difference}");
+}
+
+#[test]
+fn the_blue_of_a_detail_texture_changes_the_brightness_of_the_color() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut luma_with = |name: &str, detail: Option<u8>, detail_strength: f32| {
+        let mut textures = TexturePaths::default();
+        let texture_key = format!("engine://test/detail_{name}.png");
+        let texture = detail.map(|blue| made_texture(1, 1, vec![vec![128, 128, blue, 255]]));
+        textures[TextureSlot::Detail] = texture.is_some().then(|| texture_key.clone());
+        let _texture_in_use = texture.map(|texture| assets.add_made(&texture_key, texture));
+        let material_key = format!("engine://test/detail_{name}");
+        let material = Material {
+            record: MaterialRecord {
+                base_color: [0.5, 0.5, 0.5, 1.0],
+                detail_strength,
+                ..MaterialRecord::default()
+            },
+            textures,
+            ..Material::default()
+        };
+        let _material_in_use = assets.add_made(&material_key, material);
+        let mut scene = sunlit_shapes();
+        scene.camera.world_origin = WorldPosition::default();
+        scene.camera.forward = Vec3::NEG_Z;
+        scene.post_process.visualization_mode = VisualizationMode::BaseColor;
+        let placement = Placement {
+            position: WorldPosition::new(0.0, 0.0, -2.0),
+            ..Placement::default()
+        };
+        scene.objects = vec![object_of(&material_key, BuiltinMesh::Box, placement)];
+        renderer.forget_last_frame();
+        for _ in 0..3 {
+            renderer.draw(&scene, &assets, (160, 120)).unwrap();
+        }
+        assert_no_complaints();
+        mean_luma(&renderer.read_picture().unwrap(), 70..90, 50..70)
+    };
+    let plain = luma_with("none", None, 1.0);
+    assert!((luma_with("neutral", Some(128), 1.0) - plain).abs() < 0.005);
+    assert!((luma_with("off", Some(64), 0.0) - plain).abs() < 0.005);
+    let half = luma_with("half_strength", Some(64), 0.5);
+    let dark = luma_with("dark", Some(64), 1.0);
+    assert!(
+        dark + 0.02 < half && half + 0.02 < plain,
+        "{dark} {half} {plain}"
+    );
 }

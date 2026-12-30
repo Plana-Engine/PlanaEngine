@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import bpy
 import numpy as np
 from PIL import Image
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from . import shapes
 
@@ -28,6 +30,8 @@ class GameMesh:
     object: object
     triangle_count: int
     texels_per_mm: float
+    material_of_triangle: np.ndarray
+    uv_per_m: dict[int, float]  # material -> how much of the texture one meter takes
 
 
 def _simplify(points, quads, triangle_count):
@@ -39,6 +43,16 @@ def _simplify(points, quads, triangle_count):
     simple = shapes.read_points(part.data), shapes.read_faces(part.data, 3)
     shapes.remove(part)
     return simple
+
+
+def _connected_islands(triangles, charts):
+    """Splits each chart where unseen faces were left out, so that the gap takes no room in the texture."""
+    corner_charts = np.repeat(charts, 3)
+    point_count = triangles.max() + 1
+    _, corners = np.unique(corner_charts * point_count + triangles.ravel(), return_inverse=True)
+    first, second, third = corners.reshape(-1, 3).T
+    links = coo_matrix((np.ones(2 * len(first)), (np.r_[first, first], np.r_[second, third])), (corners.max() + 1,) * 2)
+    return connected_components(links, directed=False)[1][first]
 
 
 def _lay_out_uvs(part, points, triangles):
@@ -65,11 +79,13 @@ def _lay_out_uvs(part, points, triangles):
         center = ((piece + 0.5) * length / piece_count)[:, None]
         u = (across - center + length / 2) % length - length / 2
         v = np.where(is_face, along + np.where(along > places[:, 1].mean(), depth, -depth), out)
-    return np.stack([u, v], axis=-1), side * 16 + piece
+    uvs = np.stack([u, v], axis=-1) * part.texel_density
+    return uvs, _connected_islands(triangles, side * 16 + piece)
 
 
 def _pack(uvs, islands):
-    """Sets the islands side by side; Blender then packs them, turning them if that helps."""
+    """Sets the islands side by side; Blender then packs them. It must not turn them: the detail normal of a material
+    has a grain, which runs along the parts."""
     names, island_of = np.unique(islands, return_inverse=True)
     right = 0.0
     for index in range(len(names)):
@@ -80,8 +96,9 @@ def _pack(uvs, islands):
     return uvs / right
 
 
-def _check_uvs(points, triangles, uvs, texture_size):
-    """Texels per mm of the whole model. A part with far fewer would show as a blurred or smeared patch."""
+def _check_uvs(points, triangles, uvs):
+    """The UV area and the area in square meters of each triangle. A part with far fewer texels than the others would
+    show as a blurred or smeared patch."""
     first, second = uvs[:, 1] - uvs[:, 0], uvs[:, 2] - uvs[:, 0]
     uv_areas = np.abs(first[:, 0] * second[:, 1] - first[:, 1] * second[:, 0]) / 2
     corners = points[triangles]
@@ -90,12 +107,12 @@ def _check_uvs(points, triangles, uvs, texture_size):
     stretched = areas[uv_areas < areas * average * MIN_DENSITY**2].sum() / areas.sum()
     if stretched > MAX_STRETCHED_SHARE:
         raise ValueError(f"{stretched:.0%} of the surface has stretched UVs: check the lay_out of the parts")
-    return average**0.5 * texture_size / 1000
+    return uv_areas, areas
 
 
 def make_game_mesh(sculpt, name, texture_size):
-    all_points, all_triangles, all_uvs, all_islands = [], [], [], []
-    point_count = 0
+    all_points, all_triangles, all_uvs, all_islands, all_materials = [], [], [], [], []
+    point_count = island_count = 0
     for index, part in enumerate(sculpt.parts):
         begin, end = sculpt.point_ranges[index]
         points, triangles = _simplify(sculpt.points[begin:end], sculpt.part_faces[index], part.triangle_count)
@@ -103,7 +120,9 @@ def make_game_mesh(sculpt, name, texture_size):
         all_points.append(points)
         all_triangles.append(triangles + point_count)
         all_uvs.append(uvs)
-        all_islands.append(islands + index * 64)
+        all_islands.append(islands + island_count)
+        island_count += islands.max() + 1
+        all_materials.append(np.full(len(triangles), part.material))
         point_count += len(points)
     points, triangles = np.concatenate(all_points), np.concatenate(all_triangles)
     uvs = _pack(np.concatenate(all_uvs), np.concatenate(all_islands))
@@ -117,13 +136,19 @@ def make_game_mesh(sculpt, name, texture_size):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", scale=True, margin=0.0012, shape_method="AABB")
+    bpy.ops.uv.pack_islands(rotate=False, scale=True, margin=0.0012, shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
 
     packed = np.empty(len(mesh.loops) * 2, np.float32)
     mesh.uv_layers.active.data.foreach_get("uv", packed)
-    texels_per_mm = _check_uvs(points, triangles, packed.reshape(-1, 3, 2), texture_size)
-    return GameMesh(game_object, len(triangles), texels_per_mm)
+    uv_areas, areas = _check_uvs(points, triangles, packed.reshape(-1, 3, 2))
+    material_of = np.concatenate(all_materials)
+    uv_per_m = {
+        int(material): float((uv_areas[material_of == material].sum() / areas[material_of == material].sum()) ** 0.5)
+        for material in np.unique(material_of)
+    }
+    texels_per_mm = float((uv_areas.sum() / areas.sum()) ** 0.5) * texture_size / 1000
+    return GameMesh(game_object, len(triangles), texels_per_mm, material_of, uv_per_m)
 
 
 def _averaged_jpeg(image, texture_size, folder):
@@ -182,8 +207,20 @@ def _bake_images(sculpt, game_mesh, graph, surface, texture_size):
     return baked
 
 
-def save_baked_model(sculpt, game_mesh, graph, surface, texture_size, path):
-    material = bpy.data.materials.new(game_mesh.object.name)
+def _split_materials(game_mesh, baked_material, materials):
+    """One material per kind of surface, all with the baked textures, so that each can have its own detail."""
+    mesh = game_mesh.object.data
+    mesh.materials.clear()
+    for material in materials:
+        named = baked_material.copy()
+        named.name = material.name
+        mesh.materials.append(named)
+    mesh.polygons.foreach_set("material_index", game_mesh.material_of_triangle.astype(np.int32))
+    mesh.update()
+
+
+def save_baked_model(sculpt, game_mesh, graph, surface, materials, texture_size, path):
+    material = bpy.data.materials.new("baked")
     material.use_nodes = True
     material.use_backface_culling = True  # the .glb is then not double-sided
     game_mesh.object.data.materials.append(material)
@@ -207,6 +244,7 @@ def save_baked_model(sculpt, game_mesh, graph, surface, texture_size, path):
     gltf_output.node_tree = group
     links.new(channels.outputs[0], gltf_output.inputs[0])
 
+    _split_materials(game_mesh, material, materials)
     path.parent.mkdir(parents=True, exist_ok=True)
     shapes.select(game_mesh.object)
     bpy.ops.export_scene.gltf(

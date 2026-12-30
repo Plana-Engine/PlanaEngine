@@ -37,8 +37,8 @@ pub const SIDECAR_TEXTURES: [SidecarTexture; 5] = [
         has_mipmaps: false,
     },
     SidecarTexture {
-        slot: TextureSlot::DetailNormal,
-        semantic: TextureSemantic::NormalMapLinear,
+        slot: TextureSlot::Detail,
+        semantic: TextureSemantic::LinearData,
         has_mipmaps: true,
     },
     SidecarTexture {

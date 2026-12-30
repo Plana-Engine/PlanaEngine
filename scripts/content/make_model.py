@@ -9,10 +9,13 @@
     uv run --script scripts/content/make_model.py oak_barrel
 
 A recipe is scripts/content/model_recipes/<name>.py: the shape, wear and surface of one model as code, written by an AI
-agent and changed until the model looks right. Read model_recipes/oak_barrel.py before writing one. The result is
-samples/<GAME of the recipe>/content/models/<name>/<name>.glb, committed with the recipe. An engine with the game open
-cooks it and swaps it in by itself; the first time, place it with a prefab. Look at it with render_turnaround and have
-new agents, who have not seen the recipe, name its worst flaws beside a photo of the real thing.
+agent and changed until the model looks right. Read model_recipes/oak_barrel.py before writing one. Look at photos of
+the real thing first and take the sizes of the parts from it: the script compares them with what the recipe built, and
+stops before the long bake when a part has another size, floats or reaches deep into another. The result is
+samples/<GAME of the recipe>/content/models/<name>/<name>.glb with the detail textures of its materials, committed with
+the recipe. An engine with the game open cooks it and swaps it in by itself; the first time, place it with a prefab.
+Look at it with render_turnaround and have new agents, who have not seen the recipe, name its worst flaws beside a photo
+of the real thing.
 
 It suits hard props and architecture at a middle distance, not close-ups, characters or plants. A run takes about four
 minutes on four cores.
@@ -33,6 +36,7 @@ import bpy  # noqa: E402
 from cc0_assets import ROOT, download_all  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
 from model_kit.bake import make_game_mesh, save_baked_model  # noqa: E402
+from model_kit.detail import save_details  # noqa: E402
 from model_kit.surface import ScanImages  # noqa: E402
 
 RECIPES = pathlib.Path(__file__).with_name("model_recipes")
@@ -59,7 +63,8 @@ def main():
     graph, surface = recipe.make_surface(sculpt, scans)
 
     path = ROOT / "samples" / recipe.GAME / "content" / "models" / name / f"{name}.glb"
-    save_baked_model(sculpt, game_mesh, graph, surface, recipe.TEXTURE_SIZE, path)
+    save_baked_model(sculpt, game_mesh, graph, surface, recipe.MATERIALS, recipe.TEXTURE_SIZE, path)
+    save_details(recipe.MATERIALS, scans, game_mesh.uv_per_m, path)
     print(
         f"[make_model] wrote {path}: {game_mesh.triangle_count:,} triangles, {game_mesh.texels_per_mm:.1f} texels per "
         f"mm, {path.stat().st_size / 1e6:.1f} MB, {time.monotonic() - started:.0f} s"
