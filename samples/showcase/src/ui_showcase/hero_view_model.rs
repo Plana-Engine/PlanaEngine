@@ -303,7 +303,6 @@ pub struct HeroListViewModel {
     pub heroes: Vec<HeroItem>,
     /// Goes up with every change, to play a clip again
     pub changes: u32,
-    pub turn: Degrees,
 }
 
 /// UI showcase: the tabs of the character window
@@ -329,6 +328,8 @@ pub struct HeroViewModel {
     pub element_key: String,
     pub element_seal: String,
     pub stars: Vec<HeroStarItem>,
+    /// On the stage
+    pub turn: Degrees,
 }
 
 /// UI showcase: the level of the chosen hero and what the next one takes
@@ -580,7 +581,6 @@ fn hero_list_view_model(window: ShownHeroes) -> HeroListViewModel {
     HeroListViewModel {
         heroes: chosen.hero_items(),
         changes: window.selection.hero_changes,
-        turn: window.selection.turn,
     }
 }
 
@@ -612,6 +612,7 @@ fn hero_view_model(window: ShownHeroes) -> HeroViewModel {
         element_key: format!("element.{}", hero.element),
         element_seal: picture_of("seals", hero.element, ".png"),
         stars: star_items(hero.stars),
+        turn: window.selection.turn,
     }
 }
 

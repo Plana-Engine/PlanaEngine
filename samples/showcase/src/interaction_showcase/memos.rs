@@ -16,9 +16,9 @@ use plana_world::{Component, Reflect, SystemParam};
 use crate::play::PlayState;
 use crate::play::hud::find_character;
 
-/// Showcase: a note that the character using its read affordance reads
 pub const READ: &str = "read";
 
+/// Showcase: a note that the character using its read affordance reads
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Memo {
     pub memo: StringId,

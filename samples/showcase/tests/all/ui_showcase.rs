@@ -21,10 +21,14 @@ use showcase::ui_showcase::workbench_view_model::{BenchPartViewModel, WorkbenchV
 
 use crate::{Level, row};
 
+fn count_pages(level: &Level) -> u32 {
+    level.world.query::<&UiPage>().iter().count() as u32
+}
+
 #[test]
 fn the_pages_turn_in_both_directions_and_one_camera_films() {
     let mut level = Level::start("ui");
-    let count = level.shown::<UiPages>().page_count;
+    let count = count_pages(&level);
     assert_eq!(count, 12);
     level.press("page.previous");
     assert_eq!(level.shown::<UiPages>().page, count - 1);
@@ -41,7 +45,7 @@ fn every_page_opens_its_screen_without_an_error() {
     let mut level = Level::start("ui");
     assert_eq!(level.open_screens(), ["game://ui/ui_showcase/menu.ui.json"]);
     level.check_open_screens().unwrap();
-    for page in 0..level.shown::<UiPages>().page_count {
+    for page in 0..count_pages(&level) {
         level.press_item("page.choose", page);
         let screen = level.shown::<UiPages>().shown_screen.clone();
         let screen = screen.expect("the page has a screen");

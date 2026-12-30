@@ -18,7 +18,6 @@ use crate::play::hud::find_character;
 pub struct InteractionPromptViewModel {
     /// False when nothing is focused or a memo shows
     pub shown: bool,
-    pub disabled: bool,
     pub text: String,
     pub position: WorldPosition,
 }
@@ -35,8 +34,7 @@ fn interaction_prompt_view_model(
     let (Some(focus), Some(option), None) = (focus, option, memo.find()) else {
         return InteractionPromptViewModel::default();
     };
-    let disabled = option.availability == InteractionAvailability::Disabled;
-    let text = if disabled {
+    let text = if option.availability == InteractionAvailability::Disabled {
         option.disabled_reason.clone()
     } else {
         option.prompt.clone()
@@ -51,7 +49,6 @@ fn interaction_prompt_view_model(
     });
     InteractionPromptViewModel {
         shown: !text.is_empty(),
-        disabled,
         text,
         position: position.unwrap_or_default(),
     }

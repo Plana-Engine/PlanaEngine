@@ -2,6 +2,7 @@
 
 use plana_anim::components::{Expression, SkinnedMesh};
 use plana_anim::runtime::SkinnedMeshRuntime;
+use plana_core::angle::Degrees;
 use plana_core::math::Quat;
 use plana_world::components::{DirectionalLight, Environment, Exposure, Mesh, Transform};
 use showcase::toon_showcase::toon_stage::ToonStage;
@@ -47,7 +48,7 @@ fn the_toon_level_lights_the_character_as_chosen() {
     let turned = before.dot(sun_rotation(&level)).abs().min(1.0).acos() * 2.0;
     assert!((turned.to_degrees() - 90.0).abs() < 0.1, "{turned}");
     level.press_item("toon_stage.choose_light", 0);
-    assert_eq!(level.view::<ToonStageViewModel>().light_turn, 0.0);
+    assert_eq!(level.view::<ToonStageViewModel>().light_turn, Degrees(0.0));
 }
 
 #[test]

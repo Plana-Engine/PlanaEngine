@@ -1,6 +1,5 @@
-//! A heads-up display over the running game. Labels stay on the things they name (`UiWorldAnchor`), a frame locks onto
-//! the thing nearest the middle of the view, the compass turns with the camera, and a hit shakes the whole screen.
-//! This is the Model; the ViewModel is `scan_view_model`.
+//! The Model of the scanner: the camera looks around, locks onto the thing nearest the middle of its view, and has a shield
+//! that takes hits and repairs itself.
 
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize};
@@ -18,6 +17,8 @@ use plana_world::{Component, Reflect, Resource};
 
 use super::ui_pages::{UiPages, turn_page};
 use crate::input_action::{InputAction, InputAxis};
+
+pub(super) const PAGE: &str = "scan";
 
 /// UI showcase: a thing the scanner names
 #[derive(Clone, Debug, Reflect, Component)]
@@ -135,7 +136,7 @@ pub(super) fn update_scan(
     let Some((camera, view)) = cameras.first_mut() else {
         return;
     };
-    let Some(mut place) = places.get_mut(camera).filter(|_| pages.shows("scan")) else {
+    let Some(mut place) = places.get_mut(camera).filter(|_| pages.shows(PAGE)) else {
         return;
     };
     let mut turn = 0.0;

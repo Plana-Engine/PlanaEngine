@@ -1,13 +1,11 @@
 //! Gives each node its place and size by flexbox.
 
-use crate::components::KeyWaitHint;
-use crate::focus::UiKeyWait;
 use plana_core::math::{Vec2, Vec4};
-use plana_world::components::{ChildOf, Visibility, VisibilityMode};
+use plana_world::components::{Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
+use plana_world::world::Service;
 use plana_world::world::params::{Res, ResMut, SrvMut};
-use plana_world::world::{Entities, Service};
 use rustc_hash::FxHashMap;
 use taffy::prelude::{
     AlignContent, AlignItems, AvailableSpace, Dimension, Display, FlexDirection, FlexWrap,
@@ -18,11 +16,13 @@ use taffy::{Layout, TaffyError, compute_leaf_layout};
 
 use crate::UiKey;
 use crate::components::{
-    DropdownRuntime, InteractionRuntime, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition,
-    TabPage, Tabs, Text, TextLayout, TextRuntime, Tooltip, UiAlignContent, UiAlignItems,
-    UiAlignSelf, UiDisplay, UiFlexDirection, UiFlexWrap, UiJustifyContent, UiListRuntime,
+    DropdownRuntime, InteractionRuntime, KeyWaitHint, MenuRuntime, Node, NodeRuntime, Popup,
+    ScrollPosition, TabPage, Tabs, Text, TextLayout, TextRuntime, Tooltip, UiAlignContent,
+    UiAlignItems, UiAlignSelf, UiDisplay, UiFlexDirection, UiFlexWrap, UiJustifyContent,
     UiOverflow, UiPositionType, UiWorldAnchor,
 };
+use crate::focus::UiKeyWait;
+use crate::links::Links;
 use crate::resources::{
     FileOrder, NodeTree, UiCamera, UiSafeArea, UiScale, UiTime, UiViewport, UiWorldView,
 };
@@ -403,15 +403,13 @@ struct Frame {
 
 #[derive(plana_world::SystemParam)]
 pub(crate) struct LayoutParams<'w> {
-    entities: &'w Entities,
+    links: Links<'w>,
     nodes: Query<'w, (EntityId, &'static Node)>,
     visibility: Query<'w, &'static Visibility>,
     scrolls: Query<'w, &'static ScrollPosition>,
-    lists: Query<'w, &'static UiListRuntime>,
     anchors: Query<'w, &'static UiWorldAnchor>,
     tooltips: Query<'w, &'static Tooltip>,
     popups: Query<'w, &'static Popup>,
-    parents: Query<'w, &'static ChildOf>,
     pages: Query<'w, &'static TabPage>,
     key_hints: Query<'w, &'static KeyWaitHint>,
     key_wait: Res<'w, UiKeyWait>,
@@ -431,12 +429,9 @@ pub(crate) struct LayoutParams<'w> {
 }
 
 impl LayoutParams<'_> {
-    fn parent_of(&self, entity: EntityId) -> Option<EntityId> {
-        self.entities.resolve(&self.parents.get(entity)?.parent)
-    }
-
     fn parent_node(&self, entity: EntityId) -> Option<EntityId> {
-        self.parent_of(entity)
+        self.links
+            .parent_of(entity)
             .filter(|parent| self.nodes.contains(*parent))
     }
 
@@ -444,14 +439,18 @@ impl LayoutParams<'_> {
         let Some(page) = self.pages.get(entity) else {
             return false;
         };
-        let tabs = self.parent_of(entity).and_then(|tabs| self.tabs.get(tabs));
+        let tabs = self
+            .links
+            .parent_of(entity)
+            .and_then(|tabs| self.tabs.get(tabs));
         tabs.is_some_and(|tabs| tabs.selected != page.name)
     }
 
     fn is_idle_key_hint(&self, entity: EntityId) -> bool {
         let waiting = self.key_wait.button.as_ref();
-        let waiting = waiting.and_then(|button| self.entities.resolve(button));
-        self.key_hints.contains(entity) && (waiting.is_none() || self.parent_of(entity) != waiting)
+        let waiting = waiting.and_then(|button| self.links.entities.resolve(button));
+        self.key_hints.contains(entity)
+            && (waiting.is_none() || self.links.parent_of(entity) != waiting)
     }
 
     fn display_of(&self, entity: EntityId, node: &Node) -> UiDisplay {
@@ -486,14 +485,14 @@ impl LayoutParams<'_> {
         let in_file = |entity: &EntityId| *self.file_order.0.get(entity).unwrap_or(&usize::MAX);
         tree.roots.sort_by_key(in_file);
         for (parent, children) in tree.siblings_mut() {
-            match self.lists.get(parent) {
+            match self.links.list(parent) {
                 Some(list) if !list.rows.is_empty() => {
                     let places: FxHashMap<EntityId, usize> = list
                         .rows
                         .iter()
                         .enumerate()
                         .filter_map(|(place, row)| {
-                            Some((self.entities.resolve(&row.entity)?, place))
+                            Some((self.links.entities.resolve(&row.entity)?, place))
                         })
                         .collect();
                     children.sort_by_key(|row| *places.get(row).unwrap_or(&usize::MAX));
@@ -524,7 +523,7 @@ impl LayoutParams<'_> {
 
     /// Whether what holds the node up, such as a menu, is open.
     fn is_opened(&self, entity: EntityId) -> bool {
-        let parent = self.parent_of(entity);
+        let parent = self.links.parent_of(entity);
         if let Some(tooltip) = self.tooltips.get(entity) {
             let pointed = parent.and_then(|button| self.pointed.get(button));
             return pointed.is_some_and(|pointed| {

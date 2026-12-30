@@ -36,6 +36,7 @@ pub struct BenchCamera {
     #[field(default = 3.0)]
     pub follow_per_sec: f32,
     /// The first time it does not travel
+    #[field(transient)]
     pub placed: bool,
 }
 

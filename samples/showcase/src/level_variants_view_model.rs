@@ -10,7 +10,7 @@ use plana_world::system::SystemStage;
 use plana_world::world::params::Sender;
 use plana_world::{Reflect, ViewModel};
 
-use crate::level_variants::{LevelVariant, LevelVariants};
+use crate::level_variants::LevelVariants;
 
 /// What the player does with them.
 #[derive(Clone, Debug, UiActions)]
@@ -36,16 +36,25 @@ fn open_variant(
     }
 }
 
+/// Showcase: a scene to switch to
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct LevelVariantItem {
+    pub title_key: String,
+}
+
 /// Showcase: the scenes of the open level
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct LevelVariantsViewModel {
-    pub variants: Vec<LevelVariant>,
+    pub variants: Vec<LevelVariantItem>,
 }
 
 fn level_variants_view_model(levels: Query<&LevelVariants>) -> LevelVariantsViewModel {
-    let level = levels.first();
+    let variants = levels.iter().take(1).flat_map(|level| &level.variants);
+    let items = variants.map(|variant| LevelVariantItem {
+        title_key: variant.title_key.clone(),
+    });
     LevelVariantsViewModel {
-        variants: level.map_or_else(Vec::new, |level| level.variants.clone()),
+        variants: items.collect(),
     }
 }
 

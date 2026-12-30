@@ -9,14 +9,14 @@ use plana_world::world::params::{Res, ResMut};
 use crate::components::{
     Button, FollowedCaret, InteractionRuntime, Node, NodeRuntime, ScrollPosition, TextInput,
     TextInputPress, TextInputRuntime, TextInputState, TextRuntime, UiAction, UiCaretStop,
-    UiInteraction, UiOverflow,
+    UiInteraction,
 };
 use crate::links::Links;
 use crate::resources::{
     InputFocus, NodeTree, UiEdit, UiEditKey, UiInput, UiInputMode, UiInputResult, UiScale,
     UiScreens, UiTextArea, UiTime,
 };
-use crate::scrolling::scroll_into_view;
+use crate::scrolling::{find_scroller_around, scroll_into_view};
 use crate::style::UiStyles;
 
 const DOUBLE_CLICK_SEC: f64 = 0.4;
@@ -136,10 +136,17 @@ impl TextInputRuntime {
     fn has_selection(&self) -> bool {
         self.caret_byte != self.anchor_byte
     }
-    fn place_caret(&mut self, byte: usize, extends: bool) {
+    /// Selects nothing.
+    fn place_caret(&mut self, byte: usize) {
         self.caret_byte = byte as u32;
-        if !extends {
-            self.anchor_byte = self.caret_byte;
+        self.anchor_byte = self.caret_byte;
+    }
+    /// The key moves the caret there, or extends the selection to there.
+    fn follow_key(&mut self, byte: usize, press: &UiEdit) {
+        if press.extend {
+            self.caret_byte = byte as u32;
+        } else {
+            self.place_caret(byte);
         }
     }
 }
@@ -201,7 +208,25 @@ struct Field<'a, 'w> {
     restored: bool,
 }
 
-impl Field<'_, '_> {
+impl<'a, 'w> Field<'a, 'w> {
+    fn new(
+        view: &'a FieldView<'w>,
+        result: &'a mut UiInputResult,
+        entity: EntityId,
+        input: &'a mut TextInput,
+        state: &'a mut TextInputRuntime,
+    ) -> Self {
+        Self {
+            view,
+            result,
+            entity,
+            input,
+            state,
+            changed: false,
+            restored: false,
+        }
+    }
+
     fn caret(&self) -> usize {
         self.state.caret_byte as usize
     }
@@ -240,7 +265,7 @@ impl Field<'_, '_> {
 
     fn erase(&mut self, range: std::ops::Range<usize>) {
         self.changed |= !range.is_empty();
-        self.state.place_caret(range.start, false);
+        self.state.place_caret(range.start);
         self.input.text.replace_range(range, "");
     }
     fn erase_selection_or(&mut self, range: std::ops::Range<usize>) {
@@ -258,7 +283,7 @@ impl Field<'_, '_> {
         if !clean.is_empty() {
             let caret = self.caret();
             self.input.text.insert_str(caret, &clean);
-            self.state.place_caret(caret + clean.len(), false);
+            self.state.place_caret(caret + clean.len());
             self.changed = true;
         }
     }
@@ -278,15 +303,15 @@ impl Field<'_, '_> {
         let line = if is_up { from.line - 1 } else { from.line + 1 };
         let byte = nearest_caret_byte(stops, from.x_pixels, line) as usize;
         let byte = self.input.text.floor_char_boundary(byte);
-        self.state.place_caret(byte, press.extend);
+        self.state.follow_key(byte, press);
         None
     }
 
-    fn move_sideways(&mut self, byte: usize, extends: bool, end_of_selection: usize) {
-        if self.state.has_selection() && !extends {
-            self.state.place_caret(end_of_selection, false);
+    fn move_sideways(&mut self, byte: usize, press: &UiEdit, end_of_selection: usize) {
+        if self.state.has_selection() && !press.extend {
+            self.state.place_caret(end_of_selection);
         } else {
-            self.state.place_caret(byte, extends);
+            self.state.follow_key(byte, press);
         }
     }
 
@@ -309,15 +334,15 @@ impl Field<'_, '_> {
             }
             UiEditKey::Backspace => self.erase_selection_or(previous..caret),
             UiEditKey::Delete => self.erase_selection_or(caret..next),
-            UiEditKey::Left => self.move_sideways(previous, press.extend, selection.start),
-            UiEditKey::Right => self.move_sideways(next, press.extend, selection.end),
+            UiEditKey::Left => self.move_sideways(previous, press, selection.start),
+            UiEditKey::Right => self.move_sideways(next, press, selection.end),
             UiEditKey::Home => {
                 let start = if press.by_word {
                     0
                 } else {
                     line_start(text, caret)
                 };
-                self.state.place_caret(start, press.extend);
+                self.state.follow_key(start, press);
             }
             UiEditKey::End => {
                 let end = if press.by_word {
@@ -325,7 +350,7 @@ impl Field<'_, '_> {
                 } else {
                     line_end(text, caret)
                 };
-                self.state.place_caret(end, press.extend);
+                self.state.follow_key(end, press);
             }
             UiEditKey::SelectAll => {
                 self.state.caret_byte = text.len() as u32;
@@ -356,7 +381,7 @@ impl Field<'_, '_> {
                 if let Some(kept) = self.state.redo_states.pop() {
                     self.state.undo_states.push(self.capture());
                     self.restore(kept);
-                    self.state.place_caret(self.caret(), false);
+                    self.state.place_caret(self.caret());
                 }
             }
             UiEditKey::Submit => return Some(EditEnd::Submitted),
@@ -464,17 +489,24 @@ impl Field<'_, '_> {
         self.changed |= changed_before;
     }
 
-    fn leave(&mut self, is_focused: bool) {
+    /// The focus goes elsewhere.
+    fn leave(&mut self) {
         self.keep_composition();
-        if self.state.editing && self.state.typed && !is_focused {
+        if self.state.editing && self.state.typed {
             self.ask(UiTextEdit::Left);
         }
         self.state.stop_editing();
     }
 
+    /// The field that is typed in was disabled.
+    fn stop(&mut self) {
+        self.keep_composition();
+        self.state.stop_editing();
+    }
+
     fn clear_text(&mut self) {
         self.input.text.clear();
-        self.state.place_caret(0, false);
+        self.state.place_caret(0);
     }
 
     /// Returns how typing ended; `None` while it goes on.
@@ -523,7 +555,7 @@ impl Field<'_, '_> {
                 return end;
             }
             EditEnd::ToNextField | EditEnd::ToFieldBefore => {
-                self.leave(false);
+                self.leave();
                 return end;
             }
         }
@@ -632,12 +664,18 @@ type FieldQuery<'w> = Query<
     ),
 >;
 
-/// The field after `from`, or before it, as they are read: line by line in its list, or else beside it.
+#[derive(Clone, Copy)]
+enum FieldSide {
+    Before,
+    After,
+}
+
+/// The field on that side of `from`, as they are read: line by line in its list, or else beside it.
 fn find_field_beside(
     view: &FieldView,
     fields: &FieldQuery,
     from: EntityId,
-    before: bool,
+    side: FieldSide,
 ) -> Option<EntityId> {
     let links = &view.links;
     let parent = links.parent_of(from);
@@ -660,10 +698,9 @@ fn find_field_beside(
             continue;
         };
         let nearest = found.map(|(_, place)| place);
-        let is_nearer = if before {
-            place < start && nearest.is_none_or(|nearest| place > nearest)
-        } else {
-            place > start && nearest.is_none_or(|nearest| place < nearest)
+        let is_nearer = match side {
+            FieldSide::Before => place < start && nearest.is_none_or(|nearest| place > nearest),
+            FieldSide::After => place > start && nearest.is_none_or(|nearest| place < nearest),
         };
         if is_nearer {
             found = Some((entity, place));
@@ -688,18 +725,14 @@ pub(crate) fn type_in_fields(
     let mut ended = None;
     for (entity, input, state) in &mut fields {
         let is_disabled = view.buttons.get(entity).is_none_or(|it| it.disabled);
-        let mut field = Field {
-            view: &view,
-            result: &mut result,
-            entity,
-            input,
-            state,
-            changed: false,
-            restored: false,
-        };
+        let mut field = Field::new(&view, &mut result, entity, input, state);
         let is_focused = focused == Some(entity);
-        if !is_focused || is_disabled {
-            field.leave(is_focused);
+        if !is_focused {
+            field.leave();
+            continue;
+        }
+        if is_disabled {
+            field.stop();
             continue;
         }
         let was_editing = field.state.editing;
@@ -718,12 +751,12 @@ pub(crate) fn type_in_fields(
             focus.focused = None;
         }
     }
-    let before = match ended {
-        Some(EditEnd::ToNextField) => false,
-        Some(EditEnd::ToFieldBefore) => true,
+    let side = match ended {
+        Some(EditEnd::ToNextField) => FieldSide::After,
+        Some(EditEnd::ToFieldBefore) => FieldSide::Before,
         _ => return,
     };
-    let next = focused.and_then(|from| find_field_beside(&view, &fields, from, before));
+    let next = focused.and_then(|from| find_field_beside(&view, &fields, from, side));
     focus.focused = next.and_then(|next| view.links.entities.find_ref(next));
     let Some(entity) = next else {
         return;
@@ -735,28 +768,12 @@ pub(crate) fn type_in_fields(
     state.start_editing(input.text.len(), view.time.elapsed_sec);
     state.anchor_byte = 0;
     state.by_pointer = true;
-    let scrolls_down = |at| {
-        let node = view.nodes.get(at);
-        node.is_some_and(|node| node.overflow_y == UiOverflow::Scroll)
-    };
-    scroll_into_view(
-        entity,
-        &view.links,
-        &view.placed,
-        scrolls_down,
-        &mut scrolls,
-        &view.scale,
-    );
-    let mut field = Field {
-        view: &view,
-        result: &mut result,
-        entity,
-        input,
-        state,
-        changed: false,
-        restored: false,
-    };
-    field.report_editing();
+    let scrolls_down =
+        |at| scrolls.contains(at) && view.nodes.get(at).is_some_and(Node::scrolls_down);
+    if let Some(scroller) = find_scroller_around(entity, &view.links, scrolls_down) {
+        scroll_into_view(entity, scroller, &view.placed, &mut scrolls, &view.scale);
+    }
+    Field::new(&view, &mut result, entity, input, state).report_editing();
 }
 
 /// Scrolls each field to its caret.

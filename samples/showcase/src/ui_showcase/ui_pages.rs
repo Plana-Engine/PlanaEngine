@@ -44,8 +44,6 @@ pub struct UiPages {
     pub open_sec: f32,
     #[field(transient, read_only)]
     pub shown_screen: Option<UiScreenPath>,
-    #[field(transient, read_only)]
-    pub page_count: u32,
 }
 
 impl UiPages {
@@ -115,7 +113,6 @@ pub(super) fn turn_page(
     }
     pages.sort_by_key(|(page, _)| page.order);
     let count = pages.len() as u32;
-    shown.page_count = count;
     shown.page = shown.page.min(count - 1);
     shown.apply_menu_key(&players, &inputs);
 

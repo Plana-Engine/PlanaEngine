@@ -1,24 +1,56 @@
-//! The 3D View of the toon stage: lights and films the character as chosen.
+//! The 3D View of the toon stage: puts the chosen character on it, and lights and films it as chosen.
 
-use plana_anim::components::{AnimationGraphPlayer, Expression, SpringBone};
-use plana_anim::runtime::SkinnedMeshRuntime;
+use plana_anim::components::{AnimationGraphPlayer, Expression, SkinnedMesh, SpringBone};
+use plana_anim::runtime::{CharacterModels, SkinnedMeshRuntime};
 use plana_asset::humanoid::BoneId;
-use plana_core::angle::{Degrees, Radians};
+use plana_core::angle::Radians;
 use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition, rotation_facing, smoothing_blend};
 use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::GameSystems;
-use plana_world::components::{DirectionalLight, Environment, Exposure, Projection, Transform};
+use plana_world::components::{
+    DirectionalLight, Environment, Exposure, Mesh, Projection, Transform,
+};
 use plana_world::entity::EntityId;
+use plana_world::prefab::SpawnOptions;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::Entities;
 use plana_world::world::params::Res;
+use plana_world::world::{Commands, Entities};
 
-use crate::material_showcase::aged_units_view_model::choose_unit;
+use crate::material_showcase::aged_units_view_3d::aim_at_unit;
 use crate::toon_showcase::toon_stage::ToonStage;
-use crate::toon_showcase::toon_stage_view_model::{ToonChoice, cast_toon_stage};
+use crate::toon_showcase::toon_stage_view_model::ToonChoice;
 use crate::ui_showcase::hero_view_3d::film_hero;
+
+fn cast_toon_stage(
+    commands: Commands,
+    choice: Res<ToonChoice>,
+    models: Res<CharacterModels>,
+    stages: Query<&ToonStage>,
+    characters: Query<(EntityId, &Mesh, &Transform), With<SkinnedMesh>>,
+) {
+    let (Some(stage), Some((character, mesh, place))) = (stages.first(), characters.first()) else {
+        return;
+    };
+    let mut models = models.models.iter();
+    let chosen = models.find(|model| Some(&model.mesh) == choice.character.as_ref());
+    let Some(model) = chosen
+        .filter(|model| Some(&model.mesh) != mesh.mesh_asset_path.as_ref())
+        .cloned()
+    else {
+        return;
+    };
+    commands.despawn(character);
+    let options = SpawnOptions::at(place.position)
+        .with_rotation(place.rotation)
+        .edit_root::<Mesh>(move |mesh| mesh.mesh_asset_path = Some(model.mesh))
+        .edit_root::<SkinnedMesh>(move |skin| {
+            skin.skeleton_asset_path = Some(model.skeleton);
+            skin.avatar_asset_path = Some(model.avatar);
+        });
+    commands.spawn_prefab(&stage.character, options);
+}
 
 fn light_toon_stage(
     choice: Res<ToonChoice>,
@@ -33,7 +65,7 @@ fn light_toon_stage(
     let Some(light) = stage.lights.get(choice.light as usize) else {
         return;
     };
-    let side = Radians::from(light.side + Degrees(choice.light_turn));
+    let side = Radians::from(light.side + choice.light_turn);
     let turn = Quat::from_axis_angle(Vec3::Y, side.0)
         * Quat::from_axis_angle(Vec3::X, -Radians::from(light.height).0);
     place.edit(|place| place.rotation = turn);
@@ -140,11 +172,12 @@ fn express_toon_stage(
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
+    systems.add(SystemStage::Gameplay, cast_toon_stage);
     systems
         .add(SystemStage::Gameplay, light_toon_stage)
         .after(cast_toon_stage)
         .after(film_hero)
-        .after(choose_unit);
+        .after(aim_at_unit);
     systems
         .add(SystemStage::Gameplay, film_toon_stage)
         .after(step_camera_rigs)

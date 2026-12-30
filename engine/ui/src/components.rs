@@ -235,6 +235,12 @@ pub struct NodeRuntime {
     pub stack_index: u32,
 }
 
+impl Node {
+    pub(crate) fn scrolls_down(&self) -> bool {
+        self.overflow_y == UiOverflow::Scroll
+    }
+}
+
 impl NodeRuntime {
     fn whole(&self) -> NodeArea {
         NodeArea {
@@ -586,12 +592,12 @@ pub struct Checkbox {
     pub style: StringId,
 }
 
-/// A Button that holds a number from Min to Max
+/// A Button that holds a number from min to max
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Button), conflicts_with(Dropdown))]
 pub struct Slider {
     pub min: f32,
-    /// Above Min
+    /// Above min
     #[field(default = 1.0)]
     pub max: f32,
     /// 0: any value
@@ -599,7 +605,7 @@ pub struct Slider {
     pub step: f32,
     /// Bind it to the game's value
     pub value: f32,
-    /// A drag goes on past both ends: bind Value to the middle and use how far the action's number is from it
+    /// A drag goes on past both ends: bind value to the middle and use how far the action's number is from it
     pub endless: bool,
     /// A slider style name
     pub style: StringId,
@@ -702,7 +708,7 @@ pub struct TabButton {
 pub struct Splitter {
     /// Sibling Node it resizes (its name in .ui.json, or UUID)
     pub target: EntityRef,
-    /// Smallest size of Target, reference pixels
+    /// Smallest size of the target, reference pixels
     #[field(default = 64.0, at_least = 0.0)]
     pub min_pixels: f32,
 }
@@ -747,7 +753,7 @@ pub struct DragSource {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Node))]
 pub struct DropTarget {
-    /// A name the game registered; gets the Payload as text
+    /// A name the game registered; gets the payload as text
     pub action: StringId,
 }
 
@@ -760,7 +766,7 @@ pub struct DropTarget {
 pub struct TextInput {
     /// What was typed; bind it to the game's value (not written while the field is being edited)
     pub text: String,
-    /// Most characters Text takes
+    /// Most characters text takes
     #[field(default = 256)]
     pub max_characters: u32,
     /// A text input style name (caret and selection)
@@ -798,9 +804,9 @@ pub struct TextInputPress {
 #[component(key = UiKey, runtime_of = TextInput)]
 pub struct TextInputRuntime {
     pub editing: bool,
-    /// Caret, a byte offset into Text
+    /// Caret, a byte offset into text
     pub caret_byte: u32,
-    /// Other end of the selection, a byte offset into Text
+    /// Other end of the selection, a byte offset into text
     pub anchor_byte: u32,
     /// The IME's unfinished text at the caret
     pub composition: String,
@@ -897,7 +903,7 @@ pub struct TextRuntime {
     pub caret_stops: Vec<UiCaretStop>,
 }
 
-/// Copies game resource fields into this entity's UI fields
+/// Copies ViewModel fields into this entity's UI fields
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Node))]
 pub struct UiBind {
@@ -910,12 +916,13 @@ pub struct UiBind {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Node))]
 pub struct UiList {
-    /// Array field, such as Inventory.Items
+    /// Array field of a ViewModel, such as BagViewModel.items; in a row's own template a field of its item, such as
+    /// item.options
     pub from: UiBindSource,
     /// Item .ui.json file
     pub template: String,
     /// Other item files an item object picks by naming one in its "template" field (an editor's bool and number rows);
-    /// other items use Template
+    /// other items use template
     pub item_templates: Vec<String>,
 }
 
@@ -947,7 +954,7 @@ pub struct UiListRow {
     pub entity: EntityRef,
     /// The array item it shows
     pub item: u32,
-    /// The file it copies: 0 for Template, n for item_templates[n - 1]
+    /// The file it copies: 0 for template, n for item_templates[n - 1]
     pub template: u32,
     /// What it is kept by: its item's key, or the item's index
     pub key: String,
