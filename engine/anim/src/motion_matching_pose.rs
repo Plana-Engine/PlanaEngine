@@ -18,7 +18,7 @@ use crate::locomotion_pose::{
 use crate::motion::{
     ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, LastSearch, MotionDatabase,
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
-    ShownPose, Situation, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
+    ShownPose, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
 use crate::pose::{JointTransform, bind_pose, compute_model_matrices};
 use crate::sampling::write_bind_pose;
@@ -307,7 +307,8 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
     let motion = &mut item.run.motion_matching;
     goal.speed_mps /= motion.gait_scale_goal.speed();
     let velocity_mps = item.input.local_move_velocity_xz_mps / motion.gait_scale.speed();
-    motion.situation = motion.situation.next(velocity_mps, &goal);
+    let wall_ahead_m = (item.input.wall_ahead_m).map(|wall_m| wall_m / motion.gait_scale.travel);
+    motion.situation = motion.situation.next(velocity_mps, &goal, wall_ahead_m);
     motion.jump_pending = false;
     if settings.weights.past_trajectory_weight > 0.0 {
         trajectory.past = motion.history.past(motion.gait_scale.travel);
@@ -432,12 +433,17 @@ pub(crate) fn wanted_gait<'a>(
     settings: &'a MotionMatchingDescription,
     trajectory: &Trajectory,
     goal: &Goal,
-    situation: Situation,
+    state: &SituationState,
 ) -> GaitQuery<'a> {
+    /// The body goes on at its speed for about this long before it has that of the clip.
+    const TAKEOVER_SEC: f32 = 0.05;
+    const STANDING_WAY_M: f32 = 0.1;
     let mut gait = GaitQuery {
         min_remaining_sec: settings.min_remaining_sec,
+        max_way_left_m: (state.wall_ahead_m)
+            .map(|wall_m| (wall_m - state.speed_mps * TAKEOVER_SEC).max(STANDING_WAY_M)),
         clips: &settings.clips,
-        situation,
+        situation: state.situation,
         aims: goal.travel_rad.is_some() && settings.has_aim_clips(),
         ..GaitQuery::default()
     };
@@ -492,7 +498,7 @@ impl Search<'_> {
             self.matching.settings,
             &self.trajectory,
             &self.goal,
-            self.situation.situation,
+            &self.situation,
         );
         let mut best = self.along(&self.trajectory, &gait);
         if self.goal.turn_rad.abs() > EITHER_WAY_TURN_RAD {
@@ -506,7 +512,8 @@ impl Search<'_> {
                 best = other;
             }
         }
-        let next_frame = self.playing.next_frame();
+        let next_frame = (self.playing.next_frame())
+            .filter(|frame| !gait.goes_too_far(&database.frames[*frame]));
         let playing_cost = next_frame.map_or(f32::INFINITY, |frame| {
             database.frame_cost(&best.query, frame, &gait)
         });
