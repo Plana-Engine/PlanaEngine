@@ -256,14 +256,14 @@ fn a_film_shows_the_player_walk_and_tells_what_happens() {
         return;
     };
     let folder = tempfile::tempdir().unwrap();
-    let movie = folder.path().join("follow.movie");
-    let variant = MotionVariant::committed("motion_matching_o3de_follow");
+    let movie = folder.path().join("scene.movie");
+    let variant = MotionVariant::committed("scene");
     let mut film = Film::new(session, &variant, &movie);
     film.start(LANE_START, &["walk_start"]);
     film.hold(Stick::toward(FORWARD, Gait::Walk, 12));
     film.name(&["walk"]);
     film.hold(Stick::toward(FORWARD, Gait::Walk, 3));
-    let timeline = folder.path().join("follow.timeline.json");
+    let timeline = folder.path().join("scene.timeline.json");
     film.finish(&timeline);
 
     let read = |file: &Path| Json::parse(&std::fs::read(file).unwrap()).unwrap();

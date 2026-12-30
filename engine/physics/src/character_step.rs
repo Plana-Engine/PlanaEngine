@@ -389,7 +389,7 @@ impl Mover<'_> {
         runtime.is_way_closed = runtime.is_grounded
             && !gets_ahead
             && (self.simulation).is_way_closed(entity, direction, self.layers);
-        let braking_m = self.braking_m(runtime);
+        let braking_m = self.braking_m(runtime, &intent);
         runtime.wall_ahead_m = (input_share > 0.0 && runtime.is_grounded && braking_m > 0.0)
             .then(|| (self.simulation).wall_ahead_m(entity, direction, braking_m, self.layers))
             .flatten();
@@ -397,15 +397,20 @@ impl Mover<'_> {
             (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
     }
 
+    fn wall_deceleration_mps2(&self, intent: &Intent) -> f32 {
+        intent.input.move_speed_mps * intent.input_share / self.movement.wall_stop_sec
+    }
+
     /// How far off a wall makes the character brake.
-    fn braking_m(&self, runtime: &CharacterMovementRuntime) -> f32 {
+    fn braking_m(&self, runtime: &CharacterMovementRuntime, intent: &Intent) -> f32 {
         // What it brakes for stays in sight.
         const REACH_WHILE_BRAKING: f32 = 1.5;
-        if self.movement.wall_deceleration_mps2 <= 0.0 {
+        let deceleration_mps2 = self.wall_deceleration_mps2(intent);
+        if self.movement.wall_stop_sec <= 0.0 || deceleration_mps2 <= 0.0 {
             return 0.0;
         }
         let speed_mps = runtime.speed_over_ground_mps;
-        let braking_m = speed_mps * speed_mps / (2.0 * self.movement.wall_deceleration_mps2);
+        let braking_m = speed_mps * speed_mps / (2.0 * deceleration_mps2);
         let is_braking = runtime.wall_ahead_m.is_some();
         braking_m * if is_braking { REACH_WHILE_BRAKING } else { 1.0 }
     }
@@ -449,10 +454,16 @@ impl Mover<'_> {
                 displacement_m * (1.0 / self.delta_sec)
             }
             _ => {
-                let own_mps = previous - ground_mps;
+                let ground_before_mps = if runtime.is_grounded && footing.touched.is_some() {
+                    // Ground that sets off takes along what stands on it.
+                    runtime.ground_velocity_mps
+                } else {
+                    ground_mps
+                };
+                let own_mps = previous - ground_before_mps;
                 let next_mps = self.accelerate(intent, footing.touched, own_mps);
                 let too_fast_mps = runtime.wall_ahead_m.map_or(0.0, |wall_m| {
-                    let max_mps = (2.0 * self.movement.wall_deceleration_mps2 * wall_m).sqrt();
+                    let max_mps = (2.0 * self.wall_deceleration_mps2(intent) * wall_m).sqrt();
                     (next_mps.dot(intent.direction) - max_mps).max(0.0)
                 });
                 next_mps - intent.direction * too_fast_mps

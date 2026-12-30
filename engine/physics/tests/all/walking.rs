@@ -90,10 +90,10 @@ fn only_what_stands_straight_ahead_and_never_moves_closes_the_way() {
 
 #[test]
 fn a_character_brakes_right_in_front_of_a_wall() {
-    let run_at = |wall_deceleration_mps2: f32| {
+    let run_at = |wall_stop_sec: f32| {
         let mut walk = Walk::new();
         (walk.stage).spawn([0.0, 1.5, -10.1], box_of([50.0, 1.5, 0.1]));
-        walk.movement().wall_deceleration_mps2 = wall_deceleration_mps2;
+        walk.movement().wall_stop_sec = wall_stop_sec;
         walk.stage.place_character(walk.walker, [0.0, 0.0, -5.0]);
         walk.walk(0.0, 1.0, 4.0);
         let mut braked_from_m = 0.0_f64;
@@ -112,7 +112,7 @@ fn a_character_brakes_right_in_front_of_a_wall() {
         assert_near(walk.stage.position(walk.walker).z, -9.63, 0.03);
         (braked_from_m, hits_at_mps)
     };
-    let (braked_from_m, hits_at_mps) = run_at(10.0);
+    let (braked_from_m, hits_at_mps) = run_at(0.4);
     assert_near(braked_from_m, 0.8, 0.1);
     assert!(hits_at_mps < 1.0, "{hits_at_mps}");
     let (braked_from_m, hits_at_mps) = run_at(0.0);

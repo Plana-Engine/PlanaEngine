@@ -125,7 +125,6 @@ fn every_committed_variant_reads() {
     let expected = [
         "hybrid_o3de",
         "motion_matching_o3de",
-        "motion_matching_o3de_follow",
         "scene",
     ];
     assert_eq!(ids, expected);

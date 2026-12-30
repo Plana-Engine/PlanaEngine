@@ -18,7 +18,7 @@ use crate::locomotion_pose::{
 use crate::motion::{
     ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, LastSearch, MotionDatabase,
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
-    ShownPose, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
+    ShownPose, Situation, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
 use crate::pose::{JointTransform, bind_pose, compute_model_matrices};
 use crate::sampling::write_bind_pose;
@@ -703,11 +703,17 @@ fn fit_step_rate(item: &mut WorkItem) {
     } else {
         0.0
     };
+    // Braking feet must not hold up a turn.
+    let is_turning = matches!(
+        motion.situation.situation,
+        Situation::Turn | Situation::TurnBack
+    );
+    let min_log = if is_turning { 0.0 } else { -MAX_LOG };
     let left = share_left(item.playback_delta_sec, HALF_LIFE_SEC);
     motion.step_rate_log = goal
-        .clamp(-MAX_LOG, MAX_LOG)
+        .clamp(min_log, MAX_LOG)
         .lerp(motion.step_rate_log, left);
-    *clip_speed_mps *= motion.step_rate_log.exp();
+    *clip_speed_mps *= motion.step_rate_log.exp() / item.place.scale.y;
 }
 
 /// A step lands when the other foot becomes the lower one.
