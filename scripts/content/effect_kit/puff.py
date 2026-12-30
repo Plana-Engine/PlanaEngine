@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, shift, zoom
+from scipy.ndimage import gaussian_filter, map_coordinates, shift, zoom
 
 from effect_kit.fluid import VELOCITY_LOSS_PER_SEC, Box, advect, boost_vorticity, lose, trace_paths
 from effect_kit.sheet import save_sheet, to_srgb
@@ -23,6 +23,7 @@ class Fire:
     lift: float  # Pull upwards on the hottest gas, added to the buoyancy of the puff.
     swelling_per_sec: float  # How fast the gas expands at the start, and how soon that ends.
     swelling_sec: float
+    patchiness: float  # 0 burns out evenly; more leaves bright pockets between parts that are smoke early.
     # Linear color where the gas is about to go out, and at its hottest.
     dull_color: tuple[float, float, float] = (1.0, 0.13, 0.008)
     hot_color: tuple[float, float, float] = (1.0, 0.52, 0.12)
@@ -59,11 +60,16 @@ class Puff:
     viewer_light_tilt_deg: float
     # Thins the rim and draws the folds stronger, for smoke of many puffs over each other, which average them away.
     made_for_overlap: bool
+    # Enlarges every frame until the puff fills it, so that a young, small puff is as sharp as an old one. The growth is
+    # then missing in the sheet: the effect's SizeOverLife has to do it.
+    fills_frame: bool = False
     fire: Fire | None = None
 
     def bake(self, name, folder, is_draft):
         """Writes the sheets, 64 frames in an 8 x 8 grid each, and returns the frames for the preview."""
         frames = np.stack(list(bake_frames(self, DRAFT_CELLS if is_draft else self.cells)))
+        if self.fills_frame:
+            frames = fill_frames(frames)
         positive = np.concatenate([to_srgb(frames[..., :3]), frames[..., OPACITY]], -1)
         save_sheet(positive, GRID_SIDE, folder / f"{name}_positive.png")
         save_sheet(to_srgb(frames[..., 3:6]), GRID_SIDE, folder / f"{name}_negative.png")
@@ -102,6 +108,9 @@ BEHIND_LIGHT_SHARE = 0.6
 # How deep the cooler outside of a fireball reaches in at the start.
 FIRE_RIM = 0.08
 SMOKE_KEPT_IN_SWELLING = 0.6
+# A filled frame reaches this much farther than the last texel that is at least this opaque.
+FRAME_MARGIN = 1.06
+FILLED_OPACITY = 0.03
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 
@@ -116,6 +125,8 @@ def simulate(puff, cells):
     density *= np.clip(0.85 + 0.35 * box.noise(6, 40, -1.2), 0.2, 1.6)
     heat = density.copy()
     burning = np.clip((surface - radius) / FIRE_RIM + 0.6, 0.0, 1.0).astype(np.float32) if puff.fire else None
+    if puff.fire:
+        burning = np.clip(burning * (0.8 + puff.fire.patchiness * box.noise(2, 6, -1.0)), 0.0, 1.0)
     calm_outside = np.exp(-((radius / 0.24) ** 4))
     velocity = [puff.stir_speed * box.noise(*puff.start_swells, puff.start_falloff) * calm_outside for _ in range(3)]
     velocity, curl = box.make_incompressible(velocity)
@@ -295,6 +306,26 @@ def color_fire(fire, heat):
     """The light of the fire from how hot it is, 0 to 1."""
     dull, hot = np.array(fire.dull_color), np.array(fire.hot_color)
     return heat**fire.contrast * (dull + (hot - dull) * heat)
+
+
+def fill_frames(frames):
+    """Enlarges each frame around its middle; the part that is shown never shrinks, so the puff does not pulse."""
+    side = np.abs(np.linspace(-1.0, 1.0, FRAME_PIXELS, dtype=np.float32))
+    from_middle = np.maximum(side[None, :], side[:, None])
+    reach = [float(from_middle[frame[..., 6] > FILLED_OPACITY].max(initial=0.0)) for frame in frames]
+    shown = np.minimum(gaussian_filter(np.maximum.accumulate(reach), 3.0, mode="nearest") * FRAME_MARGIN, 1.0)
+    growth = np.gradient(np.log(shown))
+    line = np.linspace(-0.5, 0.5, FRAME_PIXELS, dtype=np.float32)
+    filled = np.empty_like(frames)
+    for index, frame in enumerate(frames):
+        at = (np.linspace(-1.0, 1.0, FRAME_PIXELS) * shown[index] + 1.0) * 0.5 * (FRAME_PIXELS - 1)
+        rows, columns = np.meshgrid(at, at, indexing="ij")
+        for channel in range(frame.shape[-1]):
+            filled[index, ..., channel] = map_coordinates(frame[..., channel], (rows, columns), order=1)
+        # Seen from a window that widens, everything also moves towards the middle.
+        filled[index, ..., 7] = filled[index, ..., 7] / shown[index] - growth[index] * line[None, :]
+        filled[index, ..., 8] = filled[index, ..., 8] / shown[index] - growth[index] * line[:, None]
+    return filled
 
 
 def bake_frames(puff, cells):
