@@ -3,6 +3,7 @@ use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
+use plana_gameplay::save_game::{LoadGameRequest, SaveGameRequest};
 use plana_gameplay::scene_loading::SceneReadyMessage;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_runtime::config::{HeadlessClock, InputRecording};
@@ -219,6 +220,20 @@ fn an_edit_made_while_playing_is_in_the_rewound_world() {
         assert!(near(play.x_of(CRATE), 7.0), "{time}");
         assert_eq!(play.scene_edits().len(), 1);
     }
+}
+
+#[test]
+fn an_edit_made_right_after_a_save_was_loaded_stays_after_a_rewind() {
+    let mut play = Play::new();
+    let slot = StringId::new("one");
+    play.world.send_request(SaveGameRequest { slot });
+    play.frames(1);
+    play.world.send_request(LoadGameRequest { slot });
+    play.frames(1);
+    play.edit_x(CRATE, 7.0);
+    play.walk(0, 10);
+    play.rewind(5.0 * TICK_SEC);
+    assert!(near(play.x_of(CRATE), 7.0), "{}", play.x_of(CRATE));
 }
 
 #[test]

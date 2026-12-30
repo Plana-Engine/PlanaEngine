@@ -181,6 +181,7 @@ static const u32 InstanceFlagLightSource = 524288u;
 static const u32 InstanceFlagCasterNeedsFragment = 1048576u;
 static const u32 InstanceFlagAlphaMask = 2097152u;
 static const u32 InstanceFlagSnow = 4194304u; // the snow that lies on terrain
+static const u32 InstanceFlagStandsInWind = 8388608u; // its plants have no roots of their own to bend from
 
 static const u32 MaterialFlagAlphaMask = 1u;
 static const u32 MaterialFlagDoubleSided = 2u;
@@ -280,9 +281,9 @@ struct GpuMaterialData {
     u32 ToonFlags = 0;
     Vec4 DielectricSpecular = {0.04f, 0.04f, 0.04f, 1.0f};
     Vec4 ClearcoatAndRelief = {0.0f, 0.0f, 0.0f, 0.0f};
-    u32 DetailNormalBindlessIndex = InvalidBindlessIndex;
+    u32 DetailBindlessIndex = InvalidBindlessIndex;
     f32 DetailUvScale = 8.0f;
-    f32 DetailNormalScale = 1.0f;
+    f32 DetailStrength = 1.0f;
     u32 ToonControlBindlessIndex = InvalidBindlessIndex;
     // In a wind of 10 m/s: how many metres the top of a plant 1 m tall leans, and how far its leaves tremble.
     f32 WindBend = 0.0f;

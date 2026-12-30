@@ -53,7 +53,7 @@ impl Runtime {
         self.with_whole_level(|runtime| runtime.whole_level_to_json())
     }
 
-    fn whole_level_to_json(&self) -> Result<Json> {
+    pub(super) fn whole_level_to_json(&self) -> Result<Json> {
         let played = self.played_time();
         let run = FastRestartRun {
             tick: self.simulation.tick,
@@ -95,7 +95,7 @@ impl Runtime {
     }
 
     fn restore_fast_restart(&mut self, root: Json) -> Result<Vec<String>> {
-        let mut contents = save_game_from_json(root.clone(), &self.world, SaveScope::FastRestart)?;
+        let mut contents = save_game_from_json(root, &self.world, SaveScope::FastRestart)?;
         let mut dropped = std::mem::take(&mut contents.dropped);
         let run = std::mem::take(&mut contents.run);
         let mut read_edits = |edits: &Json| {
@@ -158,7 +158,7 @@ impl Runtime {
                 dropped.push(format!("request {name}: {}", error.message));
             }
         }
-        self.loaded_save = Some(root);
+        self.loaded_save = Some(SaveScope::FastRestart);
         self.set_scene_edits(edits);
         self.simulation.tick = run.tick;
         let played = self.played_time_mut();

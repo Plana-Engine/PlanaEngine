@@ -103,6 +103,7 @@ impl Runtime {
         self.times.start_frame();
         let span = self.advance_clock();
         self.take_in_changed_files();
+        self.take_in_far_meshes();
         let tick = self.simulation.tick;
         let devices = self.platform.poll_events(tick, span.sec as f32);
         if devices.quit_requested {

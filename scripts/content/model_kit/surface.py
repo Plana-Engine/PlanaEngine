@@ -12,38 +12,51 @@ from .fields import normalized_height
 
 @dataclass(frozen=True)
 class Scan:
-    """Color and height of a Poly Haven texture (CC0) that covers `size_m` meters."""
+    """Color and height of a Poly Haven texture (CC0) that covers `size_m` meters. Without a height, the brightness of
+    the color stands in for it: the pores and cracks of wood are dark."""
 
     asset: str
     resolution: str
     size_m: float
     color_sha256: str
-    height_sha256: str
+    height_sha256: str | None = None
+    color_channel: str = "diff"
 
     def _file_name(self, channel):
         return f"{self.asset}_{channel}_{self.resolution}.png"
 
     def downloads(self):
         base = f"{POLY_HAVEN_FILES}/Textures/png/{self.resolution}/{self.asset}"
-        color, height = self._file_name("diff"), self._file_name("disp")
-        return [(color, f"{base}/{color}", self.color_sha256), (height, f"{base}/{height}", self.height_sha256)]
+        files = [(self._file_name(self.color_channel), self.color_sha256)]
+        if self.height_sha256 is not None:
+            files.append((self._file_name("disp"), self.height_sha256))
+        return [(name, f"{base}/{name}", sha256) for name, sha256 in files]
 
 
 class ScanImages:
     """The downloaded files of a Scan."""
 
     def __init__(self, scan, folder):
+        self.name = scan.asset
         self.size_m = scan.size_m
-        color, height = (folder / name for name, _, _ in scan.downloads())
-        self.color = bpy.data.images.load(str(color))
-        self.height = bpy.data.images.load(str(height))
+        files = [folder / name for name, _, _ in scan.downloads()]
+        self.color = bpy.data.images.load(str(files[0]))
+        self.height = bpy.data.images.load(str(files[-1]))
         self.height.colorspace_settings.name = "Non-Color"
 
-    def height_map(self):
-        width, rows = self.height.size
+    @staticmethod
+    def _read(image):
+        width, rows = image.size
         rgba = np.empty(width * rows * 4, np.float32)
-        self.height.pixels.foreach_get(rgba)
-        return normalized_height(rgba.reshape(rows, width, 4)[:, :, 0], self.size_m)
+        image.pixels.foreach_get(rgba)
+        return rgba.reshape(rows, width, 4)
+
+    def height_map(self):
+        return normalized_height(self._read(self.height)[:, :, 0], self.size_m)
+
+    def brightness(self):
+        """Of the color, in linear light."""
+        return self._read(self.color)[:, :, :3] ** 2.2 @ np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 
 class Value:

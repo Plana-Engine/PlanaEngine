@@ -164,7 +164,7 @@ pub struct ChildProcess {
     input: Option<ChildStdin>,
     output: Arc<LineBuffer>,
     errors: Arc<LineBuffer>,
-    readers: Vec<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl ChildProcess {
@@ -180,11 +180,11 @@ impl ChildProcess {
             input,
             output: Arc::default(),
             errors: Arc::default(),
-            readers: Vec::new(),
+            threads: Vec::new(),
         };
         if let (Some(output), Some(errors)) = (output, errors) {
             let (output_lines, error_lines) = (started.output.clone(), started.errors.clone());
-            started.readers = vec![
+            started.threads = vec![
                 std::thread::spawn(move || output_lines.read_all(output)),
                 std::thread::spawn(move || error_lines.read_all(errors)),
             ];
@@ -210,6 +210,15 @@ impl ChildProcess {
     pub fn close_input(&mut self) {
         self.input = None;
     }
+    /// Writes a long last text and closes the input, both on another thread. Nobody hears of a program that ends before it
+    /// has read all: its own output says why.
+    pub fn write_last(&mut self, text: impl FnOnce() -> String + Send + 'static) {
+        if let Some(mut input) = self.input.take() {
+            self.threads.push(std::thread::spawn(move || {
+                _ = input.write_all(text().as_bytes());
+            }));
+        }
+    }
 
     pub fn take_output_lines(&mut self) -> Vec<String> {
         self.output.take_lines()
@@ -232,8 +241,8 @@ impl Drop for ChildProcess {
     fn drop(&mut self) {
         self.tree.kill();
         self.close_input();
-        for reader in self.readers.drain(..) {
-            _ = reader.join();
+        for thread in self.threads.drain(..) {
+            _ = thread.join();
         }
     }
 }

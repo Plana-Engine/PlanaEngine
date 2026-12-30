@@ -3,7 +3,7 @@
 use std::sync::Once;
 
 use plana_core::input::KeyCode;
-use plana_core::math::{Vec2, WorldPosition};
+use plana_core::math::WorldPosition;
 use plana_physics::ground_marks::{GroundMark, GroundMarks, MarkShape};
 use plana_playtest::Held;
 use plana_world::weather::WeatherRuntime;
@@ -11,9 +11,8 @@ use plana_world::weather::WeatherRuntime;
 use crate::on_foot::{OnFoot, SEC};
 
 const AHEAD: Held = Held {
-    stick: Vec2::ZERO,
-    look_delta: Vec2::ZERO,
     keys: &[KeyCode::KeyW],
+    ..Held::NOTHING
 };
 const SNOW: (f64, f64) = (-3.0, 8.0);
 const MUD: (f64, f64) = (-6.0, -1.5);

@@ -407,6 +407,7 @@ impl Runtime {
                 Some(contents)
             }
         };
+        let loaded_scope = save.as_ref().map(|save| save.scope);
         let kept_resources = self
             .world
             .read_game_resources(&start.kept_resources, FieldFilter::All)
@@ -438,7 +439,7 @@ impl Runtime {
         release_sounds(&mut self.world, Release::AllSounds);
         self.platform
             .set_local_player_count(start.local_players as usize);
-        self.loaded_save.clone_from(&start.save);
+        self.loaded_save = loaded_scope;
         for set in kept_resources {
             set(&mut self.world);
         }

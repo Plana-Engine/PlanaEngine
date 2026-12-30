@@ -1,0 +1,357 @@
+//! How the parked parts of a large level look from afar: one mesh in place of all the things of a cell, and further
+//! away one for many cells. The cooker makes them from the descriptions here.
+
+use std::collections::BTreeMap;
+
+use plana_anim::components::SkinnedMesh;
+use plana_asset::asset_manager::AssetManager;
+use plana_asset::builtin_primitives::GRID_MATERIAL_PATH;
+use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
+use plana_core::math::{Mat4, Vec2, Vec4, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_render::scene::{ObjectShape, Placement, SceneObject};
+use plana_render_extract::apply_material;
+use plana_world::components::{GlobalTransform, MaterialOverride, Mesh};
+use plana_world::entity::EntityId;
+use plana_world::world::World;
+
+use crate::entity_bounds::{Bounds, ThingMeasure};
+
+/// Many cells share one mesh from here on.
+const BLOCK_FROM_M: f64 = 768.0;
+pub(crate) const BLOCK_M: f64 = 512.0;
+/// What the next steps of the viewer show is brought to the graphics card this long before.
+const AHEAD_M: f64 = 128.0;
+/// Of the distance: less than a pixel, and about two.
+const ALLOWED_ERROR: f64 = 0.0007;
+const LEAST_SIZE: f64 = 0.002;
+
+/// One mesh of a thing.
+struct Part {
+    mesh: String,
+    material: Option<MaterialOverride>,
+    cast_shadows: bool,
+    /// Its longest side in the world.
+    size_m: f64,
+    place: GlobalTransform,
+    mesh_to_model: Mat4,
+}
+
+/// What is the same for the whole of a merged mesh.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Look {
+    cast_shadows: bool,
+    shading_model: u32,
+    shader_params: [u32; 4],
+    uv_scale: [u32; 2],
+}
+
+/// What is drawn for a cell or a block.
+#[derive(Default)]
+struct Tile {
+    bounds: Bounds,
+    objects: Vec<SceneObject>,
+}
+
+struct Cell {
+    unit: usize,
+    tile: Tile,
+    /// Of the things themselves.
+    meshes: Vec<StringId>,
+}
+
+struct Block {
+    tile: Tile,
+    cells: Vec<usize>,
+}
+
+/// Of a divided level.
+#[derive(Default)]
+pub(crate) struct FarView {
+    cells: Vec<Cell>,
+    blocks: Vec<Block>,
+}
+
+/// What a picture shows of the far parts of a level.
+#[derive(Default)]
+pub(crate) struct FarPicture {
+    pub objects: Vec<SceneObject>,
+    /// What a later picture may show.
+    pub coming: Vec<StringId>,
+}
+
+impl FarPicture {
+    fn draw(&mut self, tile: &Tile) {
+        self.objects.extend(tile.objects.iter().cloned());
+    }
+    fn prepare(&mut self, tile: &Tile) {
+        self.coming.extend(tile.objects.iter().filter_map(mesh_of));
+    }
+}
+
+pub(crate) fn mesh_of(object: &SceneObject) -> Option<StringId> {
+    match object.shape {
+        ObjectShape::Cooked(mesh) => Some(mesh),
+        _ => None,
+    }
+}
+
+impl FarView {
+    /// `distance_m` is how far the viewer is from a part of the level. The things of a cell nearer than `soon_m` may come
+    /// back at any time.
+    pub fn show(
+        &self,
+        is_parked: impl Fn(usize) -> bool,
+        distance_m: impl Fn(&Bounds) -> f64,
+        soon_m: f64,
+    ) -> FarPicture {
+        let mut picture = FarPicture::default();
+        for block in &self.blocks {
+            let block_m = distance_m(&block.tile.bounds);
+            let cells = || block.cells.iter().map(|&cell| &self.cells[cell]);
+            if block_m > BLOCK_FROM_M && cells().all(|cell| is_parked(cell.unit)) {
+                picture.draw(&block.tile);
+                if block_m < BLOCK_FROM_M + AHEAD_M {
+                    cells().for_each(|cell| picture.prepare(&cell.tile));
+                }
+                continue;
+            }
+            if block_m > BLOCK_FROM_M - AHEAD_M {
+                picture.prepare(&block.tile);
+            }
+            for cell in cells() {
+                if !is_parked(cell.unit) {
+                    picture.prepare(&cell.tile);
+                    continue;
+                }
+                picture.draw(&cell.tile);
+                if distance_m(&cell.tile.bounds) < soon_m {
+                    picture.coming.extend(&cell.meshes);
+                }
+            }
+        }
+        picture
+    }
+}
+
+/// Describes the far view of a level while it is divided.
+pub(crate) struct FarViewMaker<'a> {
+    world: &'a World,
+    assets: &'a AssetManager,
+    view: FarView,
+    parts: Vec<Vec<Part>>,
+    order: FarMeshOrder,
+    object_count: u64,
+}
+
+impl<'a> FarViewMaker<'a> {
+    pub fn new(world: &'a World, assets: &'a AssetManager, scene: &str) -> Self {
+        Self {
+            world,
+            assets,
+            view: FarView::default(),
+            parts: Vec::new(),
+            order: FarMeshOrder {
+                key_start: format!("{scene}/far/"),
+                ..FarMeshOrder::default()
+            },
+            object_count: 0,
+        }
+    }
+
+    pub fn add_unit(
+        &mut self,
+        unit: usize,
+        bounds: Bounds,
+        entities: &[EntityId],
+        measure: &mut ThingMeasure,
+    ) {
+        let mut parts = Vec::new();
+        // The same scene gives the same description, whichever entities were there before it.
+        let mut entities = entities.to_vec();
+        entities.sort_by_cached_key(|&entity| self.world.entities().uuid(entity));
+        for entity in entities {
+            self.list_parts(entity, measure, &mut parts);
+        }
+        if parts.is_empty() {
+            return;
+        }
+        let mut meshes: Vec<_> = parts.iter().map(|it| StringId::new(&it.mesh)).collect();
+        meshes.sort_unstable_by_key(|mesh| mesh.text());
+        meshes.dedup();
+        let seen_from_m = crate::streaming::STILL_IN_M;
+        let tile = self.make_tile(bounds, &parts.iter().collect::<Vec<_>>(), seen_from_m);
+        self.view.cells.push(Cell { unit, tile, meshes });
+        self.parts.push(parts);
+    }
+
+    fn list_parts(&self, entity: EntityId, measure: &mut ThingMeasure, parts: &mut Vec<Part>) {
+        let world = self.world;
+        let (Some(place), Some(mesh)) = (
+            world.get::<GlobalTransform>(entity),
+            world.get::<Mesh>(entity),
+        ) else {
+            return;
+        };
+        let path = mesh.mesh_asset_path.as_deref();
+        let Some(path) = path.filter(|_| world.is_shown(entity)) else {
+            return;
+        };
+        let model = self.assets.cooked_model(path);
+        let has_bones = model.as_ref().is_some_and(|it| it.skeleton_path.is_some());
+        if has_bones || world.get::<SkinnedMesh>(entity).is_some() {
+            return;
+        }
+        let mut add = |path: &str, mesh_to_model: Mat4| {
+            let Some(size) = measure.mesh_size(path) else {
+                return;
+            };
+            let scale = place.scale.abs() * mesh_to_model.to_scale_rotation_translation().0.abs();
+            parts.push(Part {
+                mesh: path.to_owned(),
+                material: world.get::<MaterialOverride>(entity).cloned(),
+                cast_shadows: mesh.cast_shadows,
+                size_m: (size * f64::from(scale.max_element())).max_element(),
+                place: place.clone(),
+                mesh_to_model,
+            });
+        };
+        match model.filter(|model| !model.nodes.is_empty()) {
+            Some(model) => {
+                for node in &model.nodes {
+                    if let Some(path) = node.mesh_path.as_deref() {
+                        add(path, node.local_to_model);
+                    }
+                }
+            }
+            None => add(path, Mat4::IDENTITY),
+        }
+    }
+
+    /// `is_alone`: a unit that is one thing too large for a cell, and shares no block.
+    pub fn finish(mut self, is_alone: impl Fn(usize) -> bool) -> (FarView, FarMeshOrder) {
+        let square = |coordinate: f64| (coordinate / BLOCK_M).floor() as i64;
+        let mut blocks: BTreeMap<(i64, i64, usize), Vec<usize>> = BTreeMap::new();
+        for (index, cell) in self.view.cells.iter().enumerate() {
+            let center = cell.tile.bounds.center();
+            let own = if is_alone(cell.unit) { index + 1 } else { 0 };
+            let block = (square(center.x), square(center.z), own);
+            blocks.entry(block).or_default().push(index);
+        }
+        let all_parts = std::mem::take(&mut self.parts);
+        for cells in blocks.into_values() {
+            let bounds = cells.iter().map(|&cell| self.view.cells[cell].tile.bounds);
+            let bounds = bounds.reduce(Bounds::joined_with).unwrap_or_default();
+            let parts: Vec<_> = cells.iter().flat_map(|&cell| &all_parts[cell]).collect();
+            let tile = self.make_tile(bounds, &parts, BLOCK_FROM_M);
+            self.view.blocks.push(Block { tile, cells });
+        }
+        (self.view, self.order)
+    }
+
+    fn make_tile(&mut self, bounds: Bounds, parts: &[&Part], seen_from_m: f64) -> Tile {
+        let center = WorldPosition::default() + bounds.center();
+        let mut by_look: BTreeMap<Look, Vec<&Part>> = BTreeMap::new();
+        for part in parts {
+            if part.size_m >= seen_from_m * LEAST_SIZE {
+                by_look.entry(part.look()).or_default().push(part);
+            }
+        }
+        let mut tile = Tile {
+            bounds,
+            objects: Vec::new(),
+        };
+        for parts in by_look.into_values() {
+            let mut description = FarMeshDescription {
+                allowed_error_m: (seen_from_m * ALLOWED_ERROR) as f32,
+                ..FarMeshDescription::default()
+            };
+            let mut meshes = BTreeMap::new();
+            let mut materials = BTreeMap::new();
+            for part in &parts {
+                part.describe(center, &mut description, &mut meshes, &mut materials);
+            }
+            let hash = description.hash(|mesh| {
+                let file = self.assets.cooked_path(mesh);
+                let file = file.as_deref().unwrap_or(mesh);
+                file.rsplit('/').next().unwrap_or(file).to_owned()
+            });
+            let key = format!("{}{hash}", self.order.key_start);
+            self.object_count += 1;
+            let placement = Placement {
+                position: center,
+                ..Placement::default()
+            };
+            let shape = ObjectShape::Cooked(StringId::new(&key));
+            let mut object = SceneObject::new(u64::MAX - self.object_count, shape, placement);
+            apply_material(parts[0].material.as_ref(), &mut object);
+            object.cast_shadows = parts[0].cast_shadows;
+            object.material = None;
+            object.tint_color = Vec4::ONE;
+            object.uv_scale = parts[0].instance_uv_scale();
+            object.stands_in_wind = true;
+            tile.objects.push(object);
+            self.order.all_keys.push(key.clone());
+            self.order.wanted.push((key, description));
+        }
+        tile
+    }
+}
+
+impl Part {
+    fn material_path(&self) -> Option<&str> {
+        let path = self.material.as_ref()?.material_asset_path.as_ref()?;
+        Some(path.as_str())
+    }
+
+    /// The shader of the grid lays it out in the world by this, so vertices cannot hold it.
+    fn instance_uv_scale(&self) -> Vec2 {
+        let material = self.material.as_ref();
+        let grid = material.filter(|_| self.material_path() == Some(GRID_MATERIAL_PATH));
+        grid.map_or(Vec2::ONE, |material| material.uv_scale)
+    }
+
+    fn look(&self) -> Look {
+        let material = self.material.as_ref();
+        let params = material.map_or(Vec4::ZERO, |material| material.shader_params);
+        Look {
+            cast_shadows: self.cast_shadows,
+            shading_model: material.map_or(0, |material| material.shading_model as u32),
+            shader_params: params.to_array().map(f32::to_bits),
+            uv_scale: self.instance_uv_scale().to_array().map(f32::to_bits),
+        }
+    }
+
+    fn describe<'a>(
+        &'a self,
+        center: WorldPosition,
+        description: &mut FarMeshDescription,
+        meshes: &mut BTreeMap<&'a str, u32>,
+        materials: &mut BTreeMap<&'a str, u32>,
+    ) {
+        let mesh = *meshes.entry(&self.mesh).or_insert_with(|| {
+            description.meshes.push(self.mesh.clone());
+            description.meshes.len() as u32 - 1
+        });
+        let material = self.material_path().map(|path| {
+            *materials.entry(path).or_insert_with(|| {
+                description.materials.push(path.to_owned());
+                description.materials.len() as u32 - 1
+            })
+        });
+        let place = Placement {
+            position: self.place.position,
+            rotation: self.place.rotation,
+            scale: self.place.scale,
+        };
+        let own = self.material.as_ref();
+        let uv_scale = own.map_or(Vec2::ONE, |material| material.uv_scale);
+        description.parts.push(FarPart {
+            mesh,
+            material,
+            tint: own.map_or(Vec4::ONE, |material| material.tint_color),
+            uv_scale: uv_scale / self.instance_uv_scale(),
+            to_far_mesh: place.camera_relative(center) * self.mesh_to_model,
+        });
+    }
+}

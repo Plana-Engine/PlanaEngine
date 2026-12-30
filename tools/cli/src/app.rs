@@ -20,13 +20,21 @@ use plana_runtime::shader_cooking::cook_shaders;
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
 use crate::film::Film;
-use crate::game::{TEMPLATE, find_game, find_samples_folder, test_game};
+use crate::game::{GameFolder, OpenGame, TEMPLATE, find_game, find_samples_folder, test_game};
 use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
-use crate::package::package_game;
+use crate::package::{build_of_content, cook_far_views, package_game};
 
 const BAD_OPTIONS: u8 = 2;
 const REQUEST_FAILED: u8 = 5;
+
+fn open_game(game: &GameFolder, options: &DevelopmentOptions) -> Result<OpenGame> {
+    if options.cook_far_views.is_some() {
+        game.open_shipped()
+    } else {
+        game.open(options.edit.editor)
+    }
+}
 
 /// `arguments` start with the name of the program. `--help` lists what each exit code means.
 pub fn run(arguments: Vec<OsString>) -> ExitCode {
@@ -82,7 +90,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         };
         remember_game(&game.path, remember);
     }
-    let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
+    let opened = folder.as_ref().map(|game| open_game(game, &options));
     let (library, game) = match opened.transpose() {
         Ok(opened) => opened.map(|open| (open.library, open.game)).unzip(),
         Err(error) => return fail(&error.message, BAD_OPTIONS),
@@ -99,6 +107,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
             }
             Err(error) => fail(&error.message, 1),
         };
+    }
+    if let (Some(build), Some(folder)) = (&options.cook_far_views, &folder) {
+        let built_game = build_of_content(build, folder);
+        return end_task(cook_far_views(config, game, build, &built_game));
     }
     let requests = match options.agents.read_requests() {
         Ok(requests) => requests,

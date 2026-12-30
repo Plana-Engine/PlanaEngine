@@ -260,14 +260,16 @@ impl Runtime {
     /// What every scene of this moment is asked for with.
     fn frame_request(&self, wait_for_assets: bool, history: HistoryUse) -> FrameRequest {
         let (width, height) = self.picture_size();
-        FrameRequest {
+        let mut request = FrameRequest {
             aspect_ratio: (width > 0 && height > 0).then_some(width as f32 / height as f32),
             history,
             wait_for_assets,
             material_overrides: self.material_overrides().clone(),
             changed_files: self.stats.files_reloaded,
             ..FrameRequest::default()
-        }
+        };
+        self.add_far_view(&mut request);
+        request
     }
 
     /// Before the stages of the frame, which make the scene that `draw_frame` draws.
@@ -275,11 +277,12 @@ impl Runtime {
         if self.graphics.is_none() || self.is_minimized() {
             return;
         }
-        let request = FrameRequest {
+        let mut request = FrameRequest {
             ages_debug_lines: true,
             delta_sec: Some(span.sec as f32),
             ..self.frame_request(span.deterministic, HistoryUse::Record)
         };
+        self.drop_passed_far_meshes(&mut request);
         if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
             extractor.request(request);
         }

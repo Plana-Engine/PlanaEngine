@@ -81,7 +81,7 @@ pub struct MaterialLook {
     #[field(default = 8.0)]
     pub detail_uv_scale: f32,
     #[field(default = 1.0)]
-    pub detail_normal_scale: f32,
+    pub detail_strength: f32,
     /// How far the surface sinks where the albedo's alpha is 0; alpha 1 lies on the mesh. Brick ~ 0.01, 0 = flat
     #[field(at_least = 0)]
     pub relief_depth_m: f32,
@@ -134,7 +134,7 @@ impl MaterialLook {
             specular_color: record.specular_color.into(),
             clearcoat: record.clearcoat.into(),
             detail_uv_scale: record.detail_uv_scale,
-            detail_normal_scale: record.detail_normal_scale,
+            detail_strength: record.detail_strength,
             relief_depth_m: record.relief_depth_m,
             wind_bend: record.wind_bend,
             wind_flutter_m: record.wind_flutter_m,
@@ -188,7 +188,7 @@ impl MaterialLook {
             clearcoat: self.clearcoat.to_array(),
             relief_depth_m: self.relief_depth_m,
             detail_uv_scale: self.detail_uv_scale,
-            detail_normal_scale: self.detail_normal_scale,
+            detail_strength: self.detail_strength,
             wind_bend: self.wind_bend,
             wind_flutter_m: self.wind_flutter_m,
             translucency: self.translucency,

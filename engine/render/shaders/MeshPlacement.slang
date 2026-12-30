@@ -137,8 +137,9 @@ public WindHold HoldPlantInWind(GpuSceneGlobals Globals, WindMoment Wind, float3
     return Hold;
 }
 
-public bool MovesInWind(GpuMaterialData Material) {
-    return Material.WindBend > 0.0 || Material.WindFlutterM > 0.0;
+public bool MovesInWind(GpuInstanceData Instance, GpuMaterialData Material) {
+    return (Instance.Flags & InstanceFlagStandsInWind) == 0u &&
+           (Material.WindBend > 0.0 || Material.WindFlutterM > 0.0);
 }
 
 // Bends a mesh over from its root, further the higher up, and lets its leaves tremble.

@@ -103,7 +103,7 @@ PbrVertexOutput EvaluatePbrVertex(
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
     float HandednessSign = LocalTangent.w * ModelDirections.MirrorSign;
 
-    if (MovesInWind(Material)) {
+    if (MovesInWind(Instance, Material)) {
         const float HeightM = CameraRelativePosition.y - Root.Position.y;
         CameraRelativePosition.xyz = BendInWind(
             CameraRelativePosition.xyz, Root.Position, N, Material,
@@ -491,17 +491,36 @@ float3 DecodeNormalMap(float4 Texel) {
     return float3(Xy, sqrt(saturate(1.0 - dot(Xy, Xy))));
 }
 
-float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv, float MipBias) {
+// Fine marks that repeat over a surface, so that it stays crisp when the texels of its own textures are large.
+struct SurfaceDetail {
+    float3 Normal;
+    float Brightness; // of the base color, 1 = unchanged
+};
+
+// Red and green hold a normal map, blue the brightness, where 128 of 255 leaves the color as it is.
+SurfaceDetail SampleDetail(GpuMaterialData Material, float2 Uv, float MipBias) {
+    SurfaceDetail Detail = {float3(0.0, 0.0, 1.0), 1.0};
+    if (Material.DetailBindlessIndex == InvalidBindlessIndex) {
+        return Detail;
+    }
+    const float4 Texel =
+        TableTexture(Material.DetailBindlessIndex).SampleBias(Uv * Material.DetailUvScale, MipBias);
+    Detail.Normal = DecodeNormalMap(Texel);
+    Detail.Normal.xy *= Material.DetailStrength;
+    Detail.Normal = normalize(Detail.Normal);
+    Detail.Brightness = max(0.0, lerp(1.0, Texel.b * (255.0 / 128.0), Material.DetailStrength));
+    return Detail;
+}
+
+float3 SampleShadingNormal(GpuMaterialData Material, SurfaceDetail Detail, SurfaceFrame Frame, float2 Uv,
+                           float MipBias) {
     float3 NormalMapSample =
         DecodeNormalMap(TableTexture(Material.NormalBindlessIndex)
             .SampleBias(Uv, MipBias));
     NormalMapSample.xy *= Material.EmissiveNitsAndNormalScale.w;
-    if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
-        float3 Detail = DecodeNormalMap(TableTexture(Material.DetailNormalBindlessIndex)
-                                            .SampleBias(Uv * Material.DetailUvScale, MipBias));
-        Detail.xy *= Material.DetailNormalScale;
+    if (Material.DetailBindlessIndex != InvalidBindlessIndex) {
         float3 Base = normalize(NormalMapSample) + float3(0.0, 0.0, 1.0);
-        float3 Reoriented = normalize(Detail) * float3(-1.0, -1.0, 1.0);
+        float3 Reoriented = Detail.Normal * float3(-1.0, -1.0, 1.0);
         NormalMapSample = Base * dot(Base, Reoriented) / Base.z - Reoriented;
     }
     return normalize(Frame.T * NormalMapSample.x + Frame.B * NormalMapSample.y + Frame.GeomN * NormalMapSample.z);
@@ -701,7 +720,9 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
     EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = Surface.Frame.GeomN;
-    EvaluationInput.ShadingNormal = SampleShadingNormal(Material, Surface.Frame, Input.Uv0, Globals.MaterialMipBias);
+    const SurfaceDetail Detail = SampleDetail(Material, Input.Uv0, Globals.MaterialMipBias);
+    EvaluationInput.ShadingNormal =
+        SampleShadingNormal(Material, Detail, Surface.Frame, Input.Uv0, Globals.MaterialMipBias);
     EvaluationInput.ViewDirection = Surface.V;
     EvaluationInput.Uv0 = Input.Uv0;
     EvaluationInput.Uv1 = Input.Uv1;
@@ -711,6 +732,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
         TableTexture(Material.AlbedoBindlessIndex)
             .SampleBias(Surface.AlbedoUv, Globals.MaterialMipBias) *
         Material.BaseColorFactor * Input.VertexColor;
+    EvaluationInput.BaseColor.rgb *= Detail.Brightness;
     EvaluationInput.EmissiveNits = EmissiveNits;
     EvaluationInput.Metallic = saturate(OrmSample.b * Material.GetMetallicFactor());
     EvaluationInput.Roughness = SampleRoughness(Material, Input.Uv0, Globals.MaterialMipBias);
@@ -767,7 +789,7 @@ GroundRole GroundRoleOf(GpuInstanceData Instance, GpuMaterialData Material) {
     GroundRole Role;
     Role.IsSnow = (Instance.Flags & InstanceFlagSnow) != 0u;
     Role.KeepsSnow = Role.IsSnow || (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u;
-    Role.Sways = MovesInWind(Material);
+    Role.Sways = MovesInWind(Instance, Material);
     return Role;
 }
 

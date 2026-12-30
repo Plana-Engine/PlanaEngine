@@ -11,7 +11,7 @@ use plana_core::math::Mat4;
 use plana_core::reflect::FieldFilter;
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::PlayerInputs;
-use plana_gameplay::save_game::SaveSlots;
+use plana_gameplay::save_game::{SaveScope, SaveSlots, save_game_to_json};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::FreeFlyCamera;
 use plana_world::prefab::authoring::EditedScene;
@@ -109,7 +109,7 @@ impl Runtime {
         }
     }
 
-    fn begin_recording(&self) -> Recording {
+    fn begin_recording(&mut self) -> Recording {
         let tick_sec = self.config.tick_sec();
         let (start, start_scene_revision) = match self.replay.running() {
             Some(running) => (running.recorded.start.clone(), None),
@@ -141,7 +141,23 @@ impl Runtime {
         }
     }
 
-    fn capture_recorded_start(&self) -> RecordedStart {
+    /// The save the world was loaded from, with what was edited since. The one that was loaded would undo those edits.
+    fn capture_start_save(&mut self) -> Option<Json> {
+        let scope = self.loaded_save?;
+        let saved = self.with_whole_level(|runtime| match scope {
+            SaveScope::Game => save_game_to_json(&runtime.world, runtime.scene.path_or_empty()),
+            SaveScope::FastRestart => runtime.whole_level_to_json(),
+        });
+        saved
+            .inspect_err(|error| {
+                let problem = &error.message;
+                error!("Input recording starts without the loaded save: {problem}");
+            })
+            .ok()
+    }
+
+    fn capture_recorded_start(&mut self) -> RecordedStart {
+        let save = self.capture_start_save();
         let edited = self
             .scene_with_edits(&self.scene.edits)
             .unwrap_or_else(|error| {
@@ -168,7 +184,7 @@ impl Runtime {
             scene_ticks: played.scene_ticks,
             scene_path: self.scene.path.clone(),
             scene: Rc::new(edited),
-            save: self.loaded_save.clone(),
+            save,
             ui_screens: self.ui.copy_open_screens(),
             tuning: all_tunings_in_play(&self.world),
             random_seed: self.world.entities().seed(),

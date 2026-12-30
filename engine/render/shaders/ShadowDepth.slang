@@ -52,7 +52,7 @@ ShadowVertexOutput TransformShadowVertex(ShadowVertexInput Input, uint VertexId,
     GpuSceneGlobals Globals = Scene.Globals[0];
     float3 WorldRelativePosition = mul(Instance.CameraRelativeModel, float4(Input.Position, 1.0)).xyz;
     const GpuMaterialData Material = LoadMaterial(Globals, Instance.MaterialIndex);
-    if (MovesInWind(Material)) {
+    if (MovesInWind(Instance, Material)) {
         const float3 Normal = DirectionTransform(Instance.CameraRelativeModel).TransformNormal(
             DecodeOctahedralNormal(Input.Normal));
         const WindMoment Wind = Push.HoldsPlantsStill != 0u ? StillWind(Globals) : CurrentWind(Globals);
