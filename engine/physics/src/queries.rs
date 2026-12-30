@@ -156,14 +156,23 @@ pub struct OverlapHit {
     pub is_sensor: bool,
 }
 
-/// The triangles of everything that stands still.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct NavigationGeometry {
-    /// On a coarse grid, so that it stays the same when bodies come and go.
+/// The shapes of everything that stands still. Their triangles can be made on another thread.
+pub struct StandingShapes {
+    /// What the triangles count from.
     pub origin: WorldPosition,
-    /// Their corners, from the origin.
-    pub triangles: Vec<[Vec3; 3]>,
+    shapes: Vec<(SharedShape, Pose)>,
 }
+impl StandingShapes {
+    pub fn triangles(&self) -> Vec<[Vec3; 3]> {
+        let origin = point(self.origin);
+        let mut triangles = Vec::new();
+        for (shape, place) in &self.shapes {
+            append_triangles(shape, place, origin, &mut triangles);
+        }
+        triangles
+    }
+}
+/// The origin is on a coarse grid, so that it stays the same when a level is built again.
 const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 
 const MAX_RAY_LENGTH_M: f64 = 1.0e6;
@@ -467,30 +476,26 @@ impl<'w> Physics<'w> {
     }
 
     /// The triangles of every body that stands still and blocks.
-    pub fn collect_navigation_geometry(&self) -> NavigationGeometry {
-        let bodies: Vec<_> = self
-            .physics
-            .standing_colliders()
-            .filter(|collider| self.entities.is_alive(Tag::of(collider).entity))
-            .collect();
-        let mut middles = bodies
-            .iter()
-            .map(|collider| collider.compute_aabb().center());
-        let Some(first) = middles.next() else {
-            return NavigationGeometry::default();
-        };
-        let (low, high) = middles.fold((first, first), |(low, high), at| {
-            (low.min(at), high.max(at))
-        });
-        let grid = NAVIGATION_ORIGIN_GRID_M;
-        let origin = ((low + high) * 0.5 / grid).round() * grid;
-        let mut triangles = Vec::new();
-        for collider in bodies {
-            append_triangles(collider, origin, &mut triangles);
+    /// Without an `origin` it is near their middle.
+    pub fn collect_standing_shapes(&self, origin: Option<WorldPosition>) -> StandingShapes {
+        let colliders = (self.physics.standing_colliders())
+            .filter(|collider| self.entities.is_alive(Tag::of(collider).entity));
+        let mut middle: Option<(Vector, Vector)> = None;
+        let mut shapes = Vec::new();
+        for collider in colliders {
+            let at = collider.compute_aabb().center();
+            let (low, high) = middle.unwrap_or((at, at));
+            middle = Some((low.min(at), high.max(at)));
+            shapes.push((collider.shared_shape().clone(), *collider.position()));
         }
-        NavigationGeometry {
-            origin: position_of(origin),
-            triangles,
+        let of_shapes = || {
+            let (low, high) = middle?;
+            let grid = NAVIGATION_ORIGIN_GRID_M;
+            Some(position_of(((low + high) * 0.5 / grid).round() * grid))
+        };
+        StandingShapes {
+            origin: origin.or_else(of_shapes).unwrap_or_default(),
+            shapes,
         }
     }
 }

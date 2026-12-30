@@ -12,7 +12,7 @@ test = false
 bytemuck.workspace = true
 log.workspace = true
 # Recast and Detour.
-navmesh-rs = { version = "0.2.6", default-features = false, features = ["std", "tilecache"] }
+navmesh-rs = { version = "0.2.6", default-features = false, features = ["std", "tilecache", "polyref64"] }
 plana_core.workspace = true
 plana_physics.workspace = true
 plana_world.workspace = true

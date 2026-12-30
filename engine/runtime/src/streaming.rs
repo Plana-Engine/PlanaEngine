@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use plana_ai::navigation::components::NavigationSurface;
+use plana_ai::navigation::navigation_state::NavigationArea;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
@@ -57,6 +58,8 @@ const GROUND_REACH_M: f64 = 32.0;
 /// The files of a unit begin to load here, and are given back past the second distance.
 const LOAD_M: f64 = 384.0;
 const UNLOAD_M: f64 = 448.0;
+/// NPCs find their way this near. All that touches the ground there is in the world.
+const NAVIGATION_REACH_M: f64 = STILL.in_at_once_m - 16.0;
 /// A still thing that the game carried away leaves its cell.
 const CARRIED_AWAY_M: f64 = 1.0;
 
@@ -210,6 +213,18 @@ fn find_viewers(world: &World, play_began: bool) -> Vec<DVec3> {
     places
         .filter_map(|entity| place_of(world, entity))
         .collect()
+}
+
+/// Where NPCs find their way in a level that is not whole. `None` while everything stays as it is.
+pub(crate) fn find_navigation_area(world: &World, play_began: bool) -> Option<NavigationArea> {
+    let places = find_viewers(world, play_began).into_iter();
+    let around: Vec<_> = places
+        .map(|place| WorldPosition::default() + place)
+        .collect();
+    (!around.is_empty()).then_some(NavigationArea {
+        around,
+        reach_m: NAVIGATION_REACH_M,
+    })
 }
 
 impl DividedLevel {
@@ -587,15 +602,13 @@ impl Divider {
         self.mark::<CharacterMovement>(world, &mut moving);
         let movers = world.list_movers().into_iter();
         moving.extend(movers.filter_map(|it| self.root_of[it.index as usize]));
-        // The navigation mesh is made of all the ground at once.
-        let keeps_ground = world.query::<&NavigationSurface>().iter().next().is_some();
 
         let mut measure = ThingMeasure::new(assets);
         let mut cells: BTreeMap<(i64, i64), Unit> = BTreeMap::new();
         let mut alone = Vec::new();
         for (&root, members) in &self.members {
             let moves = moving.contains(&root);
-            if !local.contains(&root) || (keeps_ground && !moves) {
+            if !local.contains(&root) {
                 continue;
             }
             let Some(place) = place_of(world, root) else {

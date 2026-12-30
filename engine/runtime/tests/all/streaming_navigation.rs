@@ -1,0 +1,101 @@
+//! A courier who walks through a town 4 km long, of which only the part around the hero is in the world.
+
+use plana_ai::navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
+use plana_ai::navigation::navigation_state::NavigationState;
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::math::WorldPosition;
+use plana_runtime::config::InputRecording;
+use plana_world::components::Transform;
+use plana_world::entity::EntityId;
+
+use crate::arena::{Courier, Disk, Play, TICK_SEC};
+use crate::streaming::{OTHER, ROWS, at, entity, uuid, write_town};
+
+const SPEED_MPS: f64 = 12.0;
+
+/// The courier starts beside the hero and has to go `distance_m` through the town.
+fn play_errand(distance_m: f64) -> Play {
+    let courier = json_object! {
+        "Transform": at(0.0, 0.9, 20.0),
+        "CharacterMovement": Json::object(),
+        "CharacterMoveInput": Json::object(),
+        "NavigationAgent": Json::object(),
+        "Courier": json_object! {
+            "to_m": Json::from(vec![Json::from(0.0), Json::from(0.0), Json::from(-distance_m)]),
+            "speed_mps": SPEED_MPS,
+        },
+    };
+    let others = vec![
+        entity(uuid(OTHER, 1), "Courier", courier),
+        entity(
+            uuid(OTHER, 2),
+            "Ways",
+            json_object! { "NavigationSurface": Json::object() },
+        ),
+    ];
+    let disk = Disk::new();
+    write_town(&disk, ROWS, others);
+    let mut play = Play::on(disk, |config| {
+        config.input_recording = InputRecording::InputAndKeyframes;
+    });
+    play.set_speed(SPEED_MPS);
+    play
+}
+
+fn courier(play: &Play) -> (WorldPosition, &NavigationAgentRuntime) {
+    let couriers = play
+        .world
+        .query::<(EntityId, &Transform, &NavigationAgentRuntime, &Courier)>();
+    let (entity, place, ..) = couriers.iter().next().expect("the courier is in the world");
+    (place.position, play.world.expect(entity))
+}
+
+fn run(play: &mut Play, forwards: f32, meters: f64) {
+    for _ in 0..(meters / SPEED_MPS / TICK_SEC) as u64 {
+        play.input(0.0, forwards);
+        play.frames(1);
+    }
+}
+
+#[test]
+fn a_courier_walks_on_through_cells_that_were_not_there_when_they_set_out() {
+    let mut play = play_errand(600.0);
+    play.frames(1);
+    assert!(play.world.entities().parked_count() > 1000);
+    let mesh_size = |play: &Play| {
+        let navigation = play.world.resource::<NavigationState>().unwrap();
+        navigation.mesh().unwrap().tile_count()
+    };
+    let at_start = mesh_size(&play);
+    let mut passed_m = Vec::new();
+    for _ in 0..13 {
+        run(&mut play, 1.0, 50.0);
+        let (position, agent) = courier(&play);
+        assert_ne!(agent.status, NavigationAgentStatus::Unreachable);
+        passed_m.push(-position.z);
+    }
+    let (position, agent) = courier(&play);
+    assert_eq!(agent.status, NavigationAgentStatus::Arrived, "{passed_m:?}");
+    // At this speed it takes meters to stop.
+    assert!((position.z + 600.0).abs() < 4.0, "{passed_m:?}");
+    // What is behind the hero went with its cells.
+    assert!(mesh_size(&play) < at_start * 5 / 2);
+}
+
+#[test]
+fn a_replay_of_an_errand_through_the_town_ends_the_same() {
+    let mut play = play_errand(500.0);
+    run(&mut play, 1.0, 420.0);
+    let hash = play.simulation_state_hash();
+    let recording = play.build_replay().unwrap();
+    let length_sec = play.rewind_position().length_sec;
+    for time_sec in [length_sec * 0.4, length_sec] {
+        play.rewind(time_sec);
+    }
+    assert_eq!(play.simulation_state_hash(), hash);
+    play.start_replay(&recording, Some(0.0)).unwrap();
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
+    assert_eq!(play.simulation_state_hash(), hash);
+}
