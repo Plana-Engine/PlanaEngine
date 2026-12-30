@@ -9,6 +9,7 @@ use plana_asset::format::{
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
+use plana_core::asset_path::MeshPath;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::gpu_types::GI_MAX_RAYS_PER_PROBE;
@@ -17,8 +18,8 @@ use plana_render::probe_grids::{
     history_weight_of_update, round_rays_per_probe,
 };
 use plana_render::scene::{
-    BuiltinMesh, GiGrid, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
-    SceneObject, ShadingOverride, SpotLight,
+    BuiltinMesh, GiGrid, LocalLight, LocalLightShape, ObjectShape, ParticleShape, Placement,
+    RenderScene, SceneObject, ShadingOverride, SpotLight,
 };
 use plana_render::settings::{
     AntiAliasingMode, GiSettings, ScreenReflectionQuality, SkyAtmosphereSettings,
@@ -26,6 +27,7 @@ use plana_render::settings::{
 use plana_render::{Picture, Renderer};
 use tempfile::TempDir;
 
+use crate::particles::emitter;
 use crate::pictures::{
     MadeMaterial, assert_no_complaints, engine_and_game_assets, engine_assets, made_texture,
     mean_difference, open_renderer,
@@ -286,24 +288,38 @@ fn a_still_picture_waits_for_no_probes_but_those_it_reads() {
     let Some(mut rooms) = Rooms::open() else {
         return;
     };
-    let mut scene = with_grids_of_games(two_rooms(LIT_ROOM_X));
-    let probes: u32 = GiGrid::OF_GAMES
-        .iter()
-        .map(|grid| grid.probe_counts.iter().product::<u32>())
-        .sum();
-    let of_all = count_settle_frames(probes, scene.post_process.gi.probes_per_frame);
+    let mut scene = two_rooms(LIT_ROOM_X);
+    scene.gi_grids = [1.0, 8.0]
+        .map(|spacing_m| GiGrid {
+            probe_counts: [12, 8, 12],
+            spacing_m,
+        })
+        .to_vec();
+    let probes = 2 * 12 * 8 * 12;
+    let probes_per_frame = probes * 3 / 4;
+    scene.post_process.gi.probes_per_frame = probes_per_frame;
+    let of_all = count_settle_frames(probes, probes_per_frame);
     let settled = rooms.draw_settled(&scene);
     let frames = rooms.renderer.count_settle_frames(&scene);
-    assert!(frames * 3 < of_all, "{frames} of {of_all} frames");
+    assert!(frames < of_all, "{frames} of {of_all} frames");
     rooms.renderer.forget_light_probes();
     let later = rooms.draw(&scene, of_all);
     let difference = mean_difference(&settled, &later);
     assert!(difference < 0.002, "{difference}");
 
-    // The fog reads them everywhere in the air.
-    scene.volumetrics.enabled = true;
-    rooms.settle(&scene);
-    assert_eq!(rooms.renderer.count_settle_frames(&scene), of_all);
+    // What is in the air reads them everywhere, but particles without a mesh read none.
+    let mut foggy = scene.clone();
+    foggy.volumetrics.enabled = true;
+    let mut sparks = scene.clone();
+    sparks.particle_emitters = vec![emitter(1, WorldPosition::new(0.0, 1.0, 0.0))];
+    let mut shards = sparks.clone();
+    shards.particle_emitters[0].shape =
+        ParticleShape::Mesh(MeshPath::from_text("engine://primitives/box"));
+    for (scene, waits_for_all) in [(foggy, true), (sparks, false), (shards, true)] {
+        rooms.settle(&scene);
+        let frames = rooms.renderer.count_settle_frames(&scene);
+        assert_eq!(frames == of_all, waits_for_all, "{frames} of {of_all}");
+    }
     assert_no_complaints();
 }
 
