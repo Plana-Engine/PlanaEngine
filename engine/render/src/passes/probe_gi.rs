@@ -130,7 +130,6 @@ fn constants_of(scene: &RenderScene, schedule: &ProbeSchedule) -> GiPushConstant
         rays_per_probe: round_rays_per_probe(rays),
         fast_history_weight: post.advanced.gi_fast_history_weight,
         exposure: (-post.camera_exposure_ev100).exp2(),
-        ..GiPushConstants::default()
     }
 }
 
