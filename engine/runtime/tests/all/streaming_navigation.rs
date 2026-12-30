@@ -9,7 +9,7 @@ use plana_runtime::config::InputRecording;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 
-use crate::arena::{Courier, Disk, Play, TICK_SEC};
+use crate::arena::{ARENA, Courier, Disk, Play, TICK_SEC};
 use crate::streaming::{OTHER, ROWS, at, entity, uuid, write_town};
 
 const SPEED_MPS: f64 = 12.0;
@@ -98,4 +98,34 @@ fn a_replay_of_an_errand_through_the_town_ends_the_same() {
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));
     assert_eq!(play.simulation_state_hash(), hash);
+}
+
+#[test]
+fn a_town_that_was_baked_ahead_is_only_read_and_plays_the_same() {
+    let mut play = play_errand(500.0);
+    let count_baked = |play: &Play| {
+        let navigation = play.world.resource::<NavigationState>().unwrap();
+        navigation.mesh().unwrap().rebuilt_tile_count()
+    };
+    run(&mut play, 1.0, 420.0);
+    assert!(count_baked(&play) > 0);
+    let recording = play.build_replay().unwrap();
+    let (_, cooked) = play.bake_navigation().unwrap();
+    assert!(
+        cooked.baked > 0 && cooked.baked == cooked.tiles,
+        "{cooked:?}"
+    );
+    let (_, again) = play.bake_navigation().unwrap();
+    assert_eq!((again.baked, again.tiles), (0, cooked.tiles));
+
+    play.start_replay(&recording, Some(0.0)).unwrap();
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
+    assert_eq!(count_baked(&play), 0);
+
+    play.load_scene(ARENA).unwrap();
+    for _ in 0..8 {
+        run(&mut play, 1.0, 50.0);
+        assert_eq!(count_baked(&play), 0);
+    }
 }

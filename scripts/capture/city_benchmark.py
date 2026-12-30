@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """The gate of large levels (docs/ROADMAP.md, "공통 성능 게이트 기준"): drives through a city of 4 km x 4 km at
-250 km/h, in a window and in real time, and fails where a frame is late, memory grows or the same drive does not
+250 km/h, by the real clock, and fails where a frame is late, memory grows or the same drive does not
 end the same.
 
     cargo build --release
-    python scripts/capture/city_benchmark.py               # 30 minutes, then the same drive again without a window
+    python scripts/capture/city_benchmark.py               # 30 minutes, then the same drive again
     python scripts/capture/city_benchmark.py --minutes 1   # while working on something
 
-generated_city.py makes the city, the same from every seed; cooking it takes some minutes the first time. Leave the
-window visible: nothing is drawn while it is minimized.
-
-The numbers count only on the reference PC, whose screen has to be faster than 60 Hz.
+generated_city.py makes the city, the same from every seed; cooking it takes some minutes the first time. It draws
+without a window, as fast as it can, so neither a screen that is locked nor its refresh rate matters. The numbers count
+only on the reference PC.
 """
 
 import argparse
 import json
+import re
+import socket
 import statistics
 import subprocess
 import sys
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import generated_city
 from benchmark import REPO_ROOT, find_release_build
+from plana_mcp import agent_token_directory
 
 FOLDER = REPO_ROOT / "scratch" / "city"
 CONTENT = FOLDER / "content"
@@ -40,43 +42,40 @@ REPLAY = "capture/city.replay.json"
 
 
 class Engine:
-    """A running plana that takes commands on its standard input."""
+    """A running plana that takes commands. Without --real-time only sim_step moves the game."""
 
     def __init__(self, plana, arguments):
-        command = [str(plana), "--mcp", "--no-hot-reload", "--game", "showcase"]
+        command = [str(plana), "--agent-port", "0", "--no-hot-reload", "--game", "showcase"]
         command += ["--game-content-root", str(CONTENT), "--capture-dir", str(FOLDER / "captures")]
         command += ["--save-dir", str(FOLDER / "saves"), "--scene", "game://scenes/city.scene.json", *arguments]
         FOLDER.mkdir(parents=True, exist_ok=True)
-        self.log = (FOLDER / "engine.log").open("w", encoding="utf-8")
-        self.process = subprocess.Popen(
-            command, cwd=REPO_ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, encoding="utf-8"
-        )
-        self.count = 0
-        client = {"name": "city_benchmark", "version": "1"}
-        self._ask("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": client})
-        self._send({"method": "notifications/initialized"})
+        self.log_file = FOLDER / "engine.log"
+        self.log = self.log_file.open("w", encoding="utf-8")
+        self.process = subprocess.Popen(command, cwd=REPO_ROOT, stdout=self.log, stderr=self.log)
+        port = self._find_port()
+        self.socket = socket.create_connection(("127.0.0.1", port))
+        self.answers = self.socket.makefile("r", encoding="utf-8")
+        token = Path(agent_token_directory(), f"{port}.token").read_text(encoding="utf-8").strip()
+        self.call("agent.auth", token=token)
 
-    def _send(self, message):
-        self.process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
-        self.process.stdin.flush()
+    def _find_port(self):
+        while self.process.poll() is None:
+            found = re.search(r"Listening on 127\.0\.0\.1:(\d+)", self.log_file.read_text(encoding="utf-8"))
+            if found:
+                return int(found[1])
+            time.sleep(0.05)
+        raise RuntimeError(f"plana ended with code {self.process.returncode}: {self.log_file}")
 
-    def _ask(self, method, params):
-        self.count += 1
-        self._send({"id": self.count, "method": method, "params": params})
-        for line in self.process.stdout:
-            answer = json.loads(line) if line.startswith("{") else {}
-            if answer.get("id") == self.count:
-                if "error" in answer:
-                    raise RuntimeError(f"{method}: {answer['error']['message']}")
-                return answer["result"]
-        raise RuntimeError(f"plana ended with code {self.process.wait()}: {self.log.name}")
-
-    def call(self, name, **arguments):
-        result = self._ask("tools/call", {"name": name, "arguments": arguments})
-        text = next(part["text"] for part in result["content"] if part["type"] == "text")
-        if result.get("isError"):
-            raise RuntimeError(f"{name}: {text}")
-        return json.loads(text)
+    def call(self, method, **params):
+        request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        self.socket.sendall((json.dumps(request) + "\n").encode())
+        line = self.answers.readline()
+        if not line:
+            raise RuntimeError(f"plana ended with code {self.process.wait()}: {self.log_file}")
+        answer = json.loads(line)
+        if "error" in answer:
+            raise RuntimeError(f"{method}: {answer['error']['message']}")
+        return answer["result"]
 
     def quit(self):
         self.call("engine_quit")
@@ -88,6 +87,7 @@ class Engine:
     def __exit__(self, *_):
         if self.process.poll() is None:
             self.process.kill()
+        self.socket.close()
         self.log.close()
 
 
@@ -106,6 +106,12 @@ def prepare_city(plana, seed):
         # Compressed, as games ship them: other textures need four times the memory.
         command = [str(cooker), "--content", str(CONTENT), "--prefix", "game://", "--compress-textures"]
         subprocess.run(command, cwd=REPO_ROOT, stdout=log, stderr=log, check=True)
+    print("baking its navigation", flush=True)
+    with Engine(plana, []) as engine:
+        engine.call("sim_step", frames=1)
+        baked = engine.call("navigation_bake")
+        engine.quit()
+    print(f"{baked['tiles']} tiles, {baked['baked_tiles']} of them new, {baked['size_bytes'] / 1e6:.0f} MB")
     MADE_FROM.write_text(json.dumps(known), encoding="utf-8")
     return known["still_things"]
 
@@ -113,7 +119,7 @@ def prepare_city(plana, seed):
 def drive(plana, minutes, size):
     """(numbers of the start, a list of what perf_inspect told, the sum of the play)"""
     began = time.monotonic()
-    with Engine(plana, ["--window", "--width", str(size[0]), "--height", str(size[1])]) as engine:
+    with Engine(plana, ["--real-time", "--render", "--width", str(size[0]), "--height", str(size[1])]) as engine:
         while engine.call("perf_inspect", max_systems=1)["sim_ticks_executed"] == 0:
             time.sleep(0.05)
         start_sec = time.monotonic() - began
@@ -144,7 +150,7 @@ def drive(plana, minutes, size):
 
 
 def play_again(plana, replay):
-    """Without a window every file is waited for where it is needed, as on a disk that is far too slow."""
+    """By ticks instead of the clock, every file is waited for where it is needed, as on a disk that is far too slow."""
     with Engine(plana, []) as engine:
         engine.call("replay_play", path=replay["path"], run_to_end=True)
         told = engine.call("replay_inspect")

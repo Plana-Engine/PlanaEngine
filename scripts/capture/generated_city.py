@@ -546,7 +546,7 @@ def write_prefabs(content):
             "name": "Bulb",
             "components": {
                 "ChildOf": {"parent": "Lamp"},
-                "Transform": {"position": [0, 6.8, 1.9], "scale": [0.3, 0.16, 0.3]},
+                "Transform": {"position": [0, 6.8, 1.9], "scale": [0.25, 0.25, 0.25]},
                 "Mesh": {"mesh_asset_path": bulb_mesh},
                 "PointLight": {"color": [1, 0.76, 0.48], "intensity_lm": 9000, "range_m": 16, "source_mesh": "Bulb"},
             },
