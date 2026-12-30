@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # CI only: runs one part of the tests, so that CI can run the parts side by side. `rest` is what no other part has, and
-# `engine` is all but `games`, so a new crate is in both.
-#   test.sh [--build] [--coverage <lcov file>] renderer|light|looks|levels|runtime|programs|rest|games|engine
+# `engine` is all but `games` and `tools`, so a new crate is in both.
+#   test.sh [--build] [--coverage <lcov file>] <part>
+#   In the merge queue: renderer|light|looks|levels|effects|runtime|programs|rest on Linux, games|tools|engine on Windows.
 # With --build it only builds them.
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
 # out then.
@@ -15,11 +16,13 @@ RENDERER=(plana_render)
 LIGHT=(fog:: light_clusters:: lighting:: local_shadows:: probe_gi:: rays:: reflection_probes:: reflections:: sky::
     sky_texture:: traced_shadows::)
 LOOKS=(plana_playtest showcase)
-# `levels` has these tests of them, and `looks` the others.
+# `effects` has the second of these tests of them, `levels` the rest of the first, and `looks` the others.
 LEVELS=(levels::)
+EFFECTS=(levels::effects::)
 RUNTIME=(plana_runtime plana_agent)
 SAMPLES=(first_person_sample template_3d third_person_sample)
 PROGRAMS=(plana plana_editor "${SAMPLES[@]}")
+TOOLS=("${RUNTIME[@]}" plana plana_editor)
 # The crates whose tests play whole games.
 GAMES=("${LOOKS[@]}" "${SAMPLES[@]}")
 
@@ -52,12 +55,20 @@ case "$part" in
         ;;
     levels)
         packages=("${LOOKS[@]/#/--package=}")
-        names=("${LEVELS[@]}")
+        names=("${LEVELS[@]}" "${EFFECTS[@]/#/--skip=}")
+        ;;
+    effects)
+        packages=("${LOOKS[@]/#/--package=}")
+        names=("${EFFECTS[@]}")
         ;;
     runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
     programs) packages=("${PROGRAMS[@]/#/--package=}") ;;
     games) packages=("${GAMES[@]/#/--package=}") ;;
-    engine) packages=(--workspace "${GAMES[@]/#/--exclude=}") ;;
+    tools) packages=("${TOOLS[@]/#/--package=}") ;;
+    engine)
+        others=("${GAMES[@]}" "${TOOLS[@]}")
+        packages=(--workspace "${others[@]/#/--exclude=}")
+        ;;
     rest)
         others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}" "${PROGRAMS[@]}")
         packages=(--workspace "${others[@]/#/--exclude=}")
@@ -68,7 +79,7 @@ esac
 if [ -n "$report" ]; then
     # shellcheck source=/dev/null
     source <(cargo llvm-cov show-env --sh)
-    if [ "$part" = looks ] || [ "$part" = levels ]; then
+    if [ "$part" = looks ] || [ "$part" = levels ] || [ "$part" = effects ]; then
         # These cook whole games, which takes five times as long while the lines of the cooker are counted. Its own tests
         # are in `rest`.
         crates="${__CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES:?cargo-llvm-cov names the crates that it counts elsewhere}"
