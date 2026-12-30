@@ -3,7 +3,7 @@ use plana_anim::engine::AnimationEngine;
 use plana_anim::locomotion_adjustment::FootLock;
 use plana_anim::runtime::{AnimationWorldState, SkinnedMeshRuntime};
 use plana_core::angle::Degrees;
-use plana_core::math::{Vec2, WorldPosition};
+use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
 use plana_world::components::{
     BoneSocket, Camera, ChildOf, Projection, ProjectionKind, Transform, Visibility, VisibilityMode,
