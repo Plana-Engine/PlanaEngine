@@ -1,0 +1,583 @@
+name: CI trial
+
+on:
+  push:
+    branches: ["claude/project-thread-ey2elq"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  # GitHub sometimes stops sending in the middle of a fetch, which held one job of a merge queue run for 13 minutes.
+  # Below 1 MB/s for a minute git gives up, and actions/checkout tries again, three times in all.
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
+# One run per PR (or per ref for push). A new push to a PR cancels its older run. A main push run
+# that is already running is not cancelled, but GitHub keeps only one pending run per group: when several PRs merge while
+# a main run is in progress, only the newest waiting push runs. The tip of main is always tested.
+# The nightly run has its own group, so a waiting main push never replaces it.
+# So has a re-run: main_health.py runs the failed jobs of a main run once more, and the next push must not replace them.
+# A merge queue run gets a group of its own (its run id): a pull request queued again on the same main commit gets the
+# same temporary branch name (gh-readonly-queue/main/pr-<n>-<sha>), and sharing a group made its new run wait until the
+# removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
+# One required check: branch protection requires only "CI" (the last job), which passes when every other required
+# job succeeded or was skipped.
+#   pull request   Lint, and Clippy on Linux, which also compiles every file
+#   merge queue    Lint, and Clippy and all tests on Linux and Windows, with the coverage of the changed lines
+#   push to main   Lint; the merge queue tested the same commit. When a manifest changed, the tests are also built, to
+#                  save the built crates of others
+#   nightly        everything, the drawing tests on Windows too, mutation testing, the memory check and random plays
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write # cancels the runs of draft pull requests and of removed merge queue entries
+      checks: read # the pull request's own checks
+      pull-requests: read
+    outputs:
+      linux: ${{ steps.plan.outputs.linux }}
+      tests: ${{ steps.plan.outputs.tests }}
+    steps:
+      # A draft is still being pushed to, so its runs would mostly be cancelled by the next push. Cancel the whole
+      # run instead of skipping jobs: a skipped job reports success, and that success on the same commit could
+      # satisfy the required checks after the pull request is marked ready, before the new run's jobs exist. A
+      # cancelled check never does.
+      - name: Cancel run (draft pull request)
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "Draft pull request: CI runs when it is marked ready for review."
+          gh run cancel "$RUN_ID"
+          # Wait for the cancellation to stop this job, so the build jobs never start.
+          sleep 300
+          exit 1
+
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # They would hold the runners this run waits for.
+      - name: Cancel the runs of removed merge queue entries
+        if: false
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci/cancel_removed_queue_runs.py
+
+      # A push right before auto-merge is turned on can enter the queue on the checks of the commit before it.
+      - name: Require the pull request's own checks
+        if: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          number=$(sed -E 's|.*/pr-([0-9]+)-[0-9a-f]+$|\1|' <<< "$QUEUE_REF")
+          head=$(gh api "repos/$GH_REPO/pulls/$number" --jq .head.sha)
+          passed=$(gh api "repos/$GH_REPO/commits/$head/check-runs?check_name=CI&per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI has not passed on $head, the head of #$number. Turn auto-merge on once its run has started."
+            exit 1
+          fi
+
+      - name: Plan the jobs
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          # A merge queue entry is compared with main as it was when the entry was made (merge_group.base_sha), so
+          # the diff holds this pull request and every pull request queued ahead of it.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          linux=true
+          tests=true
+          if [ "$EVENT_NAME" = pull_request ]; then tests=false; fi
+          if [ "$EVENT_NAME" = push ]; then
+            # Not the commit before: GitHub skips the runs of pushes that wait while another runs.
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha')
+            if false && git diff --quiet "$last" HEAD -- '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo; then linux=false; tests=false; fi
+          fi
+          if [ -n "$BASE_SHA" ]; then
+            changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+            echo "$changed"
+            # The Lint job checks the documents. Markdown under content/ and src/ is part of the program.
+            if [ -n "$changed" ] && ! grep -qvP '^docs/|^(?!.*\b(content|src)/).*\.md$' <<< "$changed"; then linux=false; tests=false; fi
+          fi
+          echo "linux=$linux" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "Clippy on Linux: $linux. Tests on Linux and Windows: $tests."
+
+  lint:
+    name: Lint
+    if: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    steps:
+      - *checkout
+
+      - &toolchain
+        name: Install the toolchain
+        shell: bash
+        run: |
+          rustup toolchain install --no-self-update
+          mkdir -p scratch/cache_key/.cargo
+          cp Cargo.toml scratch/cache_key/.cargo/config.toml
+
+      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. Cargo builds them anew
+      # for another set of our crates (other features), so each set (`matrix.crates`) has a cache of its own, saved by the
+      # part of the same name.
+      # The action saves a cache only under a new key, and its key leaves out the Cargo.toml of the workspace, where the
+      # features of those crates are. It reads each .cargo/config.toml, so it gets a copy of that name.
+      - &cargo-cache
+        name: Restore built crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.crates }}
+          save-if: ${{ matrix.part == 'tools' || matrix.part == 'engine' }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install ruff 0.16.9 and what the script tests import
+        run: python3 -m pip install ruff==0.16.9 numpy pillow
+
+      - name: Format
+        run: scripts/check/format.sh --check
+
+      # Also in every test run, but a change of documents only has none.
+      - name: Repository rules
+        run: cargo test --locked -p plana_repository
+
+      - name: Tests of the scripts
+        run: python3 -B -m unittest discover -s tests/scripts
+
+      # Known security holes, licenses that we may not hand out, and crates from other places than crates.io (deny.toml).
+      - name: Check the libraries
+        env:
+          VERSION: 0.22.3
+          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/deny.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-deny" --workspace check
+
+      # The last step of every required job. One failure already decides a merge queue run, but the queue drops the pull
+      # request only when the run ends, and until then the run holds its runners and every entry behind it waits. So the
+      # first failure cancels the other jobs, and the `CI` job reports the failure at once. A pull request run goes on
+      # to the end, to show everything that is wrong with it.
+      - &stop-queue-run
+        name: Stop the merge queue run
+        if: ${{ failure() && false }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error::This job failed, so the merge queue run stops here; its other jobs end as cancelled."
+          gh run cancel "$GITHUB_RUN_ID"
+
+  clippy:
+    name: Clippy (Linux)
+    if: false
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    steps:
+      - *checkout
+      - *toolchain
+
+      # It builds the AV1 decoder.
+      - name: Install nasm
+        run: scripts/ci/install_packages.sh nasm
+
+      - *cargo-cache
+
+      - &clippy
+        name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - *stop-queue-run
+
+  clippy-windows:
+    name: Clippy (Windows)
+    if: false
+    needs: changes
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    steps:
+      - *checkout
+      - *toolchain
+
+      - &windows-packages
+        name: Install nasm
+        shell: bash
+        run: |
+          # aws-lc-sys names a file by the short form of its folder (AWS-LC~2.0), which differs from runner to runner, so
+          # Cargo built it anew each time. Without short names it takes the long one.
+          fsutil 8dot3name set C: 1
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+
+      - *cargo-cache
+      - *clippy
+      - *stop-queue-run
+
+  linux:
+    name: Tests (Linux, ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # scripts/ci/test.sh says what is in each.
+        include:
+          - { part: levels, crates: looks }
+          - { part: effects, crates: looks }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      DRAWING: 'true'
+      PART: ${{ matrix.part }}
+    steps:
+      - *checkout
+      - *toolchain
+
+      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (engine/platform/sdl.cmake), and
+      # the tests of windows skip themselves; xvfb is their screen. A test of the UI needs a font with Chinese characters.
+      - &linux-packages
+        name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
+        run: >
+          scripts/ci/install_packages.sh nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb
+          libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
+          libfontconfig1 fonts-wqy-microhei
+
+      - *cargo-cache
+
+      - &slang
+        name: Install the Slang compiler
+        if: env.DRAWING == 'true'
+        shell: bash
+        run: scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
+
+      - name: Install cargo-llvm-cov
+        run: |
+          rustup component add llvm-tools
+          cargo install --locked cargo-llvm-cov@0.9.4
+
+      - name: Build the tests
+        if: false
+        run: scripts/ci/test.sh --build --coverage "scratch/coverage/$PART.lcov" "$PART"
+
+      - name: Test and count the lines that run
+        if: true
+        run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage "scratch/coverage/$PART.lcov" "$PART"
+
+      # Each reviewed picture, the drawn one and their difference side by side.
+      - &failed-pictures
+        name: Upload the pictures that look wrong
+        if: failure() && env.DRAWING == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-pictures-${{ runner.os }}-${{ matrix.part }}
+          path: target/failed_pictures/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the counts
+        if: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: line-counts-${{ matrix.part }}
+          path: scratch/coverage/
+          if-no-files-found: error
+          retention-days: 3
+
+      - *stop-queue-run
+
+  # AGENTS.md rule tests-with-every-change: fails in the merge queue when the tests run less than 80% of the lines that a
+  # pull request changes. The nightly run reports the numbers of the whole engine.
+  coverage:
+    name: Coverage
+    if: false
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    steps:
+      - *checkout
+
+      - name: Download the counts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: line-counts-*
+          path: scratch/coverage
+          merge-multiple: true
+
+      - name: Coverage
+        env:
+          BASE: ${{ false && 'HEAD^1' || '' }}
+        run: scripts/ci/coverage.sh scratch/coverage "$BASE"
+
+      # The daily quality report reads it.
+      - name: Upload engine coverage numbers
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-coverage
+          path: scratch/coverage/engine_coverage.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - *stop-queue-run
+
+  packages:
+    name: Packages
+    if: false
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      DRAWING: 'true'
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+      - *cargo-cache
+      - *slang
+
+      - name: Build the programs and the games
+        run: cargo build --locked
+
+      - name: Run what a release and the packages of the games hold
+        run: python3 -B scripts/release/check_release.py --bin target/debug
+
+      # Three runs of each playtest in one process, and the last seconds as a film.
+      - name: Play the games
+        id: playtests
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: >
+          python3 -B scripts/ci/playtests.py --output scratch/playtests --runs 3 --video-sec 15
+          --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the playtest reports
+        if: ${{ !cancelled() && steps.playtests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-playtests
+          path: scratch/playtests/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - *stop-queue-run
+
+  windows:
+    name: Tests (Windows, ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mesa keeps no compiled shaders on Windows, so the parts that draw take half an hour each.
+        # These read the caches of the others.
+        include: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[
+            { "part": "renderer", "crates": "engine" },
+            { "part": "light", "crates": "engine" },
+            { "part": "looks", "crates": "games" },
+            { "part": "levels", "crates": "games" },
+            { "part": "effects", "crates": "games" },
+            { "part": "runtime", "crates": "tools" },
+            { "part": "programs", "crates": "tools" },
+            { "part": "rest", "crates": "engine" }
+          ]' || '[
+            { "part": "games", "crates": "games" },
+            { "part": "tools", "crates": "tools" },
+            { "part": "engine", "crates": "engine" }
+          ]') }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      # Drawing on the CPU takes long, and the Linux job draws the same pictures in every run.
+      DRAWING: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - *checkout
+      - *toolchain
+
+      - *windows-packages
+      - *cargo-cache
+      - *slang
+
+      - name: Install Vulkan on the CPU
+        if: env.DRAWING == 'true'
+        shell: pwsh
+        run: ./scripts/ci/install_software_vulkan.ps1
+
+      # The levels that are drawn have videos to cook.
+      - name: Install ffmpeg
+        if: env.DRAWING == 'true'
+        run: choco install ffmpeg --yes --no-progress
+
+      - name: Build the tests
+        if: false
+        shell: bash
+        run: scripts/ci/test.sh --build ${{ matrix.part }}
+
+      - name: Test
+        if: true
+        shell: bash
+        run: scripts/ci/test.sh ${{ matrix.part }}
+
+      - *failed-pictures
+
+      # The Lint job runs them all; those of PowerShell scripts skip themselves there.
+      - name: Tests of the scripts
+        if: true && (matrix.part == 'engine' || matrix.part == 'rest')
+        shell: bash
+        run: |
+          python -m pip install numpy pillow
+          python -B -m unittest discover -s tests/scripts
+
+      - *stop-queue-run
+
+  # Report only: not part of the "CI" check. A manual run on a branch mutates the lines that the branch changes.
+  mutation:
+    name: Mutation (changed lines)
+    if: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    continue-on-error: true
+    steps:
+      - *checkout
+      - *toolchain
+
+      - name: Install nasm, ffmpeg and a font with Chinese characters
+        run: scripts/ci/install_packages.sh nasm ffmpeg libfontconfig1 fonts-wqy-microhei
+
+      - name: Install cargo-mutants
+        run: cargo install --locked cargo-mutants@27.1.0
+
+      - name: Mutate the changed lines
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          if [ "$base" = "$(git rev-parse HEAD)" ]; then
+            base=$(git rev-list -1 --before='24 hours ago' HEAD)
+          fi
+          python3 -I -B scripts/ci/mutation_changed_lines.py "$base"
+
+  memory:
+    name: Memory check (AddressSanitizer)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DRAWING: 'true'
+      # Sanitizers need a nightly compiler.
+      TOOLCHAIN: nightly-2026-12-28
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+      - *slang
+
+      - name: Install the nightly toolchain
+        run: rustup toolchain install "$TOOLCHAIN" --profile minimal --no-self-update
+
+      - name: Test with AddressSanitizer
+        run: |
+          sed -i -E "s/^run --package plana_platform.*//; s/--skip video:: --skip game_library::/game_build::/; s/^run .*-- video::.*//" scripts/ci/memory_check.sh
+          cat scripts/ci/memory_check.sh
+          scripts/ci/memory_check.sh "$TOOLCHAIN"
+
+  # The other runs always play the same few; each night plays new ones.
+  random-plays:
+    name: Random plays
+    if: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PLANA_RANDOM_PLAYS: '3000'
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+
+      - name: Play at random
+        run: |
+          export PLANA_RANDOM_SEED="${GITHUB_RUN_ID}0000"
+          cargo test --locked --no-fail-fast --package plana_physics --package plana_net --package plana_runtime \
+            --test all -- random_rooms random_games sessions_at_random
+
+  # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped (a
+  # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation, the
+  # memory check and the random plays are nightly reports and are not listed. In the merge queue it also runs when a
+  # failed job stopped the run, so that the queue always gets a failure to act on.
+  ci-result:
+    name: CI
+    if: false
+    needs:
+      - changes
+      - lint
+      - clippy
+      - clippy-windows
+      - linux
+      - coverage
+      - packages
+      - windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # names the failed steps
+    steps:
+      # Names every step that failed: the job that stopped a merge queue run ends as cancelled like the others.
+      - name: Result of the required jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+                --jq '.jobs[] | .name as $job | .steps[]? | select(.conclusion == "failure") | "::error::\($job): \(.name)"' || true
+              echo "::error::A required job ended as '$result'."
+              exit 1
+            fi
+          done
