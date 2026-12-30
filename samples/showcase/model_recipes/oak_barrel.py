@@ -13,7 +13,6 @@ from model_kit.sculpt import Material, Part, Sculpt
 from model_kit.shapes import combine, disc, ellipsoid, knock_off_chip, rounded_box, solid_from_rings
 from model_kit.surface import Scan, Surface, SurfaceGraph
 
-GAME = "showcase"
 TEXTURE_SIZE = 2048
 SCANS = {
     "wood": Scan(

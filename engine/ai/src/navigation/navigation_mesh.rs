@@ -9,7 +9,8 @@ use plana_core::angle::Degrees;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::Vec3;
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use rayon::iter::ParallelIterator;
+use rayon::slice::ParallelSlice;
 
 use super::cooked;
 use super::tiles::{self, BakedTile, HeightLayer};
@@ -22,7 +23,7 @@ pub(crate) type TileKey = (i32, i32);
 pub(crate) const RADIUS_CELLS: i32 = 3;
 /// Cells that a tile knows beyond its edges, so that it fits its neighbors.
 pub(crate) const BORDER_CELLS: i32 = RADIUS_CELLS + 3;
-pub(crate) const MAX_TILES: usize = 1 << 14;
+pub(crate) const MAX_TILES: usize = 1 << 16;
 /// Detour's numbers for the nodes of a search have 16 bits.
 const MAX_QUERY_NODES: usize = 65_535;
 /// A polygon at the edge of its tile is a node of its own for each side a way comes from.
@@ -77,6 +78,14 @@ pub enum Reuse<'a> {
     Cooked(&'a [u8]),
 }
 
+/// How many threads bake.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Haste {
+    GameWaits,
+    /// Half of them stay free for the game.
+    BesideTheGame,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Tile {
     pub triangles: Vec<Triangle>,
@@ -124,6 +133,7 @@ fn unsupported(what: &str) -> Error {
 fn partition(
     triangles: &[Triangle],
     config: &NavigationMeshConfig,
+    area: Option<&MeshArea>,
 ) -> Result<BTreeMap<TileKey, Vec<Triangle>>> {
     const MAX_TILE_COORDINATE: f32 = 1_000_000.0;
     let size = config.tile_size_m();
@@ -143,6 +153,9 @@ fn partition(
         let index = |value: f32| (value / size).floor() as i32;
         for z in index(low.z)..=index(high.z) {
             for x in index(low.x)..=index(high.x) {
+                if area.is_some_and(|area| !area.has((x, z), size)) {
+                    continue;
+                }
                 grid.entry((x, z)).or_default().push(triangle);
                 if grid.len() > MAX_TILES {
                     return Err(unsupported(&format!(
@@ -178,6 +191,22 @@ fn boxes_at(
         .collect()
 }
 
+/// A polygon and a point on it.
+type OnMesh = (PolyRef, [f32; 3]);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WayEnd {
+    Exact,
+    NearestThatCanBeReached,
+}
+
+fn find_nearest_within(query: &NavMeshQuery, point: Vec3, reach: Vec3) -> Option<OnMesh> {
+    let filter = DefaultFilter::default();
+    let found = query.find_nearest_poly(&point.to_array(), &reach.to_array(), &filter);
+    let (polygon, nearest, _) = found.ok()?;
+    (polygon != 0).then_some((polygon, nearest))
+}
+
 /// Whether the way from `before` to `after` stays straight at `corner`, seen from above.
 fn is_straight_through(before: Vec3, corner: Vec3, after: Vec3) -> bool {
     let (span_x, span_z) = (after.x - before.x, after.z - before.z);
@@ -187,13 +216,32 @@ fn is_straight_through(before: Vec3, corner: Vec3, after: Vec3) -> bool {
         <= STRAIGHT_CORNER_TOLERANCE_M * (span_x * span_x + span_z * span_z).sqrt()
 }
 
-impl NavigationMesh {
-    /// Fails with `InvalidData` when nothing among the triangles is walkable.
-    pub fn build(
-        triangles: &[Triangle],
-        config: NavigationMeshConfig,
-        reuse: Reuse,
-    ) -> Result<Self> {
+/// Where a mesh is made: so near to these places, seen from above.
+#[derive(Clone, Debug)]
+pub(crate) struct MeshArea {
+    pub around: Vec<Vec3>,
+    pub reach_m: f32,
+}
+impl MeshArea {
+    fn has(&self, (x, z): TileKey, tile_size_m: f32) -> bool {
+        let middle = |index: i32| (index as f32 + 0.5) * tile_size_m;
+        let (x, z) = (middle(x), middle(z));
+        let mut around = self.around.iter();
+        around.any(|place| (place.x - x).hypot(place.z - z) <= self.reach_m)
+    }
+}
+
+pub(crate) struct MeshBuild<'a> {
+    pub config: NavigationMeshConfig,
+    pub reuse: Reuse<'a>,
+    /// `None`: everywhere.
+    pub area: Option<MeshArea>,
+    pub haste: Haste,
+}
+
+impl MeshBuild<'_> {
+    pub fn run(self, triangles: &[Triangle]) -> Result<NavigationMesh> {
+        let config = self.config;
         let sizes_are_valid = config.agent_radius_m > 0.0 && config.cell_height_m > 0.0;
         if triangles.is_empty()
             || !(16..=1024).contains(&config.tile_size_cells)
@@ -201,9 +249,9 @@ impl NavigationMesh {
         {
             bail!("navigation mesh: expected triangles and valid grid settings");
         }
-        let grid = partition(triangles, &config)?;
+        let grid = partition(triangles, &config, self.area.as_ref())?;
         let restored;
-        let known = match reuse {
+        let known = match self.reuse {
             Reuse::Mesh(previous) if previous.config == config => Some(&previous.tiles),
             Reuse::Cooked(bytes) => {
                 restored = cooked::restore(bytes, &config, &grid);
@@ -221,9 +269,19 @@ impl NavigationMesh {
                 _ => dirty.push((key, triangles)),
             }
         }
+        let tiles_at_a_time = match self.haste {
+            Haste::GameWaits => 1,
+            Haste::BesideTheGame => {
+                let thread_count = (rayon::current_num_threads() / 2).max(1);
+                dirty.len().div_ceil(thread_count).max(1)
+            }
+        };
         let baked: Vec<_> = dirty
-            .par_iter()
-            .map(|(key, triangles)| tiles::bake(*key, triangles, &config))
+            .par_chunks(tiles_at_a_time)
+            .flat_map_iter(|some| {
+                let some = some.iter();
+                some.map(|(key, triangles)| tiles::bake(*key, triangles, &config))
+            })
             .collect::<Result<_>>()?;
         let rebuilt_tile_count = baked.len();
         for ((key, triangles), baked) in dirty.into_iter().zip(baked) {
@@ -234,13 +292,30 @@ impl NavigationMesh {
             };
             tiles.insert(key, Arc::new(tile));
         }
-        Self::open(
+        NavigationMesh::open(
             config,
             tiles,
             Vec::new(),
             BTreeMap::new(),
             rebuilt_tile_count,
         )
+    }
+}
+
+impl NavigationMesh {
+    /// Fails with `InvalidData` when nothing among the triangles is walkable.
+    pub fn build(
+        triangles: &[Triangle],
+        config: NavigationMeshConfig,
+        reuse: Reuse,
+    ) -> Result<Self> {
+        let build = MeshBuild {
+            config,
+            reuse,
+            area: None,
+            haste: Haste::GameWaits,
+        };
+        build.run(triangles)
     }
 
     fn open(
@@ -297,6 +372,9 @@ impl NavigationMesh {
                 .all(|((key, tile), (old_key, old))| key == old_key && Arc::ptr_eq(tile, old))
     }
 
+    pub(crate) fn obstacles(&self) -> &[ObstacleBox] {
+        &self.obstacles
+    }
     pub fn has_obstacles(&self, boxes: &[ObstacleBox]) -> bool {
         self.obstacles == boxes
     }
@@ -349,28 +427,71 @@ impl NavigationMesh {
         cooked::write(&self.config, tiles)
     }
 
-    fn find_nearest(&self, query: &NavMeshQuery, point: Vec3) -> Option<(PolyRef, [f32; 3])> {
+    fn find_nearest(&self, query: &NavMeshQuery, point: Vec3) -> Option<OnMesh> {
         let reach_m = self.config.agent_radius_m * 2.0;
-        let (polygon, nearest, _) = query
-            .find_nearest_poly(
-                &point.to_array(),
-                &[reach_m, self.config.agent_height_m, reach_m],
-                &DefaultFilter::default(),
-            )
-            .ok()?;
-        (polygon != 0).then_some((polygon, nearest))
+        let reach = Vec3::new(reach_m, self.config.agent_height_m, reach_m);
+        find_nearest_within(query, point, reach)
     }
 
     /// The corners of the shortest way, both ends included; empty when no way leads there.
     pub fn find_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
-        self.try_find_path(from, to).unwrap_or_default()
+        let find = || {
+            let query = self.new_query()?;
+            let start = self.find_nearest(&query, from)?;
+            let end = self.find_nearest(&query, to)?;
+            self.connect(query, start, end, WayEnd::Exact)
+        };
+        find().unwrap_or_default()
     }
 
-    fn try_find_path(&self, from: Vec3, to: Vec3) -> Option<Vec<Vec3>> {
-        let nodes = (self.polygon_count * NODES_PER_POLYGON).clamp(1, MAX_QUERY_NODES);
-        let mut query = NavMeshQuery::new(&self.mesh, nodes).ok()?;
-        let (start, start_point) = self.find_nearest(&query, from)?;
-        let (end, end_point) = self.find_nearest(&query, to)?;
+    /// For a destination past the ground that the mesh knows: the way to about where a straight line there leaves it.
+    pub(crate) fn find_path_toward(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+        const ANY_HEIGHT_M: f32 = 1000.0;
+        let size = self.config.tile_size_m();
+        let find = || {
+            let query = self.new_query()?;
+            let start = self.find_nearest(&query, from)?;
+            let offset = to - from;
+            let step_count = (offset.x.hypot(offset.z) / size)
+                .ceil()
+                .min(MAX_TILES as f32);
+            let mut on_line = (0..step_count as i32)
+                .rev()
+                .map(|step| from + offset * (step as f32 / step_count));
+            let end = on_line.find_map(|at| {
+                let tile = self.tiles.get(&self.tile_at(at))?;
+                tile.baked.as_ref()?;
+                find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))
+            })?;
+            self.connect(query, start, end, WayEnd::NearestThatCanBeReached)
+        };
+        find().unwrap_or_default()
+    }
+
+    fn tile_at(&self, point: Vec3) -> TileKey {
+        let index = |value: f32| (value / self.config.tile_size_m()).floor() as i32;
+        (index(point.x), index(point.z))
+    }
+    /// Whether anything solid is at that place on the map, walkable or not.
+    pub(crate) fn has_ground_at(&self, point: Vec3) -> bool {
+        self.tiles.contains_key(&self.tile_at(point))
+    }
+
+    fn most_nodes(&self) -> usize {
+        (self.polygon_count * NODES_PER_POLYGON).clamp(1, MAX_QUERY_NODES)
+    }
+    fn new_query(&self) -> Option<NavMeshQuery<'_>> {
+        NavMeshQuery::new(&self.mesh, self.most_nodes()).ok()
+    }
+
+    fn connect(
+        &self,
+        mut query: NavMeshQuery,
+        (start, start_point): OnMesh,
+        (end, mut end_point): OnMesh,
+        way_end: WayEnd,
+    ) -> Option<Vec<Vec3>> {
+        let nodes = self.most_nodes();
         let mut corridor = Vec::new();
         let status = query
             .find_path(
@@ -383,14 +504,18 @@ impl NavigationMesh {
                 nodes,
             )
             .ok()?;
-        if corridor.last() != Some(&end) {
+        let &last = corridor.last()?;
+        if last != end {
             if status.has_detail(Status::OUT_OF_NODES) {
                 warn!(
                     "navigation mesh: gave up looking for a way after {nodes} of {} polygons",
                     self.polygon_count
                 );
             }
-            return None;
+            if way_end == WayEnd::Exact {
+                return None;
+            }
+            (end_point, _) = query.closest_point_on_poly(last, &end_point).ok()?;
         }
         let mut corners = Vec::new();
         query

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use log::{info, warn};
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::asset_path::SCENE_SUFFIX;
@@ -28,7 +29,7 @@ use crate::asset_cooking::{CookProcess, find_cooker};
 use crate::config::GAME_MANIFEST;
 use crate::far_view::mesh_of;
 use crate::scene_assets::SceneAssets;
-use crate::streaming::{DividedLevel, UnitNeed, UnitNeeds};
+use crate::streaming::{DividedLevel, UnitNeed, UnitNeeds, find_navigation_area};
 
 /// What is loaded for the units of the divided level, by their place in it.
 #[derive(Default)]
@@ -102,6 +103,9 @@ impl Runtime {
         self.world.sync_transforms();
         let scene = self.scene.path_or_empty();
         let (level, mut order) = DividedLevel::divide(&mut self.world, &self.assets, scene);
+        if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
+            navigation.set_area(None);
+        }
         self.world.set_resource(level);
         if self.has_graphics() && self.far_view.ordered != order.all_keys {
             self.far_view.ordered.clone_from(&order.all_keys);
@@ -241,6 +245,12 @@ impl Runtime {
         }
         if !self.divided_level().is_whole() {
             let change = self.change_level(|level, world| level.follow_viewers(world, play_began));
+            let area = find_navigation_area(&self.world, play_began);
+            if let (Some(area), Some(navigation)) =
+                (area, self.world.resource_mut::<NavigationState>())
+            {
+                navigation.set_area(Some(area));
+            }
             self.tell_level_change(&change);
         }
     }

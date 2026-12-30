@@ -43,6 +43,8 @@ pub struct NavigationAgentRuntime {
     pub status: NavigationAgentStatus,
     pub destination: WorldPosition,
     pub corners: Vec<WorldPosition>,
+    /// The way ends where the mesh of a very large level ends for now, not at the destination
+    pub ends_early: bool,
     pub next_corner: u32,
     pub planned_mesh_version: Option<u64>,
     pub planned_teleport_serial: u32,
@@ -53,7 +55,7 @@ pub struct NavigationAgentRuntime {
     pub checked_size: bool,
 }
 
-/// Rebuilds changed navigation tiles from the current static colliders
+/// Rebuilds changed navigation tiles from the current static colliders, by the next tick or in a very large level within two seconds
 #[derive(Clone, Debug, Reflect)]
 pub struct NavigationRebuildRequest {}
 impl Request for NavigationRebuildRequest {}

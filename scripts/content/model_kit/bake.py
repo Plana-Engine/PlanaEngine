@@ -2,13 +2,11 @@
 """The mesh the game draws, with the sculpt's surface baked into its color, normal and occlusion-roughness-metallic
 textures, saved as one .glb."""
 
-import contextlib
-import multiprocessing
 import os
 import pathlib
-import sys
+import subprocess
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import bpy
@@ -20,6 +18,7 @@ from scipy.spatial import cKDTree
 
 from . import shapes
 
+SIMPLIFY = pathlib.Path(__file__).with_name("simplify.py")
 FRONT, BACK, LOWER_END, UPPER_END = range(4)
 RIM_M = 0.0015  # how far below the outer face the side of a part begins
 GAP_M = 0.01  # between two UV islands before they are packed
@@ -41,18 +40,6 @@ class GameMesh:
     texels_per_mm: float
     material_of_triangle: np.ndarray
     uv_per_m: dict[int, float]  # material -> how much of the texture one meter takes
-
-
-def _simplify(points, quads, triangle_count):
-    mesh = bpy.data.meshes.new("part")
-    mesh.from_pydata(points.tolist(), [], quads.tolist())
-    part = shapes.add_object(mesh)
-    shapes.apply_modifier(part, "DECIMATE", ratio=min(1.0, triangle_count / (2 * len(quads))))
-    shapes.apply_modifier(part, "TRIANGULATE")
-    part.data.validate()  # collapsing edges can leave two triangles on the same corners
-    simple = shapes.read_points(part.data), shapes.read_faces(part.data, 3)
-    shapes.remove(part)
-    return simple
 
 
 def _connected_islands(triangles, charts):
@@ -140,27 +127,28 @@ def _check_uvs(points, triangles, uvs):
     return uv_areas, areas
 
 
-@contextlib.contextmanager
-def _importable_blender():
-    """Blender puts its own script folder on the path, whose `bpy` a new process would find instead of the package."""
-    path = sys.path.copy()
-    sys.path[:] = [folder for folder in path if not pathlib.Path(folder, "bpy", "ops.py").exists()]
-    try:
-        yield
-    finally:
-        sys.path[:] = path
+def _simplify(points, quads, triangle_count):
+    with tempfile.TemporaryDirectory() as folder:
+        file = pathlib.Path(folder) / "part.npz"
+        np.savez(file, points=points, quads=quads, triangle_count=triangle_count)
+        blender = [bpy.app.binary_path, "--background", "--factory-startup", "--threads", "1"]
+        command = [*blender, "--python-exit-code", "1", "--python", SIMPLIFY, "--", file]
+        done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        if done.returncode != 0:
+            raise RuntimeError(f"simplifying a part failed:\n{done.stdout}")
+        with np.load(file) as simple:
+            return simple["points"], simple["triangles"]
 
 
 def _simplify_parts(sculpt):
-    """Blender simplifies on one core, so each core takes a part, the largest first."""
+    """Blender simplifies on one core, so each core gets a Blender and takes a part, the largest first."""
     order = sorted(range(len(sculpt.parts)), key=lambda index: -len(sculpt.part_faces[index]))
-    processes = ProcessPoolExecutor(os.cpu_count(), multiprocessing.get_context("spawn"))
-    with _importable_blender(), processes:
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
         running = {}
         for index in order:
             points = sculpt.points[slice(*sculpt.point_ranges[index])]
             triangle_count = sculpt.parts[index].triangle_count
-            running[index] = processes.submit(_simplify, points, sculpt.part_faces[index], triangle_count)
+            running[index] = pool.submit(_simplify, points, sculpt.part_faces[index], triangle_count)
         return [running[index].result() for index in range(len(sculpt.parts))]
 
 
