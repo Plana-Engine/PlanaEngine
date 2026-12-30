@@ -91,7 +91,7 @@ Hold every change against these; cite rules by slug.
   Follow [the bag](samples/showcase/src/ui_showcase/bag.rs).
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
   `plana_core::logging::capture` gives a test the lines.
-- Threads: `rayon`.
+- Threads: `rayon`; work that no frame waits for goes through `plana_core::background::spawn`, not `rayon::spawn`.
 
 ## 5. Rules for Every Module
 
