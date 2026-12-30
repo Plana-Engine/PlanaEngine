@@ -48,8 +48,8 @@ use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{SaveScope, SaveSlots};
 use plana_net::LineConditions;
+use plana_physics::ground_cover::register_ground_cover;
 use plana_physics::physics_world::PhysicsWorld;
-use plana_physics::terrain::register_terrain;
 use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
 use plana_platform::platform::Platform;
@@ -474,7 +474,7 @@ fn make_world(
     plana_render_extract::add_systems(&mut systems);
     world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));
     world.set_service(ParticleEngine::new(shared_files.clone()));
-    register_terrain(&mut world);
+    register_ground_cover(&mut world);
     add_water(
         &mut world,
         &mut systems,

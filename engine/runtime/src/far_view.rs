@@ -10,6 +10,7 @@ use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
 use plana_asset::format::MeshEmission;
 use plana_core::math::{Mat4, Vec2, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_physics::ground_cover::GroundCover;
 use plana_render::scene::{LightGlow, LocalLight, ObjectShape, Placement, SceneObject};
 use plana_render_extract::{apply_material, describe_far_light};
 use plana_world::components::{GlobalTransform, MaterialOverride, Mesh};
@@ -265,7 +266,7 @@ impl<'a> FarViewMaker<'a> {
         };
         let model = self.assets.cooked_model(path);
         let has_bones = model.as_ref().is_some_and(|it| it.skeleton_path.is_some());
-        if has_bones || world.get::<SkinnedMesh>(entity).is_some() {
+        if has_bones || world.has::<SkinnedMesh>(entity) || world.has::<GroundCover>(entity) {
             return;
         }
         let mut add = |path: &str, mesh_to_model: Mat4| {

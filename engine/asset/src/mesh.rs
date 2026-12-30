@@ -1,11 +1,14 @@
 //! A mesh as it is loaded.
 
+use std::sync::OnceLock;
+
 use crate::format::{
     AssetKind, Container, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MeshHeader, MorphDelta,
     MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, vertex_flag,
 };
 use crate::mesh_codec::{read_triangles, read_vertices};
 use crate::metadata::{all_finite, name_at, read_string_list};
+use crate::terrain::GroundIndex;
 use crate::uv_stretch::meters_per_uv;
 use plana_core::bail;
 use plana_core::error::Result;
@@ -33,9 +36,15 @@ pub struct Mesh {
     pub meters_per_uv: Vec<Option<f32>>,
     /// None when nothing glows.
     pub emission: Option<MeshEmission>,
+    /// Made when somebody first asks what is where on this ground.
+    pub ground: OnceLock<GroundIndex>,
 }
 
 impl Mesh {
+    pub fn has_colors(&self) -> bool {
+        self.header.vertex_flags & vertex_flag::HAS_COLOR0 != 0
+    }
+
     pub fn read(logical_path: &str, bytes: &[u8]) -> Result<Self> {
         let container = Container::open(bytes, &[AssetKind::Mesh])?;
         let header: MeshHeader = container.record(chunk::MESH_HEADER)?;

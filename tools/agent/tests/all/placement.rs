@@ -1,8 +1,9 @@
 //! An agent does not see what it places, so it is told what floats or overlaps.
 
 use plana_agent::EditSource;
-use plana_asset::format::TerrainHeader;
-use plana_asset::terrain::Terrain;
+use plana_asset::format::{MeshHeader, OctahedralNormal, StaticVertex, SubmeshRecord};
+use plana_asset::mesh::Mesh;
+use plana_core::math::Vec3;
 use serde_json::{Value, json};
 
 use crate::yard::{Yard, agent, text};
@@ -200,26 +201,34 @@ fn a_thing_in_many_others_is_told_of_the_deepest_and_how_many_more_there_are() {
 #[test]
 fn a_thing_on_a_terrain_may_stand_on_a_slope_but_not_float_or_be_buried() {
     const PATH: &str = "game://test/slope.terrain.json";
-    const SAMPLES: u32 = 65;
     let mut room = Room::new();
-    let along_x = (0..SAMPLES * SAMPLES).map(|sample| sample % SAMPLES);
-    let slope = Terrain {
-        header: TerrainHeader {
-            sample_count_x: SAMPLES,
-            sample_count_z: SAMPLES,
-            cell_size_m: 1.0,
-            lowest_m: 0.0,
-            highest_m: 32.0,
+    // Its middle is 16 m high and it rises 0.5 m per meter along +X.
+    let corner = |[x, z]: [f32; 2]| StaticVertex {
+        position: [x, 16.0 + 0.5 * x, z],
+        normal: OctahedralNormal::new(Vec3::new(-0.5, 1.0, 0.0)),
+        ..StaticVertex::default()
+    };
+    let corners = [[-32.0, -32.0], [-32.0, 32.0], [32.0, -32.0], [32.0, 32.0]];
+    let mut submesh = SubmeshRecord {
+        vertex_count: 4,
+        ..SubmeshRecord::default()
+    };
+    submesh.lods[0].index_count = 6;
+    let slope = Mesh {
+        header: MeshHeader {
+            bounds_min: [-32.0, 0.0, -32.0],
+            bounds_max: [32.0, 32.0, 32.0],
+            ..MeshHeader::default()
         },
-        heights: along_x.map(|x| (x * 65535 / 64) as u16).collect(),
-        layer_weights_rgba8: vec![255; (SAMPLES * SAMPLES) as usize],
-        ..Terrain::default()
+        submeshes: vec![submesh],
+        vertices: corners.map(corner).to_vec(),
+        indices: vec![0, 1, 2, 2, 1, 3],
+        ..Mesh::default()
     };
     let _terrain = room.yard.runtime().assets().add_made(PATH, slope);
-    // Its middle is 16 m high and it rises 0.5 m per meter along +X.
     let hill = json!({ "name": "Hill", "components": {
-        "Transform": { "position": [0.0, -16.0, 0.0] }, "Terrain": {},
-        "Collider": { "shape": "Terrain", "terrain_asset_path": PATH },
+        "Transform": { "position": [0.0, -16.0, 0.0] }, "Mesh": { "mesh_asset_path": PATH },
+        "Collider": { "shape": "StaticTriangleMesh", "mesh_asset_path": PATH },
     } });
     let hill = room.yard.agent_runs("entity_spawn", hill);
     assert_eq!(problems(&hill), NONE);

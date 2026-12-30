@@ -53,7 +53,6 @@ path_kinds! {
     Sequence SequencePath "a sequence" ".sequence.json",
     WaterFlow WaterFlowPath "a water flow",
     SeaShore SeaShorePath "a sea shore",
-    Terrain TerrainPath "a terrain",
 }
 
 /// An image that is drawn when it is shown, at the size it is shown at. Only the UI does so.

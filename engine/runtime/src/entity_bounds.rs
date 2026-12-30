@@ -7,6 +7,7 @@ use plana_asset::builtin_primitives::build_builtin_mesh;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{DVec3, Mat4, Vec3, WorldPosition};
 use plana_physics::components::{Collider, ColliderShapeKind};
+use plana_physics::ground_cover::GroundCover;
 use plana_world::components::{GlobalTransform, Mesh, PointLight, RectLight, SpotLight, Transform};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -150,9 +151,9 @@ impl<'a> ThingMeasure<'a> {
         Some(Bounds::around(center, half.length()))
     }
 
-    /// `place` is in the box in any case.
+    /// A thing without a size is a small box around its `place`.
     pub fn measure(&mut self, world: &World, place: DVec3, entities: &[EntityId]) -> Bounds {
-        let mut bounds = Bounds::around(place, 0.5);
+        let mut bounds: Option<Bounds> = None;
         for &entity in entities {
             let Some(place) = world.get::<GlobalTransform>(entity) else {
                 continue;
@@ -163,15 +164,29 @@ impl<'a> ThingMeasure<'a> {
             let collider = collider.and_then(|collider| self.collider(collider));
             let solid = [mesh, collider].into_iter().flatten();
             let solid = solid.filter_map(|local| local.in_world(place));
+            let grown = world.get::<GroundCover>(entity).and_then(|cover| {
+                let [x, z] = (cover.size_m.as_dvec2() * 0.5).to_array();
+                let half = DVec3::new(x, 0.0, z);
+                Bounds {
+                    min: -half,
+                    max: half,
+                }
+                .in_world(place)
+            });
+            let solid = solid.chain(grown);
             let point = world.get::<PointLight>(entity).map(|light| light.range_m);
             let spot = world.get::<SpotLight>(entity).map(|light| light.range_m);
             let area = world.get::<RectLight>(entity).map(|light| light.range_m);
             let center = as_vector(place.position);
             let lit = [point, spot, area].into_iter().flatten();
             let lit = lit.map(|range_m| Bounds::around(center, range_m.into()));
-            bounds = solid.chain(lit).fold(bounds, Bounds::joined_with);
+            bounds = bounds
+                .into_iter()
+                .chain(solid)
+                .chain(lit)
+                .reduce(Bounds::joined_with);
         }
-        bounds
+        bounds.unwrap_or(Bounds::around(place, 0.5))
     }
 }
 

@@ -2,8 +2,7 @@
 
 use std::sync::Arc;
 
-use plana_asset::terrain::Terrain;
-use plana_core::math::{FloatExt, Vec2, Vec3, Vec4, WorldPosition};
+use plana_core::math::{FloatExt, Vec2, Vec3, WorldPosition};
 
 use crate::gpu_types::{GpuPlantLean, GpuSceneGlobals, PLANT_LEAN_CELL_M, PLANT_LEAN_CELLS};
 use crate::scene::Placement;
@@ -51,13 +50,28 @@ pub struct PlantPush {
     pub age_sec: f32,
 }
 
-/// The terrain that snow lies on.
-#[derive(Clone, Debug)]
+/// The heights of the ground around the camera, on which snow lies. Every one of them is on the lines of a grid of the
+/// world, `SNOW_SAMPLE_CELL_M` apart.
+#[derive(Clone, Debug, PartialEq)]
 pub struct SnowGround {
-    pub terrain: Arc<Terrain>,
-    /// 1 for each layer of mud, where snow melts.
-    pub mud_layers: Vec4,
-    pub placement: Placement,
+    /// Of the first sample; the heights count from it.
+    pub corner: WorldPosition,
+    pub samples_per_side: u32,
+    /// Row by row along +X, then +Z: the height, and how well snow lies there from 0 to 1. Below 0 there is no ground.
+    pub samples: Arc<Vec<[f32; 2]>>,
+    pub lowest_m: f32,
+    pub highest_m: f32,
+}
+
+pub const SNOW_SAMPLE_CELL_M: f32 = 0.25;
+
+impl SnowGround {
+    pub fn placement(&self) -> Placement {
+        Placement {
+            position: self.corner,
+            ..Placement::default()
+        }
+    }
 }
 
 /// How far plants lean in each cell around the camera.

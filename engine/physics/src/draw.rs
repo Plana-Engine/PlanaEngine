@@ -59,7 +59,9 @@ impl Pen<'_> {
             } else {
                 color_of(body.motion())
             };
-            self.collider(&colliders[body.collider], color);
+            for part in body.colliders() {
+                self.collider(&colliders[part], color);
+            }
         }
         for broken in simulation.breaking.broken.values() {
             for piece in broken.colliders() {
@@ -91,7 +93,7 @@ impl Pen<'_> {
         }
     }
 
-    /// As Rapier holds it; a triangle mesh and a terrain, which have too many lines, by their bounds.
+    /// As Rapier holds it; a triangle mesh, which has too many lines, by its bounds.
     fn collider(&mut self, collider: &Collider, color: Vec4) {
         let place = collider.position();
         let center = position_of(place.translation);

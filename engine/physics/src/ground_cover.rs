@@ -1,17 +1,15 @@
-//! The look of terrain, and the grass and flowers on it.
+//! The grass and flowers on the ground.
 
-use crate::components::Collider;
 use crate::ground_marks::GroundMarks;
 use plana_core::angle::Degrees;
-use plana_core::asset_path::{MaterialPath, SoundCuePath};
+use plana_core::asset_path::SoundCuePath;
 use plana_core::math::{Vec2, Vec4};
 use plana_world::components::Mesh;
 use plana_world::world::World;
 use plana_world::{Component, Reflect};
 
-pub fn register_terrain(world: &mut World) {
+pub fn register_ground_cover(world: &mut World) {
     world.register::<GroundCover>();
-    world.register::<Terrain>();
     world.set_resource(GroundMarks::default());
 }
 
@@ -59,39 +57,4 @@ pub struct GroundCover {
     /// Heard where somebody brushes through it, louder the faster they are; none for what does not rustle, such as
     /// pebbles
     pub brush_cue: Option<SoundCuePath>,
-}
-
-/// A ground material of a Terrain
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct TerrainLayer {
-    /// Cooked material key, such as game://materials/grass
-    #[field(required)]
-    pub material_asset_path: MaterialPath,
-    /// Size of one repeat of the material's pictures
-    #[field(default = 2.0, at_least = 0.01)]
-    pub tile_size_m: f32,
-    /// How deep feet sink into it when it is soaked: 0 is firm ground, 0.08 a muddy path. Dry, it hardly gives way
-    #[field(range(0.0, 0.5))]
-    pub mud_depth_m: f32,
-}
-
-impl TerrainLayer {
-    /// Snow melts on it.
-    pub fn is_mud(&self) -> bool {
-        self.mud_depth_m > 0.0
-    }
-}
-
-/// The look of hills and plains, centered on the entity. Their form is the terrain of the entity's Collider, whose
-/// shape must be Terrain
-#[derive(Clone, Debug, PartialEq, Reflect, Component)]
-#[component(requires(Collider))]
-pub struct Terrain {
-    /// Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers image:
-    /// [{"material_asset_path": ..., "tile_size_m": 2}]. The alpha of a base color texture is the height that decides which
-    /// material sticks out where two meet. A mud_depth_m makes it mud that feet and bodies leave marks in
-    pub layers: Vec<TerrainLayer>,
-    /// Hills cast shadows
-    #[field(default = true)]
-    pub cast_shadows: bool,
 }

@@ -20,6 +20,8 @@ pub struct CookedModelNode {
     pub mesh_path: Option<String>,
     pub skeleton_path: Option<String>,
     pub material_paths: Vec<String>,
+    /// What this part of a terrain is made of, the name of a `SurfaceType`; `None` when that is not its own.
+    pub surface: Option<String>,
 }
 
 /// The parts of a cooked model.
@@ -139,6 +141,7 @@ fn read_model(model: &JsonObjectReader, logical_path: &str) -> Result<CookedMode
             skeleton_path: read_path(node, "skeleton")?.or_else(|| skeleton_path.clone()),
             material_paths: read_paths(node, "materials")?,
             local_to_model: read_matrix(node, "matrix")?,
+            surface: node.get("surface")?,
         })
     })?;
     Ok(CookedModel {
