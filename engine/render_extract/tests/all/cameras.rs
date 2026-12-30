@@ -3,7 +3,7 @@ use plana_asset::format::MeshHeader;
 use plana_asset::humanoid::{Avatar, BoneId, BoneMapping};
 use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::asset_path::MeshPath;
-use plana_core::math::{Vec3, WorldPosition};
+use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
 use plana_render::camera::Projection as RenderProjection;
 use plana_render::scene::RenderScene;
 use plana_render_extract::PostProcess;
@@ -11,7 +11,7 @@ use plana_render_extract::Toon;
 use plana_world::components::{
     Camera, DepthOfField, DepthOfFieldRuntime, Mesh, Projection, ProjectionKind, Transform,
 };
-use plana_world::debug_draw::DebugDrawParams;
+use plana_world::debug_draw::{DebugDraw, DebugDrawParams, DebugMesh};
 use plana_world::entity::EntityId;
 
 use crate::is_near;
@@ -138,6 +138,29 @@ fn the_cameras_of_the_scene_are_shown_to_the_viewer_camera_only() {
     stage.world.set_resource(hides);
     stage.world.remove::<Mesh>(camera);
     assert_eq!(count(&mut stage), 0);
+}
+
+#[test]
+fn a_debug_mesh_is_an_object_of_the_entity_that_it_marks() {
+    let (mut stage, camera) = Stage::with_camera();
+    stage.tick();
+    let mark = DebugMesh {
+        model: "engine://editor/models/arrow/arrow.gltf",
+        entity: camera,
+        position: WorldPosition::new(1.0, 0.0, 2.0),
+        rotation: Quat::IDENTITY,
+        scale: 0.5,
+        color: Vec4::new(0.0, 0.0, 1.0, 1.0),
+    };
+    let debug = stage.world.service_mut::<DebugDraw>().unwrap();
+    debug.mesh(mark);
+    let scene = stage.draw();
+    let [object] = objects_of(&scene, camera)[..] else {
+        panic!("one object");
+    };
+    assert_eq!(object.placement.position, mark.position);
+    assert_eq!(object.tint_color, mark.color);
+    assert!(!object.cast_shadows);
 }
 
 #[test]

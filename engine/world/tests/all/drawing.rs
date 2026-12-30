@@ -8,7 +8,7 @@ use plana_world::components::{
     Camera, DirectionalLight, GlobalTransform, PreviousGlobalTransformRuntime, RUNTIME_WRITE,
     Transform, Visibility, VisibilityMode,
 };
-use plana_world::debug_draw::{DebugDraw, LineStyle};
+use plana_world::debug_draw::{DebugDraw, DebugMesh, LineStyle};
 use plana_world::draw_pose::{DrawPoses, DrawnCamera};
 use plana_world::entity::EntityId;
 use plana_world::light_units::{
@@ -54,27 +54,6 @@ fn the_lines_of_a_wire_capsule_lie_on_it_and_reach_both_round_ends() {
 }
 
 #[test]
-fn the_head_of_an_arrow_is_behind_its_tip_and_as_wide_sideways_as_upward() {
-    let start = WorldPosition::new(1.0, 1.0, 1.0);
-    let style = LineStyle::color(RED);
-    for direction in [Vec3::NEG_Z, Vec3::X, Vec3::Y] {
-        let mut debug = DebugDraw::default();
-        let end = start.translated(direction * 2.0);
-        debug.arrow(start, end, 0.5, style);
-        assert_eq!(debug.lines().len(), 5);
-        for line in &debug.lines()[1..] {
-            let from_tip = line.end.offset_from(end).as_vec3();
-            let along = from_tip.dot(direction);
-            near(along.into(), -0.5);
-            near((from_tip - direction * along).length().into(), 0.2);
-        }
-    }
-    let mut point = DebugDraw::default();
-    point.arrow(start, start, 0.5, style);
-    assert_eq!(point.lines().len(), 1);
-}
-
-#[test]
 fn a_debug_line_stays_as_many_frames_as_it_says() {
     let mut world = World::new(1);
     let debug = world.service_mut::<DebugDraw>().unwrap();
@@ -90,6 +69,24 @@ fn a_debug_line_stays_as_many_frames_as_it_says() {
     assert_eq!(counts, [2, 2, 1, 1]);
     world.clear();
     assert!(world.service::<DebugDraw>().unwrap().lines().is_empty());
+}
+
+#[test]
+fn a_debug_mesh_is_drawn_for_one_frame() {
+    let mut world = World::new(1);
+    let entity = world.spawn("Marked");
+    let mut debug = DebugDraw::default();
+    debug.mesh(DebugMesh {
+        model: "engine://test/mark.gltf",
+        entity,
+        position: WorldPosition::default(),
+        rotation: Quat::IDENTITY,
+        scale: 1.0,
+        color: RED,
+    });
+    assert_eq!(debug.meshes().len(), 1);
+    debug.end_frame();
+    assert!(debug.meshes().is_empty());
 }
 
 #[test]

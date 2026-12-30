@@ -19,6 +19,7 @@ use plana_world::components::{
     Camera, GlobalTransform, GlobalVisibility, MaterialOverride, Mesh, RuntimeSpawned,
     ShadingModelOverride,
 };
+use plana_world::debug_draw::DebugDraw;
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
 use plana_world::world::params::Res;
@@ -215,6 +216,24 @@ impl RigidMeshes<'_> {
                 make.scene.objects.push(part);
             }
         }
+    }
+}
+
+pub(crate) fn extract_debug_meshes(debug: &DebugDraw, make: &mut ObjectMaker) {
+    for mesh in debug.meshes() {
+        let placement = Placement {
+            position: mesh.position,
+            rotation: mesh.rotation,
+            scale: Vec3::splat(mesh.scale),
+        };
+        let shape = ObjectShape::Cooked(StringId::new(mesh.model));
+        let object = SceneObject {
+            cast_shadows: false,
+            tint_color: mesh.color,
+            ..SceneObject::new(mesh.entity.to_bits(), shape, placement)
+        };
+        let parts = parts_of(make.assets, mesh.model, &object);
+        make.scene.objects.extend(parts);
     }
 }
 
