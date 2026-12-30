@@ -7,14 +7,20 @@ public struct TableBindings {
     public SamplerState LinearClamp;
     public SamplerState MaterialSampler;
     public Texture2D Textures[TableTextureCount];
+    public StructuredBuffer<uint> LeftOutMips;
 };
 [[vk::binding(0, 0)]] public ParameterBlock<TableBindings> Table;
 
-// A texture of an asset, by its place in the table.
+// A texture of an asset, by its place in the table. The GPU may have only its smaller mips: sizes and mips are counted
+// here as if it had all of them.
 public struct TableTexture {
     uint Index;
 
     public __init(uint Index) { this.Index = Index; }
+
+    uint LeftOutMips() {
+        return Table.LeftOutMips[NonUniformResourceIndex(Index)];
+    }
 
     public float4 Sample(float2 Uv) {
         return Table.Textures[NonUniformResourceIndex(Index)].Sample(Table.MaterialSampler, Uv);
@@ -23,7 +29,8 @@ public struct TableTexture {
         return Table.Textures[NonUniformResourceIndex(Index)].SampleBias(Table.MaterialSampler, Uv, Bias);
     }
     public float4 SampleLevel(float2 Uv, float Lod) {
-        return Table.Textures[NonUniformResourceIndex(Index)].SampleLevel(Table.MaterialSampler, Uv, Lod);
+        return Table.Textures[NonUniformResourceIndex(Index)].SampleLevel(Table.MaterialSampler, Uv,
+                                                                            max(Lod - float(LeftOutMips()), 0.0));
     }
     public float4 SampleGrad(float2 Uv, float2 UvDx, float2 UvDy) {
         return Table.Textures[NonUniformResourceIndex(Index)].SampleGrad(Table.MaterialSampler, Uv, UvDx, UvDy);
@@ -33,16 +40,22 @@ public struct TableTexture {
         return Table.Textures[NonUniformResourceIndex(Index)].SampleLevel(Table.LinearClamp, Uv, 0.0);
     }
     public float CalculateLevelOfDetail(float2 Uv) {
-        return Table.Textures[NonUniformResourceIndex(Index)].CalculateLevelOfDetail(Table.MaterialSampler, Uv);
+        return Table.Textures[NonUniformResourceIndex(Index)].CalculateLevelOfDetail(Table.MaterialSampler, Uv) +
+               float(LeftOutMips());
     }
     public float4 Load(uint2 Texel) {
-        return Table.Textures[NonUniformResourceIndex(Index)].Load(int3(int2(Texel), 0));
+        return Table.Textures[NonUniformResourceIndex(Index)].Load(int3(int2(Texel >> LeftOutMips()), 0));
     }
     public void GetDimensions(out float Width, out float Height) {
-        Table.Textures[NonUniformResourceIndex(Index)].GetDimensions(Width, Height);
+        uint2 Size;
+        GetDimensions(Size.x, Size.y);
+        Width = float(Size.x);
+        Height = float(Size.y);
     }
     public void GetDimensions(out uint Width, out uint Height) {
         Table.Textures[NonUniformResourceIndex(Index)].GetDimensions(Width, Height);
+        Width <<= LeftOutMips();
+        Height <<= LeftOutMips();
     }
 };
 

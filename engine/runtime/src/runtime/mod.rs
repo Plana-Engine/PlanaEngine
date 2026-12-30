@@ -6,6 +6,7 @@ mod frame_times;
 mod graphics;
 mod input;
 mod inspect;
+mod level_streaming;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
@@ -85,6 +86,7 @@ use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 use crate::sounds::add_sounds;
+use crate::streaming::DividedLevel;
 
 pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
@@ -230,6 +232,7 @@ impl Runtime {
         let graphics = Graphics::start(&config, &files, &platform)?;
         let loading = LoadingScene::new(files.clone(), assets.clone());
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
+        let local_players = config.possible_local_players(1);
         let mut runtime = Self {
             platform,
             pace: Pace::new(&config),
@@ -255,7 +258,7 @@ impl Runtime {
             loaded_save: None,
             play_start: None,
             sequence_preview: None,
-            local_players: 1,
+            local_players,
             own_persons: default_persons,
             local_persons: default_persons,
             settings_in_file: PlayerSettings::default(),
@@ -453,6 +456,7 @@ fn make_world(
     world.set_resource(DrawnCameraInput::default());
     world.set_resource(PlayerInputs::default());
     world.set_resource(Multiplayer::default());
+    world.set_resource(DividedLevel::default());
 
     let mut systems = Scheduler::default();
     add_world_systems(&mut systems);

@@ -11,9 +11,12 @@ use plana_core::error::Result;
 use plana_core::reflect::NamedEnum;
 use plana_gameplay::scene_loading::{LoadingScreenParams, SceneLoading};
 use plana_platform::file_system::FileSystem;
+use plana_world::entity::EntityId;
+use rustc_hash::FxHashSet;
 
 use super::Runtime;
 use super::frame::FrameSpan;
+use super::level_streaming::UnitAssets;
 use crate::scene_assets::SceneAssets;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
@@ -43,7 +46,11 @@ enum LoadingScreen {
 }
 
 pub(super) struct LoadingScene {
-    assets: SceneAssets,
+    /// Of what stays in the world all the time.
+    pub(super) assets: SceneAssets,
+    /// Of what comes and goes.
+    pub(super) units: UnitAssets,
+    unit_entities: FxHashSet<EntityId>,
     stage: SceneStage,
     /// The assets of the world as it is now are not listed yet.
     world_changed: bool,
@@ -57,6 +64,8 @@ impl LoadingScene {
     pub fn new(files: Arc<FileSystem>, assets: Arc<AssetManager>) -> Self {
         Self {
             assets: SceneAssets::new(files, assets),
+            units: UnitAssets::default(),
+            unit_entities: FxHashSet::default(),
             stage: SceneStage::default(),
             world_changed: true,
             began: Instant::now(),
@@ -67,11 +76,22 @@ impl LoadingScene {
     }
 
     pub fn scene_surface_code(&self) -> impl Iterator<Item = &Arc<str>> {
-        self.assets.surface_code()
+        let units = self.units.iter().flat_map(SceneAssets::surface_code);
+        self.assets.surface_code().chain(units)
+    }
+
+    fn count(&self) -> usize {
+        self.assets.count() + self.units.iter().map(SceneAssets::count).sum::<usize>()
+    }
+    fn loaded_count(&self) -> usize {
+        let units = self.units.iter().map(SceneAssets::loaded_count);
+        self.assets.loaded_count() + units.sum::<usize>()
     }
 
     pub fn start_over(&mut self) {
         self.assets.clear();
+        self.units.clear();
+        self.unit_entities.clear();
         self.stage = SceneStage::AwaitsFirstTick;
         self.world_changed = true;
         self.began = Instant::now();
@@ -86,14 +106,14 @@ impl Runtime {
     pub fn scene_load_progress(&self) -> SceneLoadProgress {
         SceneLoadProgress {
             stage: self.loading.stage,
-            assets: self.loading.assets.count(),
-            loaded_assets: self.loading.assets.loaded_count(),
+            assets: self.loading.count(),
+            loaded_assets: self.loading.loaded_count(),
         }
     }
 
     /// A run on a deterministic clock loads each asset where it is used. A paused world is there to be looked at and
     /// edited, so it is drawn at once and its assets appear as they load.
-    fn waits_for_assets(&self, span: FrameSpan) -> bool {
+    pub(super) fn waits_for_assets(&self, span: FrameSpan) -> bool {
         !span.deterministic && !self.simulation.paused
     }
 
@@ -102,8 +122,10 @@ impl Runtime {
     }
 
     pub(super) fn holds_ticks(&mut self, span: FrameSpan) -> bool {
-        self.is_scene_loading(span)
-            && (self.loading.stage == SceneStage::AwaitsFirstPicture || !self.load_scene_assets())
+        if !self.is_scene_loading(span) {
+            return self.waits_for_level(span);
+        }
+        self.loading.stage == SceneStage::AwaitsFirstPicture || !self.load_scene_assets()
     }
 
     pub(super) fn holds_picture(&mut self, span: FrameSpan) -> Result<bool> {
@@ -119,9 +141,15 @@ impl Runtime {
     /// Whether all are loaded.
     fn load_scene_assets(&mut self) -> bool {
         if std::mem::take(&mut self.loading.world_changed) {
-            self.loading.assets.add_world(&self.world);
+            if !self.played_time().scene_started {
+                self.divide_level();
+                self.loading.unit_entities = self.list_level_entities();
+            }
+            let units = &self.loading.unit_entities;
+            self.loading.assets.add_world(&self.world, units);
         }
-        self.loading.assets.update()
+        let is_level_ready = self.load_level_ahead();
+        self.loading.assets.update() && is_level_ready
     }
 
     fn is_first_picture_ready(&mut self) -> Result<bool> {
@@ -156,7 +184,7 @@ impl Runtime {
                 "Scene '{}' ready after {:.2} s: {} assets",
                 self.scene.path_or_empty(),
                 self.loading.began.elapsed().as_secs_f64(),
-                self.loading.assets.count()
+                self.loading.count()
             );
             // The time spent on the first picture is not played.
             self.input.forget_waiting();
@@ -191,8 +219,7 @@ impl Runtime {
         let Some(path) = params.screen.as_ref().map(ToString::to_string) else {
             return;
         };
-        let assets = &self.loading.assets;
-        let loaded = assets.loaded_count() as f32 / assets.count().max(1) as f32;
+        let loaded = self.loading.loaded_count() as f32 / self.loading.count().max(1) as f32;
         // Loaded assets name more assets, so the count grows; the player sees no step back.
         self.loading.progress = self.loading.progress.max(loaded);
         self.world.set_resource(SceneLoading {

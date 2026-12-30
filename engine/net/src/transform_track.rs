@@ -18,6 +18,7 @@ enum PartValue {
 }
 
 struct ReceivedPart {
+    packet_number: u32,
     tick: f64,
     value: PartValue,
 }
@@ -61,22 +62,26 @@ impl TransformTrack {
         if let Some(value) = read {
             *latest = packet_number;
             self.not_yet_placed.push(ReceivedPart {
+                packet_number,
                 tick: tick as f64,
                 value,
             });
         }
     }
 
-    pub fn note_new_parent(&mut self, tick: u64) {
+    pub fn note_new_parent(&mut self, packet_number: u32, tick: u64) {
         self.not_yet_placed.push(ReceivedPart {
+            packet_number,
             tick: tick as f64,
             value: PartValue::NewParent,
         });
     }
 
-    pub fn clear(&mut self) {
-        self.not_yet_placed.clear();
+    /// Leaves what came after this packet.
+    pub fn clear_until(&mut self, packet_number: u32) {
         self.places.clear();
+        self.not_yet_placed
+            .retain(|part| part.packet_number > packet_number);
     }
 
     fn place_at(&mut self, tick: f64, current: &Transform) -> &mut Place {

@@ -1,6 +1,8 @@
 //! What the entities of a scene name, and all that is loaded for it.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use plana_asset::animation::AnimationClip;
@@ -20,9 +22,11 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_platform::file_system::FileSystem;
+use plana_world::entity::EntityId;
 use plana_world::world::World;
+use rustc_hash::FxHashSet;
 
-fn collect_paths(value: &Json, paths: &mut BTreeSet<String>) {
+pub(crate) fn collect_paths(value: &Json, paths: &mut BTreeSet<String>) {
     if let Some(text) = value.as_str()
         && (text.starts_with("engine://") || text.starts_with("game://"))
     {
@@ -38,8 +42,12 @@ fn collect_paths(value: &Json, paths: &mut BTreeSet<String>) {
 
 /// The content files that stand in the components, in order.
 pub fn list_named_files(world: &World) -> Vec<String> {
+    list_files_named_by(world, world.entities().all())
+}
+
+fn list_files_named_by(world: &World, entities: impl IntoIterator<Item = EntityId>) -> Vec<String> {
     let mut paths = BTreeSet::new();
-    for entity in world.entities().all() {
+    for entity in entities {
         collect_paths(
             &world.entity_to_json(entity, FieldFilter::Saved),
             &mut paths,
@@ -80,6 +88,8 @@ pub(crate) struct SceneAssets {
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
     seen: BTreeSet<String>,
+    /// What the JSON files of the scene name, as many of its parts name the same ones.
+    named_in_files: Rc<RefCell<HashMap<String, Rc<BTreeSet<String>>>>>,
     surface_code: BTreeSet<Arc<str>>,
     loading: Vec<Box<dyn SceneAsset>>,
     loaded: Vec<Box<dyn SceneAsset>>,
@@ -91,13 +101,23 @@ impl SceneAssets {
             files,
             assets,
             seen: BTreeSet::new(),
+            named_in_files: Rc::default(),
             surface_code: BTreeSet::new(),
             loading: Vec::new(),
             loaded: Vec::new(),
         }
     }
 
+    /// For other files of the same scene.
+    pub fn new_beside(&self) -> Self {
+        Self {
+            named_in_files: self.named_in_files.clone(),
+            ..Self::new(self.files.clone(), self.assets.clone())
+        }
+    }
+
     pub fn clear(&mut self) {
+        self.named_in_files = Rc::default();
         self.seen.clear();
         self.surface_code.clear();
         self.loading.clear();
@@ -116,9 +136,15 @@ impl SceneAssets {
         self.surface_code.iter()
     }
 
-    pub fn add_world(&mut self, world: &World) {
-        for path in list_named_files(world) {
-            self.add(&path);
+    pub fn add_world(&mut self, world: &World, but_not: &FxHashSet<EntityId>) {
+        let entities = world.entities().all().into_iter();
+        let entities = entities.filter(|entity| !but_not.contains(entity));
+        self.add_files(&list_files_named_by(world, entities));
+    }
+
+    pub fn add_files<'a>(&mut self, paths: impl IntoIterator<Item = &'a String>) {
+        for path in paths {
+            self.add(path);
         }
     }
 
@@ -173,16 +199,22 @@ impl SceneAssets {
             self.surface_code.insert(path.into());
         } else if let Some(model) = self.assets.cooked_model(path) {
             self.add_model(&model);
-        } else if names_assets_of_this_scene(path)
-            // Whoever uses the file reports what is wrong with it.
-            && let Ok(root) = self.files.read_json(path)
-        {
-            let mut paths = BTreeSet::new();
-            collect_paths(&root, &mut paths);
-            for path in paths {
-                self.add(&path);
-            }
+        } else if names_assets_of_this_scene(path) {
+            self.add_files(&*self.read_names_in(path));
         }
+    }
+
+    fn read_names_in(&self, path: &str) -> Rc<BTreeSet<String>> {
+        let mut known = self.named_in_files.borrow_mut();
+        let names = known.entry(path.to_owned()).or_insert_with(|| {
+            let mut names = BTreeSet::new();
+            // Whoever uses the file reports what is wrong with it.
+            if let Ok(root) = self.files.read_json(path) {
+                collect_paths(&root, &mut names);
+            }
+            Rc::new(names)
+        });
+        names.clone()
     }
 
     /// The animations of the model are left to who plays them by name: a character library has hundreds.

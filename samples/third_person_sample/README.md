@@ -24,6 +24,7 @@ target\debug\plana --game third_person_sample --host 7777
 target\debug\plana --game third_person_sample --join 192.168.0.5:7777
 ```
 
+- `--host` 대신 `--server 7777`이면 창과 자기 캐릭터가 없는 전용 서버가 되고, 플레이할 사람은 모두 `--join`으로 접속합니다.
 - 한 PC에서 창 두 개로 해 볼 때는 접속하는 쪽에 `--join localhost:7777 --player friend`처럼 다른 이름을 줍니다.
   이름이 없으면 같은 사람으로 보고 거절합니다.
 - 다른 PC에서 접속하려면 호스트 PC의 방화벽이 그 UDP 포트를 열어 두어야 합니다.

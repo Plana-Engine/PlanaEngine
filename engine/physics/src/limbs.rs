@@ -8,8 +8,8 @@ use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use rapier3d_f64::prelude::{
     ActiveEvents, CoefficientCombineRule, ColliderBuilder, GenericJoint, GenericJointBuilder,
-    ImpulseJointHandle, JointAxesMask, JointAxis, Pose, Real, RigidBodyBuilder, RigidBodyHandle,
-    Rotation, SharedShape, Vector,
+    ImpulseJointHandle, JointAxesMask, JointAxis, Pose, QueryFilter, Ray, Real, RigidBodyBuilder,
+    RigidBodyHandle, Rotation, SharedShape, Vector,
 };
 
 use crate::bodies::{Simulation, groups_of};
@@ -488,18 +488,28 @@ impl Simulation {
             entity: start.entity,
             surface: SurfaceType::Character,
         };
+        let groups = groups_of(layers, layer, false);
+        let radii_m = LIMBS.each_ref().map(|limb| {
+            let radius_m = (limb.radius_m)(ragdoll);
+            radius_m * scale.x.max(scale.z)
+        });
+        let walls = QueryFilter::only_fixed().exclude_sensors().groups(groups);
+        let starts: [WorldPosition; LIMB_COUNT] = std::array::from_fn(|index| {
+            let limb = &posed[index];
+            let out = self.way_out_of_walls(posed[HIPS].start, limb, radii_m[index], walls);
+            limb.start.translated(out)
+        });
         let limbs = std::array::from_fn(|index| {
             let (limb, posed) = (&LIMBS[index], &posed[index]);
             let body = RigidBodyBuilder::dynamic()
-                .pose(pose(posed.start, posed.rotation))
+                .pose(pose(starts[index], posed.rotation))
                 .linvel(vector(start.velocity_mps + pushed_mps[index]))
                 .linear_damping(ragdoll.linear_damping_per_sec.into())
                 .angular_damping(ragdoll.angular_damping_per_sec.into())
                 .ccd_enabled(true);
-            let radius_m = (limb.radius_m)(ragdoll) * scale.x.max(scale.z);
-            let collider = ColliderBuilder::new(posed.capsule(radius_m))
+            let collider = ColliderBuilder::new(posed.capsule(radii_m[index]))
                 .user_data(tag.to_bits())
-                .collision_groups(groups_of(layers, layer, false))
+                .collision_groups(groups)
                 .mass(mass_kg(ragdoll, limb).into())
                 .friction(ragdoll.friction.into())
                 .friction_combine_rule(CoefficientCombineRule::GeometricMean)
@@ -530,7 +540,7 @@ impl Simulation {
         let poses = std::array::from_fn(|index| RagdollLimbPose {
             bone: LIMBS[index].bone,
             joint: posed[index].joint,
-            position: posed[index].start,
+            position: starts[index],
             rotation: posed[index].rotation,
         });
         let active = ActiveRagdoll {
@@ -546,6 +556,29 @@ impl Simulation {
         self.edit_character(start.entity, |character| {
             character.presence = Presence::Fallen;
         });
+    }
+
+    /// An animation holds an arm through a wall; left there, the body would hang on it. The joints pull a limb that was
+    /// moved out back to the body.
+    fn way_out_of_walls(
+        &self,
+        pelvis: WorldPosition,
+        limb: &PosedLimb,
+        radius_m: f32,
+        walls: QueryFilter,
+    ) -> Vec3 {
+        let bodies = self.rapier.query_pipeline_with_filter(walls);
+        let mut out = Vec3::ZERO;
+        for tip in [limb.start, limb.end] {
+            let tip = tip.translated(out);
+            let to_tip = vector(tip.offset_from(pelvis).as_vec3());
+            let ray = Ray::new(point(pelvis), to_tip);
+            if let Some((_, hit)) = bodies.cast_ray_and_get_normal(&ray, 1.0, true) {
+                let depth_m = (1.0 - hit.time_of_impact) * -to_tip.dot(hit.normal);
+                out += hit.normal.as_vec3() * (depth_m as f32 + radius_m);
+            }
+        }
+        out
     }
 
     pub(crate) fn remove_ragdoll(&mut self, entity: EntityId) {

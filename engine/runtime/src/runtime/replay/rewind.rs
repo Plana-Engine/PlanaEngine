@@ -8,14 +8,14 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_render_extract::ParticleInstances;
-use plana_world::prefab::authoring::apply_instance_edits;
+use plana_world::prefab::authoring::{EditedScene, apply_instance_edits};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::{apply_world_difference, load_scene_with};
 use plana_world::time::FixedTime;
 use plana_world::world::World;
 
 use super::{
-    InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindOrigin, RewindPosition,
+    InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindPosition,
     RewindTimeline, RunningReplay, StartedRewind,
 };
 use crate::config::InputRecording;
@@ -54,6 +54,12 @@ impl Runtime {
         }
     }
 
+    /// How many edits and writes of its file made the scene.
+    pub(super) fn scene_revision(&self) -> (u64, u64) {
+        let edits = &self.scene.edits;
+        (edits.record_count(), edits.file_revision())
+    }
+
     fn make_keyframe(
         &self,
         time_sec: f64,
@@ -63,12 +69,11 @@ impl Runtime {
         let effects = self.world.resource::<ParticleInstances>();
         let particle_lifetime_sec =
             effects.map_or(0.0, |effects| f64::from(effects.longest_lifetime_sec()));
-        let edits = &self.scene.edits;
-        let scene_revision = (edits.record_count(), edits.file_revision());
-        let last = self.recorder.recording.as_ref();
-        let last = last.and_then(|recording| recording.keyframes.kept.last());
-        let scene = match last.filter(|last| last.scene_revision == scene_revision) {
-            Some(last) => last.scene.clone(),
+        let scene_revision = self.scene_revision();
+        let recording = self.recorder.recording.as_ref();
+        let known = recording.and_then(|recording| recording.find_scene(scene_revision));
+        let scene = match known {
+            Some(scene) => scene.clone(),
             None => Rc::new(self.scene_with_edits(&self.scene.edits)?),
         };
         Ok(Keyframe {
@@ -104,7 +109,7 @@ impl Runtime {
     /// A prefab file that changed since stays as it is now, in the instances of that time too.
     fn bring_prefabs_up_to_date(&mut self, saved: &Keyframe) -> Result<()> {
         let now = std::mem::replace(&mut self.world.prefabs, saved.prefabs.clone());
-        if !self.world.take_prefabs(now)? {
+        if !self.with_whole_level(|runtime| runtime.world.take_prefabs(now))? {
             return Ok(());
         }
         let mut edits = SceneEditSet::default();
@@ -180,8 +185,8 @@ impl Runtime {
             fast_until_tick: end_tick,
             end_tick,
             rewind: Some(match &keyframe {
-                Some(from) => RewindOrigin::Keyframe(from.scene.clone()),
-                None => RewindOrigin::RecordedStart,
+                Some(from) => from.scene.clone(),
+                None => recorded.start.scene.clone(),
             }),
             recorded: recorded.clone(),
         });
@@ -242,7 +247,7 @@ impl Runtime {
         Some(from)
     }
 
-    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, origin: &RewindOrigin) -> Json {
+    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, edited: &EditedScene) -> Json {
         if let (Some(rewind), Some(recording)) = (&self.rewind, &mut self.recorder.recording) {
             let mut keyframes = rewind.keyframes.clone();
             keyframes
@@ -251,12 +256,7 @@ impl Runtime {
             recording.keyframes = keyframes;
         }
         self.go_back_to_live_tunings();
-        let start = &running.recorded.start;
-        let (scene, instance_edits) = match origin {
-            RewindOrigin::RecordedStart => (&start.scene, &start.instance_edits),
-            RewindOrigin::Keyframe(edited) => (&edited.scene, &edited.instance_edits),
-        };
-        if let Err(error) = self.put_later_edits_into_world(scene, instance_edits) {
+        if let Err(error) = self.put_later_edits_into_world(&edited.scene, &edited.instance_edits) {
             let problem = error.message;
             warn!(
                 "The rewound world lacks the edits made after the time it started from: {problem}"
@@ -283,11 +283,14 @@ impl Runtime {
         }
         let before = self.make_scratch_world(scene, instance_edits)?;
         let after = self.make_scratch_world(&now.scene, &now.instance_edits)?;
-        for moved in apply_world_difference(&mut self.world, &before, &after)? {
-            teleport_to_edited_transform(&mut self.world, moved);
-        }
-        self.world.sync_transforms();
-        Ok(())
+        self.with_whole_level(|runtime| {
+            let world = &mut runtime.world;
+            for moved in apply_world_difference(world, &before, &after)? {
+                teleport_to_edited_transform(world, moved);
+            }
+            world.sync_transforms();
+            Ok(())
+        })
     }
 
     pub(in crate::runtime) fn make_scratch_world(

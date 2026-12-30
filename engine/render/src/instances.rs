@@ -16,6 +16,7 @@ use crate::deform_jobs::{DeformJobs, Pose};
 use crate::draw_lists::SurfaceKind;
 use crate::frustum::Frustum;
 use crate::geometry::{LodRange, MeshPart, Winding};
+use crate::globals::AVERAGED_MIP_BIAS;
 use crate::gpu_types::{
     GpuInstanceData, GpuMaterialData, INSTANCE_FLAG_ALPHA_BLEND, INSTANCE_FLAG_ALPHA_MASK,
     INSTANCE_FLAG_CAST_SHADOW, INSTANCE_FLAG_CASTER_NEEDS_FRAGMENT, INSTANCE_FLAG_COLOR0,
@@ -29,10 +30,10 @@ use crate::gpu_types::{
 use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::passes::snow_mesh;
 use crate::scene::{
-    EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
-    ShadingOverride,
+    EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, ReflectionProbe, RenderScene,
+    SceneObject, ShadingOverride,
 };
-use crate::settings::ToonShadingParams;
+use crate::settings::{AntiAliasingMode, ToonShadingParams};
 use crate::transparent_order::{Transparent, TransparentItem};
 use crate::uploads::Urgency;
 
@@ -427,6 +428,8 @@ pub struct InstanceSource<'a> {
     pub previous_camera: WorldPosition,
     pub picture_height: u32,
     pub sight: Sight,
+    /// The probe that this frame captures the light around.
+    pub captured_probe: Option<&'a ReflectionProbe>,
     pub manager: &'a AssetManager,
 }
 
@@ -467,7 +470,11 @@ impl Instances {
         }
         for path in &source.scene.coming_meshes {
             let (winding, urgency) = (Winding::AsCooked, Urgency::WhenReady);
-            (filler.assets).mesh(source.gpu, source.manager, *path, None, winding, urgency);
+            let assets = &mut *filler.assets;
+            let coming = assets.mesh(source.gpu, source.manager, *path, None, winding, urgency);
+            for part in coming.iter().flat_map(|mesh| mesh.parts.iter()) {
+                assets.materials.need(part.material_index, f32::INFINITY);
+            }
         }
         filler.instances
     }
@@ -695,6 +702,44 @@ impl Filler<'_> {
         }
     }
 
+    /// Asks for textures as sharp as the camera sees them, or a probe that looks around in this frame. Not only for what
+    /// is in the picture, so that a turn of the camera never shows a blurred texture.
+    fn need_textures(
+        &mut self,
+        object: &SceneObject,
+        part: &MeshPart,
+        world_scale: f32,
+        bounds: &Bounds,
+    ) {
+        let source = self.source;
+        let shape = source.camera.view_shape();
+        let post = &source.scene.post_process;
+        let mip_bias = if post.anti_aliasing == AntiAliasingMode::Taa {
+            AVERAGED_MIP_BIAS
+        } else {
+            0.0
+        };
+        let mut pixel_m =
+            pixel_size_m(shape, source.picture_height, distance_to(bounds)) * mip_bias.exp2();
+        if let Some(probe) = source.captured_probe {
+            let probe = probe.position.offset_from(source.camera.world_origin);
+            let around_probe = Bounds {
+                center: bounds.center - probe.as_vec3(),
+                ..*bounds
+            };
+            // Its faces look a quarter turn wide.
+            let texel_m =
+                2.0 * distance_to(&around_probe) / post.reflection_probe_resolution as f32;
+            pixel_m = pixel_m.min(texel_m);
+        }
+        let uv_scale = object.uv_scale.abs().min_element();
+        let pixels_per_uv = part.meters_per_uv.map_or(f32::INFINITY, |meters_per_uv| {
+            meters_per_uv * world_scale / (pixel_m * uv_scale)
+        });
+        let materials = &mut self.assets.materials;
+        materials.need(part.material_index, pixels_per_uv);
+    }
+
     #[expect(clippy::too_many_lines)]
     fn add_part(
         &mut self,
@@ -713,6 +758,7 @@ impl Filler<'_> {
             ),
             None => (Bounds::of_part(object, part, frame), frame.largest_scale),
         };
+        self.need_textures(object, part, world_scale, &bounds);
         let lod_level = self.choose_lod(object, part, world_scale, &bounds);
         let lod = part.lods[lod_level];
         if lod.index_count == 0 {
@@ -950,6 +996,7 @@ mod tests {
                 material_index: 0,
                 center: Vec3::ZERO,
                 radius_m: 1.0,
+                meters_per_uv: None,
             }
         };
         let levels = levels_of(&[part(&[90, 30, 9]), part(&[60, 6])]);

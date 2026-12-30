@@ -9,7 +9,6 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
-use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveScope, SavedPlayStart, fast_restart_to_json, save_game_from_json,
 };
@@ -50,7 +49,11 @@ impl Runtime {
     }
 
     /// Everything the game needs to go on in another world or process.
-    pub fn fast_restart_to_json(&self) -> Result<Json> {
+    pub fn fast_restart_to_json(&mut self) -> Result<Json> {
+        self.with_whole_level(|runtime| runtime.whole_level_to_json())
+    }
+
+    fn whole_level_to_json(&self) -> Result<Json> {
         let played = self.played_time();
         let run = FastRestartRun {
             tick: self.simulation.tick,
@@ -80,7 +83,7 @@ impl Runtime {
         fast_restart_to_json(&self.world, self.scene.path_or_empty(), &run)
     }
 
-    pub fn write_fast_restart(&self, path: &str) -> Result<()> {
+    pub fn write_fast_restart(&mut self, path: &str) -> Result<()> {
         let restart = self.fast_restart_to_json()?;
         self.files.write(path, &restart.to_canonical_text())
     }
@@ -132,7 +135,7 @@ impl Runtime {
             skipped: Vec::<Uuid>::new(),
         };
         // The scene load joins this many players.
-        let players = run.local_players.clamp(1, MAX_PLAYER_SLOTS as u32);
+        let players = self.config.possible_local_players(run.local_players);
         let players_before = std::mem::replace(&mut self.local_players, players);
         self.load_world(path, text, &unedited, Some(contents), 0)
             .inspect_err(|_| self.local_players = players_before)?;

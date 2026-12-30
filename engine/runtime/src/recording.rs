@@ -1,5 +1,7 @@
 //! A play as a file (`.replay.json`): what the world was made from, and everything that came in from outside since.
 
+use std::rc::Rc;
+
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -11,6 +13,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::{SaveSlotItem, check_tick};
+use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 
 use crate::input_log::{InputLog, OtherPlayersLog};
@@ -32,8 +35,8 @@ pub struct RecordedStart {
     pub scene_ticks: u32,
     /// `None` for a scene made empty.
     pub scene_path: Option<String>,
-    pub scene: Json,
-    pub instance_edits: SceneEditSet,
+    /// With the edits that the world had.
+    pub scene: Rc<EditedScene>,
     /// The save game or Fast Restart that was loaded into the scene.
     pub save: Option<Json>,
     pub ui_screens: Vec<String>,
@@ -150,8 +153,8 @@ impl RecordedStart {
         };
         let scene_path: String = reader.required("scene_path")?;
         let local_players = reader.get_or("start_local_players", 1)?;
-        if !(1..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
-            let expected = format!("must be 1 to {MAX_PLAYER_SLOTS}");
+        if !(0..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
+            let expected = format!("must be 0 to {MAX_PLAYER_SLOTS}");
             return Err(reader.error("start_local_players", expected));
         }
         let person = match reader.get::<String>("start_person")? {
@@ -169,9 +172,12 @@ impl RecordedStart {
             game_sec: reader.get_or_default("start_game_sec")?,
             scene_ticks: reader.get_or_default("start_scene_ticks")?,
             scene_path: Some(scene_path).filter(|path| !path.is_empty()),
-            scene: object(reader, "start_scene")?,
-            instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
-                .map_err(|error| reader.error("start_instance_edits", error))?,
+            scene: Rc::new(EditedScene {
+                scene: object(reader, "start_scene")?,
+                instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
+                    .map_err(|error| reader.error("start_instance_edits", error))?,
+                skipped: Vec::new(),
+            }),
             save: reader
                 .find("start_save")
                 .filter(|save| !save.is_null())
@@ -200,8 +206,8 @@ impl PlayRecording {
         let mut root = json_object! {
             "schema_version": SCHEMA_VERSION,
             "scene_path": start.scene_path.as_deref().unwrap_or_default(),
-            "start_scene": start.scene.clone(),
-            "start_instance_edits": start.instance_edits.to_json(),
+            "start_scene": start.scene.scene.clone(),
+            "start_instance_edits": start.scene.instance_edits.to_json(),
             "start_save": start.save.clone().unwrap_or(Json::Null),
             "start_ui_screens": start.ui_screens.clone(),
             "tuning": start.tuning.clone(),

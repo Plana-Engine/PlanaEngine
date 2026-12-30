@@ -96,7 +96,8 @@ rustc-hash = "2"
 strsim = "0.11"
 tempfile = "3"
 # Vulkan only: the shaders are SPIR-V, made by Slang.
-wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan"] }
+# `counters`: how much memory it uses.
+wgpu = { version = "31.0.1", default-features = false, features = ["counters", "std", "vulkan"] }
 # The version of wgpu, tao and wry, with all that they and the launcher need of it: the engine links it with the same
 # features, else a rebuild of the engine alone compiles wgpu and all above it again after a build of the workspace.
 windows = { version = "0.62", features = [

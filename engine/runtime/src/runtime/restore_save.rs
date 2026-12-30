@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use log::error;
 use plana_core::error::{Error, Result};
+use plana_core::person_id::PersonId;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::GameState;
@@ -10,7 +11,7 @@ use plana_world::components::{Name, RUNTIME_WRITE};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 
-use crate::players::{LocalPersons, restore_players};
+use crate::players::restore_players;
 
 /// The entities that a save of this scope speaks for: those it does not hold are gone.
 fn covered_entities(world: &World, scope: SaveScope) -> Vec<EntityId> {
@@ -57,7 +58,7 @@ fn restore_entity(world: &mut World, saved: &SavedEntity, scope: SaveScope) -> R
     world.restore_engine_state_json(entity, &saved.engine_state)
 }
 
-pub(super) fn restore_save(world: &mut World, save: SaveContents, persons: &LocalPersons) {
+pub(super) fn restore_save(world: &mut World, save: SaveContents, persons: &[PersonId]) {
     for set in save.game_resources {
         set(world);
     }

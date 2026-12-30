@@ -6,6 +6,7 @@
         "actions": {
           "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
           "jump": ["Space", "GamepadSouth"],
+          "menu": ["Escape", "GamepadStart"],
           "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
         },
         "axes_2d": {

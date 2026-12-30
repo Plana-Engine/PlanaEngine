@@ -76,6 +76,10 @@ pub struct PlayOptions {
     /// Join the multiplayer game at this IP address: 192.168.0.5, 192.168.0.5:7777 or localhost
     #[arg(long, value_name = "ADDRESS", conflicts_with = "host", help_heading = MULTIPLAYER)]
     pub join: Option<String>,
+    /// Host a multiplayer game on this UDP port without a window and without a player of its own, until it is stopped.
+    /// Everyone joins it with --join
+    #[arg(long, value_name = "PORT", conflicts_with_all = ["host", "join", "window"], help_heading = MULTIPLAYER)]
+    pub server: Option<u16>,
 }
 
 fn parse_scene(text: &str) -> std::result::Result<String, &'static str> {
@@ -104,13 +108,13 @@ fn parse_log_level(text: &str) -> std::result::Result<LogLevelOverride, String> 
 }
 
 impl PlayOptions {
-    /// Whether it ends by itself or looks at files only, which needs no window.
+    /// Whether it ends by itself, looks at files only or only serves others, which needs no window.
     pub fn runs_on_its_own(&self) -> bool {
-        self.frames.is_some() || self.content_check
+        self.frames.is_some() || self.content_check || self.server.is_some()
     }
 
     pub fn is_multiplayer(&self) -> bool {
-        self.host.is_some() || self.join.is_some()
+        self.host.is_some() || self.join.is_some() || self.server.is_some()
     }
 
     /// `None` runs until the game quits.
@@ -145,7 +149,7 @@ impl PlayOptions {
         let has_size = self.width.is_some() || self.height.is_some();
         let window = WindowDescription::default();
         let default = RuntimeConfig::default();
-        let is_played = has_window && self.frame_count(mode).is_none();
+        let is_played = (has_window || self.server.is_some()) && self.frame_count(mode).is_none();
         let ui = project.map_or_else(UiConfig::default, |project| UiConfig {
             languages: project.languages.clone(),
             default_language: project.default_language.clone(),
@@ -181,6 +185,7 @@ impl PlayOptions {
                 ..ui
             },
             tick_hz: project.map_or(default.tick_hz, |project| project.tick_hz),
+            is_server: self.server.is_some(),
             random_seed: self.seed.or(default.random_seed.filter(|_| !is_played)),
             ..default
         })
@@ -188,7 +193,7 @@ impl PlayOptions {
 
     /// Opens or enters the multiplayer game, when one is named.
     pub fn start_multiplayer(&self, runtime: &mut Runtime) -> Result<()> {
-        if let Some(port) = self.host {
+        if let Some(port) = self.host.or(self.server) {
             runtime.host_game(port, HostGameRequest::default().max_players)?;
         }
         if let Some(address) = &self.join {

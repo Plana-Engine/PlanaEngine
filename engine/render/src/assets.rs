@@ -23,7 +23,7 @@ use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
 use crate::passes::sky_light::SkyTextures;
 use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
 use crate::settings::EnvironmentSettings;
-use crate::textures::{TextureTable, try_create_texture, upload};
+use crate::textures::{TextureDetail, TextureTable, mip_choices, try_create_texture, upload};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
 /// How many assets the GPU has, and how often one was brought there.
@@ -72,11 +72,15 @@ impl GpuAssets {
 
     /// Returns what `Geometry::begin_frame` does.
     #[must_use]
-    pub fn begin_frame(&mut self, overrides: &Arc<MaterialOverrides>) -> Vec<Range<u32>> {
+    pub fn begin_frame(
+        &mut self,
+        gpu: &Gpu,
+        overrides: &Arc<MaterialOverrides>,
+    ) -> Vec<Range<u32>> {
         self.frame += 1;
         self.budget.begin_frame();
-        let freed_indices = self.geometry.begin_frame();
-        self.copies.begin_frame();
+        let freed_indices = self.geometry.begin_frame(gpu);
+        self.copies.begin_frame(gpu);
         self.cloth_folds.begin_frame();
         for (_, range) in self
             .copies_in_use
@@ -91,6 +95,7 @@ impl GpuAssets {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
         self.materials.begin_frame(self.frame, overrides);
+        self.textures.begin_frame();
         freed_indices
     }
 
@@ -109,6 +114,23 @@ impl GpuAssets {
     /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub fn has_assets_left(&self) -> bool {
         self.budget.has_assets_left
+    }
+
+    /// Brings the textures to the size in which the objects of this frame show them. Once these have all told their
+    /// needs, and before anything is recorded that reads a texture.
+    pub fn stream_textures(&mut self, gpu: &Gpu, assets: &AssetManager, urgency: Urgency) {
+        self.materials.tell_needs(&mut self.textures);
+        let used_by_others = gpu
+            .used_memory_bytes()
+            .saturating_sub(self.textures.streamed_bytes());
+        let available_bytes = gpu.memory_limit_bytes.saturating_sub(used_by_others);
+        let mut uploads = Uploads {
+            gpu,
+            assets,
+            budget: &mut self.budget,
+            urgency,
+        };
+        self.textures.stream(&mut uploads, available_bytes);
     }
 
     /// None while nothing of the mesh is on the GPU.
@@ -169,7 +191,8 @@ impl GpuAssets {
             budget: &mut self.budget,
             urgency,
         };
-        self.textures.find_or_load(&mut uploads, path)
+        self.textures
+            .find_or_load(&mut uploads, path, TextureDetail::Whole)
     }
 
     /// A panorama is not on the GPU yet.
@@ -219,9 +242,10 @@ impl GpuAssets {
             return None;
         }
         self.free_sky_panorama();
-        let texture = upload(gpu, texture)
+        mip_choices(gpu, texture)
             .inspect_err(|error| log::warn!("The panorama of the sky is not shown: {error}"))
             .ok()?;
+        let texture = upload(gpu, texture, 0);
         let place = self.textures.add(&texture)?;
         self.sky_panorama = Some((panorama.clone(), place));
         Some(place)

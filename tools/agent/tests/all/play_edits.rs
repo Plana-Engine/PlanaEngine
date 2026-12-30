@@ -541,7 +541,7 @@ fn a_new_scene_without_a_file_outlives_a_fast_restart() {
     yard.run("entity_spawn", json!({ "name": "Fence" }));
     let file = yard.folder.path().join("fast_restart.json");
     let file = file.to_str().unwrap().to_owned();
-    yard.runtime().write_fast_restart(&file).unwrap();
+    yard.runtime_mut().write_fast_restart(&file).unwrap();
     yard.reopen();
     yard.runtime_mut().load_fast_restart(&file).unwrap();
     assert!(yard.has_named("Fence"));

@@ -20,7 +20,7 @@ use plana_world::{Reflect, Resource};
 use crate::multiplayer::{ARENA, Disk, FIELD, FieldGame};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
-enum Flow {
+pub enum Flow {
     #[default]
     Title,
     Lobby,
@@ -64,7 +64,7 @@ fn play_round(mut rounds: ResMut<Rounds>, time: Res<FixedTime>) {
     rounds.ticks += 1;
 }
 
-struct RoundsGame;
+pub struct RoundsGame;
 impl Game for RoundsGame {
     fn name(&self) -> &'static str {
         "field"
@@ -108,7 +108,7 @@ fn ben(disk: &Disk, folder: &str) -> GameMachine {
     guest
 }
 
-fn change(machine: &mut GameMachine, next: Flow) {
+pub fn change(machine: &mut GameMachine, next: Flow) {
     machine.world.send_request(GameStateChangeRequest::to(next));
 }
 fn flow_of(machine: &GameMachine) -> &GameState {
@@ -122,7 +122,7 @@ fn player_entity(machine: &GameMachine, person: plana_core::person_id::PersonId)
     let found = players.iter().find(|(_, player)| player.person == person);
     found.unwrap().0
 }
-fn be_ready(machine: &mut GameMachine, person: plana_core::person_id::PersonId) {
+pub fn be_ready(machine: &mut GameMachine, person: plana_core::person_id::PersonId) {
     let player = player_entity(machine, person);
     machine.world.get_mut::<Player>(player).unwrap().is_ready = true;
 }

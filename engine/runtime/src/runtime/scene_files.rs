@@ -246,10 +246,13 @@ impl Runtime {
     pub fn change_scene_edits_to(&mut self, edits: SceneEditSet) -> Result<()> {
         let now = self.scene_with_edits(&self.scene.edits)?;
         let next = self.scene_with_edits(&edits)?;
-        for moved in self.apply_scene_difference(&now, &next)? {
-            teleport_to_edited_transform(&mut self.world, moved);
-        }
-        self.world.sync_transforms();
+        self.with_whole_level(|runtime| {
+            for moved in runtime.apply_scene_difference(&now, &next)? {
+                teleport_to_edited_transform(&mut runtime.world, moved);
+            }
+            runtime.world.sync_transforms();
+            Ok(())
+        })?;
         self.scene.edits = edits;
         Ok(())
     }
@@ -472,7 +475,7 @@ impl Runtime {
     /// a part the prefab no longer has.
     pub fn reload_prefab(&mut self, path: &PrefabPath, root: &Json) -> Result<Vec<Uuid>> {
         self.scene.in_files = None;
-        let lifted = self.world.reload_prefab(path, root)?;
+        let lifted = self.with_whole_level(|runtime| runtime.world.reload_prefab(path, root))?;
         let mut moved = Vec::new();
         for entity in lifted {
             record_place(&self.world, entity, &mut self.scene.edits);
@@ -522,6 +525,10 @@ impl Runtime {
     /// With the unsaved edits on the old and the new file, the world keeps showing them and a save writes what is on
     /// the screen.
     pub(super) fn reload_open_scene(&mut self) -> Result<()> {
+        self.with_whole_level(Self::reload_whole_open_scene)
+    }
+
+    fn reload_whole_open_scene(&mut self) -> Result<()> {
         let path = self.scene.path_or_empty().to_owned();
         let text = self.read_scene_text(&path)?;
         let file = self.scene_file(Some(path.clone()), text.clone())?;

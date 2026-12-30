@@ -6,7 +6,8 @@
 use rapier3d_f64::control::{CharacterLength, KinematicCharacterController};
 use rapier3d_f64::parry::query::{ShapeCastHit, ShapeCastOptions};
 use rapier3d_f64::prelude::{
-    Capsule, Collider, ColliderHandle, Pose, QueryFilterFlags, QueryPipeline, Ray, Real, Vector,
+    Capsule, Collider, ColliderHandle, Pose, QueryFilterFlags, QueryPipeline, Ray, Real, RigidBody,
+    Vector,
 };
 
 /// Between the capsule and what it touches; the feet are drawn on the ground all the same.
@@ -115,7 +116,7 @@ impl Slider<'_> {
         place - start
     }
 
-    /// Up onto a step and a little over its edge, if there is room.
+    /// Up onto a step, if there is room for it over the edge.
     fn step_up(&self, place: Vector, rest: Vector, height_m: Real) -> Option<Vector> {
         let ahead = Vector::new(rest.x, 0.0, rest.z);
         let over_edge = ahead.try_normalize()? * MIN_STEP_WIDTH_M;
@@ -123,33 +124,51 @@ impl Slider<'_> {
         if self.cast(place, up).is_some() || self.cast(place + up, over_edge).is_some() {
             return None;
         }
-        let (collider, ground) = self.cast(place + up + over_edge, -up)?;
-        let step_m = height_m - ground.time_of_impact;
-        let (point, normal) = (ground.witness1, ground.normal1);
-        let step = Vector::Y * step_m;
-        let ground = &self.bodies.colliders[collider];
-        if step_m <= 0.0 {
-            None
-        } else if normal.y >= self.steepest {
-            Some(step + ahead.clamp_length_max(MIN_STEP_WIDTH_M))
-        } else {
-            // All at once, or the foot would slide back down in front of the edge.
-            is_edge_flat(ground, point, normal, self.steepest).then(|| step + over_edge)
+        let ahead = ahead.clamp_length_max(MIN_STEP_WIDTH_M);
+        let land = |over: Vector| {
+            let (collider, ground) = self.cast(place + up + over, -up)?;
+            let step = Vector::Y * (height_m - ground.time_of_impact);
+            Some((&self.bodies.colliders[collider], ground, step))
+        };
+        let is_flat = |ground: &Collider, hit: &ShapeCastHit| {
+            is_edge_flat(ground, hit.witness1, hit.normal1, self.steepest)
+        };
+        let (ground, hit, step) = land(over_edge)?;
+        let is_on_top = hit.normal1.y >= self.steepest;
+        if step.y <= 0.0 || !(is_on_top || is_flat(ground, &hit)) {
+            return None;
         }
+        // The round foot rolls up over the edge, unless it would slide back down in front of it or push it away.
+        let body = ground
+            .parent()
+            .and_then(|body| self.bodies.bodies.get(body));
+        let is_loose = body.is_some_and(RigidBody::is_dynamic);
+        let rolls = land(ahead).filter(|(ground, hit, _)| !is_loose && is_flat(ground, hit));
+        Some(match rolls {
+            Some((_, _, step)) => step + ahead,
+            None if is_on_top => step + ahead,
+            None => step + over_edge,
+        })
     }
 
     /// Rapier finds how deep two shapes overlap slowly and roughly when one is round, and asks for it at every triangle
     /// under the feet. The line in the middle of the capsule, kept a radius away, moves the same and never overlaps.
+    ///
+    /// Where a cast begins right at that distance, Parry at rare places finds the hit centimeters too late. So it
+    /// begins a little before.
     fn cast(&self, place: Vector, displacement: Vector) -> Option<(ColliderHandle, ShapeCastHit)> {
         let options = ShapeCastOptions {
             target_distance: self.capsule.radius + GAP_M,
             stop_at_penetration: false,
-            max_time_of_impact: displacement.length(),
+            max_time_of_impact: displacement.length() + NUDGE_M,
             compute_impact_geometry_on_penetration: true,
         };
-        let place = Pose::from_translation(place);
         let direction = displacement.normalize_or_zero();
-        (self.bodies).cast_shape(&place, direction, &self.capsule.segment, options)
+        let before = Pose::from_translation(place - direction * NUDGE_M);
+        let (collider, mut hit) =
+            (self.bodies).cast_shape(&before, direction, &self.capsule.segment, options)?;
+        hit.time_of_impact = (hit.time_of_impact - NUDGE_M).max(0.0);
+        Some((collider, hit))
     }
 
     /// The way out of what moved into it while it stood, except for dynamic bodies, which `meet_bodies` handles.

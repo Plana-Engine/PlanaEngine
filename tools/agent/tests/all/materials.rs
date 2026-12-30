@@ -279,7 +279,7 @@ fn unsaved_looks_outlive_a_fast_restart() {
     let file = file.to_str().unwrap();
     let mut kit = Kit::new();
     kit.patch(CLOTH, json_object! { "role": "Hair" });
-    let runtime = kit.engine.commands.runtime();
+    let runtime = kit.engine.commands.runtime_mut();
     runtime.write_fast_restart(file).unwrap();
 
     let mut next = Kit::new();

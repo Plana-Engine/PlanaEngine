@@ -100,6 +100,8 @@ impl Keyframes {
 
 struct Recording {
     play: PlayRecording,
+    /// Of the scene in the start of the play; `None` when that is of another play.
+    start_scene_revision: Option<(u64, u64)>,
     /// How often the scene had been edited when the last tick was recorded.
     scene_edit_records: u64,
     time_sec: f64,
@@ -113,9 +115,17 @@ impl Recording {
         Self {
             time_sec: play.ticks.length_sec(),
             play,
+            start_scene_revision: None,
             scene_edit_records,
             left_out_sec: 0.0,
             keyframes: Keyframes::default(),
+        }
+    }
+    /// The scene as it was at that revision, if the play still holds it.
+    fn find_scene(&self, revision: (u64, u64)) -> Option<&Rc<EditedScene>> {
+        match self.keyframes.kept.last() {
+            Some(last) if last.scene_revision == revision => Some(&last.scene),
+            _ => (self.start_scene_revision == Some(revision)).then_some(&self.play.start.scene),
         }
     }
     fn played_sec(&self) -> f64 {
@@ -174,14 +184,8 @@ pub(super) struct RunningReplay {
     /// Until then many ticks run in each frame.
     fast_until_tick: u64,
     end_tick: u64,
-    /// `None` when a recording is watched.
-    rewind: Option<RewindOrigin>,
-}
-
-/// The scene with the edits that the world had where a rewind starts to replay.
-enum RewindOrigin {
-    RecordedStart,
-    Keyframe(Rc<EditedScene>),
+    /// The scene with the edits that the world had where a rewind starts to replay; `None` when a recording is watched.
+    rewind: Option<Rc<EditedScene>>,
 }
 
 impl RunningReplay {
@@ -418,15 +422,10 @@ impl Runtime {
             &mut self.local_persons,
             LocalPersons::of_owner(start.person),
         );
-        let edited = EditedScene {
-            scene: start.scene.clone(),
-            instance_edits: start.instance_edits.clone(),
-            skipped: Vec::new(),
-        };
         self.load_world(
             start.scene_path.clone(),
-            start.scene.to_canonical_text(),
-            &edited,
+            start.scene.scene.to_canonical_text(),
+            &start.scene,
             save,
             start.uuid_counter,
         )
