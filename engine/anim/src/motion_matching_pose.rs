@@ -4,7 +4,8 @@
 use std::mem::take;
 
 use plana_core::math::{
-    DVec2, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of_xz,
+    DVec2, FloatExt, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz,
+    yaw_rad_of_xz,
 };
 
 use crate::clips::ClipRef;
@@ -692,7 +693,10 @@ fn fit_step_rate(item: &mut WorkItem) {
     const HALF_LIFE_SEC: f32 = 0.05;
     const STANDING_SPEED_MPS: f32 = 0.3;
     let run = &mut *item.run;
-    let (motion, clip_speed_mps) = (&mut run.motion_matching, &mut run.pose_output.clip_speed_mps);
+    let (motion, clip_speed_mps) = (
+        &mut run.motion_matching,
+        &mut run.pose_output.clip_speed_mps,
+    );
     *clip_speed_mps *= motion.gait_scale.speed();
     let speed_mps = item.input.local_move_velocity_xz_mps.length();
     let goal = if clip_speed_mps.min(speed_mps) > STANDING_SPEED_MPS {
@@ -701,7 +705,9 @@ fn fit_step_rate(item: &mut WorkItem) {
         0.0
     };
     let left = share_left(item.playback_delta_sec, HALF_LIFE_SEC);
-    motion.step_rate_log = (goal.clamp(-MAX_LOG, MAX_LOG)).lerp(motion.step_rate_log, left);
+    motion.step_rate_log = goal
+        .clamp(-MAX_LOG, MAX_LOG)
+        .lerp(motion.step_rate_log, left);
     *clip_speed_mps *= motion.step_rate_log.exp();
 }
 
