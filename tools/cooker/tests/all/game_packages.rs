@@ -15,8 +15,8 @@ use crate::{ContentFolder, assert_fails, run_cooker};
 const LEVEL: &str = "samples/demo/content/scenes/level.scene.json";
 const LEVEL_CRATE: &str = "samples/demo/content/scenes/level.scene/Crate.entity.json";
 const DEMO_CODE: &str = "samples/demo/src/lib.rs";
-/// The names of button icons are put together at run time, so every package has them.
-const BUTTON_ICON: &str = "engine://ui/input_prompts/xbox/a";
+/// The engine's own code names it, so every package has it.
+const PARTICLE_DOT: &str = plana_core::engine_assets::DEFAULT_PARTICLE_TEXTURE;
 const HERO_MESH: &str = "engine://models/hero/mesh_0";
 const HERO_WALK: &str = "engine://models/hero/anim_Walk";
 const DAWN: &str = "engine://skies/dawn";
@@ -247,7 +247,7 @@ fn a_build_without_shaders_content_or_licenses_is_refused() {
 fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_name() {
     let folder = shipping_build();
     let assets = [
-        (BUTTON_ICON, ""),
+        (PARTICLE_DOT, ""),
         (HERO_MESH, "\u{1} engine://models/hero/mat_0\u{2}"),
         (
             "engine://models/hero/mat_0",
@@ -266,12 +266,12 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
         ("engine://editor/models/gizmo.glb/mesh_0", ""),
     ];
     write_cooked_assets(&folder, "bin/content", &assets);
-    assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON]);
+    assert_eq!(packed_assets(&folder, &assets), [PARTICLE_DOT]);
     let entry = packed_files(&folder)["engine://cooked/asset_manifest.json"];
     let pak = fs::read(folder.path("package/Data/demo.pak")).unwrap();
     let manifest = &pak[entry.offset_bytes as usize..][..entry.size_bytes as usize];
     let manifest = Json::parse(manifest).unwrap();
-    assert!(manifest["assets"].members().keys().eq([BUTTON_ICON]));
+    assert!(manifest["assets"].members().keys().eq([PARTICLE_DOT]));
 
     // A placed model, its materials, textures and skeleton, but none of its clips.
     folder.write(LEVEL, r#"{"model": "engine://models/hero"}"#);
@@ -284,7 +284,7 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
         r#"{"clip": "engine://models/hero/anim_Walk"}"#,
     );
     folder.write(LEVEL, r#"{"graph": "engine://graphs/walk.animgraph.json"}"#);
-    assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, HERO_WALK]);
+    assert_eq!(packed_assets(&folder, &assets), [PARTICLE_DOT, HERO_WALK]);
 
     folder.write(LEVEL, "{}");
     folder.write(
@@ -302,7 +302,7 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
         ),
     ] {
         folder.write(DEMO_CODE, code);
-        assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, expected]);
+        assert_eq!(packed_assets(&folder, &assets), [PARTICLE_DOT, expected]);
     }
 }
 
@@ -315,7 +315,7 @@ fn a_package_holds_the_pieces_of_what_breaks_and_their_dust() {
         r#"{"texture": "engine://textures/dust.png"}"#,
     );
     let assets = [
-        (BUTTON_ICON, ""),
+        (PARTICLE_DOT, ""),
         (
             "engine://models/wall/fracture",
             "engine://models/wall/piece_0",
@@ -359,7 +359,7 @@ fn only_the_cooked_game_assets_of_now_say_which_engine_assets_a_game_uses() {
     let folder = shipping_build();
     let rust = "engine://materials/rust";
     let moss = "engine://materials/moss";
-    let assets = [(BUTTON_ICON, ""), (rust, ""), (moss, "")];
+    let assets = [(PARTICLE_DOT, ""), (rust, ""), (moss, "")];
     write_cooked_assets(&folder, "bin/content", &assets);
     let game_content = "bin/samples/demo/content";
     let gate = (
@@ -368,7 +368,7 @@ fn only_the_cooked_game_assets_of_now_say_which_engine_assets_a_game_uses() {
     );
     write_cooked_assets(&folder, game_content, &[gate]);
     folder.write(&format!("{game_content}/cooked/older_build.passet"), moss);
-    assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, rust]);
+    assert_eq!(packed_assets(&folder, &assets), [PARTICLE_DOT, rust]);
 }
 
 #[test]

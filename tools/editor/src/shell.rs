@@ -107,10 +107,10 @@ impl Shell {
         for panel in panels {
             (panel.register_view)(&mut views);
         }
-        let (assets, images) = (runtime.assets().clone(), runtime.ui_images());
+        let (files, assets) = (runtime.files().clone(), runtime.assets().clone());
         let mut ui = UiWorld::new(UiWorldConfig {
             purpose: UiPurpose::Editor,
-            resolve_image: Some(Box::new(move |path| images.read(&assets, path))),
+            resolve_image: Some(runtime.ui_images().resolver(files, assets)),
             default_language: LANGUAGES[0].0.to_owned(),
             ..UiWorldConfig::new(Rc::new(runtime.files().clone()))
         })?;

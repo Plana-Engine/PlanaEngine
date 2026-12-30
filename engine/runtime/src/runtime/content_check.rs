@@ -1,4 +1,4 @@
-//! Reads every JSON file of `engine://` and `game://` as the running game would, and the content paths in the code of the
+//! Reads every JSON file and vector image of `engine://` and `game://` as the running game would, and the content paths in the code of the
 //! game, and lists what is wrong with them.
 
 use std::collections::BTreeSet;
@@ -11,7 +11,9 @@ use plana_asset::named_assets::{
     AssetName, EDITOR_CONTENT_PREFIX, FOLDERS_WITHOUT_GAME_CODE, find_quoted_names, is_code,
 };
 use plana_audio::SoundCue;
-use plana_core::asset_path::{PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX};
+use plana_core::asset_path::{
+    PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX, VECTOR_IMAGE_SUFFIX,
+};
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
@@ -42,6 +44,7 @@ use super::Runtime;
 use super::particle_edits::EFFECT_SUFFIX;
 use crate::game_build::has_own_code;
 use crate::sequences::format::SequenceDescription;
+use crate::vector_images::VectorImageReader;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentProblem {
@@ -278,16 +281,23 @@ impl Runtime {
             .flat_map(|root| self.files.list_files(root, "", true))
             .collect();
         let mut check = ContentCheck::default();
+        let mut vector_images = VectorImageReader::default();
         for path in &paths {
+            let is_vector_image = path.ends_with(VECTOR_IMAGE_SUFFIX);
             let is_json = Path::new(path)
                 .extension()
                 .is_some_and(|extension| extension == "json");
             let is_of_no_game = self.game.is_some() && path.starts_with(LOCAL_ENGINE_CONTENT);
-            if !is_json || is_read_elsewhere(path) || is_of_no_game {
+            if !(is_json || is_vector_image) || is_read_elsewhere(path) || is_of_no_game {
                 continue;
             }
             check.checked_files += 1;
-            if let Err(problem) = self.check_content_file(path, &paths) {
+            let checked = if is_vector_image {
+                vector_images.read(&*self.files, path).map(drop)
+            } else {
+                self.check_content_file(path, &paths)
+            };
+            if let Err(problem) = checked {
                 check.problems.push(ContentProblem {
                     path: path.clone(),
                     message: problem.message,

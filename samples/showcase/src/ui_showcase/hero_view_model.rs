@@ -532,7 +532,7 @@ impl<'a> Chosen<'a> {
         let items = skills.map(|(index, (skill, place))| HeroSkillItem {
             left: pixels(place.x),
             top: pixels(place.y),
-            icon: picture_of("icons", skill.icon, ".png"),
+            icon: picture_of("icons", skill.icon, ".svg"),
             level: format!("{}/{}", skill.level, skill.max_level),
             known: skill.level > 0,
             open: self.hero.is_open(skill),
@@ -685,7 +685,7 @@ fn hero_skill_view_model(window: ShownHeroes) -> HeroSkillViewModel {
     HeroSkillViewModel {
         name_key: format!("skill.{}", skill.name),
         note_key: format!("skill.{}.note", skill.name),
-        icon: picture_of("icons", skill.icon, ".png"),
+        icon: picture_of("icons", skill.icon, ".svg"),
         level: format!("{} / {}", skill.level, skill.max_level),
         refused: !hero.can_learn(skill),
     }

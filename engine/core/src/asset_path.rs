@@ -37,8 +37,8 @@ macro_rules! path_kinds {
 }
 path_kinds! {
     Mesh MeshPath "a mesh",
+    UiImage UiImagePath "a UI image",
     Material MaterialPath "a material",
-    Texture TexturePath "a texture",
     LightProfile LightProfilePath "a light profile",
     ColorLut ColorLutPath "a color lookup table",
     AnimationClip AnimationClipPath "an animation clip",
@@ -55,6 +55,21 @@ path_kinds! {
     SeaShore SeaShorePath "a sea shore",
     Terrain TerrainPath "a terrain",
 }
+
+/// An image that is drawn when it is shown, at the size it is shown at. Only the UI does so.
+pub const VECTOR_IMAGE_SUFFIX: &str = ".svg";
+
+pub enum Texture {}
+impl PathKind for Texture {
+    const DESCRIPTION: &'static str = "a texture";
+    fn check(path: &str) -> std::result::Result<(), &'static str> {
+        if path.ends_with(VECTOR_IMAGE_SUFFIX) {
+            return Err("only the UI draws .svg images; give a .png here");
+        }
+        Ok(())
+    }
+}
+pub type TexturePath = AssetPath<Texture>;
 
 pub const PREFAB_SUFFIX: &str = ".prefab.json";
 pub const SCENE_SUFFIX: &str = ".scene.json";

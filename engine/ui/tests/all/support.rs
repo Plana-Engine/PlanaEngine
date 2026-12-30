@@ -16,7 +16,7 @@ use plana_ui::components::{NodeRuntime, TextRuntime};
 use plana_ui::resources::{
     InputFocus, UiEdit, UiInput, UiInputResult, UiRequestedAction, UiStringTable, UiViewport,
 };
-use plana_ui::{UiFrame, UiImage, UiWorld, UiWorldConfig};
+use plana_ui::{UiFrame, UiImage, UiImageScale, UiWorld, UiWorldConfig};
 use plana_world::Component;
 use plana_world::components::{ChildOf, Name};
 use plana_world::entity::EntityId;
@@ -99,8 +99,8 @@ impl<T: ViewModel> Resource for Shown<T> {
 pub struct TestUi {
     pub ui: UiWorld,
     pub files: Rc<TestFiles>,
-    /// The images that were asked for.
-    pub asked_images: Rc<RefCell<Vec<String>>>,
+    /// The images that were asked for, and how large.
+    pub asked_images: Rc<RefCell<Vec<(String, UiImageScale)>>>,
     pub game: Option<World>,
 }
 
@@ -123,10 +123,10 @@ impl TestUi {
         let asked_images = Rc::new(RefCell::new(Vec::new()));
         let asked = asked_images.clone();
         let mut config = UiWorldConfig::new(test_files.clone());
-        config.resolve_image = Some(Box::new(move |path| {
-            asked.borrow_mut().push(path.to_owned());
+        config.resolve_image = Some(Box::new(move |path, scale| {
+            asked.borrow_mut().push((path.to_owned(), scale));
             match path {
-                "game://ui/icon.png" => Some(ICON),
+                "game://ui/icon.png" | "game://ui/icon.svg" => Some(ICON),
                 "game://ui/frame.png" => Some(FRAME),
                 _ => None,
             }

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::input::actions::InputBindingsParams;
 use crate::input::prompts::{InputDeviceKind, InputPromptParams};
-use plana_core::asset_path::TexturePath;
+use plana_core::asset_path::UiImagePath;
 use plana_core::input::GamepadFamily;
 use plana_core::string_id::StringId;
 
@@ -36,5 +36,5 @@ impl Tuning for InputPromptParams {}
 pub struct InputPrompts {
     pub device: InputDeviceKind,
     pub family: GamepadFamily,
-    pub action_images: BTreeMap<StringId, TexturePath>,
+    pub action_images: BTreeMap<StringId, UiImagePath>,
 }

@@ -1,6 +1,6 @@
 //! A texture as it is loaded.
 
-use crate::format::{AssetKind, Container, TextureHeader, chunk};
+use crate::format::{AssetKind, Container, PixelFormat, TextureHeader, chunk};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::uuid::Uuid;
@@ -24,6 +24,33 @@ pub struct Texture {
 }
 
 impl Texture {
+    /// Of one mip.
+    pub fn from_rgba8(logical_path: String, (width, height): (u32, u32), pixels: Vec<u8>) -> Self {
+        Self {
+            logical_path,
+            content_hash: None,
+            header: TextureHeader {
+                width,
+                height,
+                array_layers: 1,
+                mip_levels: 1,
+                pixel_format: PixelFormat::Rgba8Unorm,
+                is_cubemap: 0,
+                is_normal_map: 0,
+                is_srgb: 0,
+                is_opaque: 0,
+                reserved: [0; 2],
+            },
+            mips: vec![Mip {
+                level: 0,
+                layer: 0,
+                width,
+                height,
+                pixels,
+            }],
+        }
+    }
+
     pub fn read(logical_path: &str, bytes: &[u8]) -> Result<Self> {
         let container = Container::open(bytes, &[AssetKind::Texture, AssetKind::Environment])?;
         let header: TextureHeader = container.record(chunk::TEXTURE_HEADER)?;

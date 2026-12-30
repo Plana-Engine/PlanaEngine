@@ -418,3 +418,32 @@ fn keys_and_typing_edit_the_text_of_a_field_and_not_the_game() {
     assert_eq!(after, "one twotwo");
     assert_eq!(engine.platform().clipboard_text(), "two");
 }
+
+#[test]
+fn a_vector_image_is_found_once_its_file_is_there_and_forgets_the_sizes_no_screen_shows() {
+    const ICON: &str = "game://ui/icon.svg";
+    let disk = Disk::with_menu();
+    let screen = r#"{"schema_version": 5, "screen": "menu", "entities": [{"name": "icon", "components": {
+        "Node": {"width": "SIDEpx", "height": "SIDEpx"}, "ImageNode": {"image": "game://ui/icon.svg"}}}]}"#;
+    let show = |side: &str| disk.write("game/ui/menu.ui.json", screen.replace("SIDE", side));
+    show("64");
+    let mut engine = start(&disk, |config| config.hot_reload = true);
+    engine.load_ui_screen(MENU).unwrap();
+    engine.step_frames(1).unwrap();
+    let images = engine.ui_images();
+    assert_eq!(images.sizes_of(ICON), []);
+
+    let icon =
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0H8V8Z"/></svg>"#;
+    disk.write("game/ui/icon.svg", icon);
+    engine.step_frames(2).unwrap();
+    let small = images.sizes_of(ICON);
+    assert_eq!(small.len(), 1);
+
+    show("96");
+    engine.step_frames(2).unwrap();
+    let both = images.sizes_of(ICON);
+    assert_eq!((both.len(), both[0]), (2, small[0]));
+    engine.step_frames(200).unwrap();
+    assert_eq!(images.sizes_of(ICON), both[1..]);
+}

@@ -1392,7 +1392,7 @@
           "parent": "skill_icon"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/moonlight.png"
+          "image": "game://ui/ui_showcase/icons/moonlight.svg"
         },
         "Node": {
           "height": "56px",

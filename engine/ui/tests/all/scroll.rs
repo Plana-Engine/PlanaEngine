@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::ui_draw::UiShape;
 use plana_ui::UiFrame;
+use plana_ui::UiImageScale;
 use plana_ui::components::ScrollPosition;
 use plana_ui::resources::UiInput;
 use plana_ui::style::UiStyles;
@@ -186,7 +187,7 @@ fn an_image_is_drawn_over_the_box_once_it_is_loaded() {
 
     test.update();
     let asked = test.asked_images.borrow();
-    let count = |path: &str| asked.iter().filter(|asked| *asked == path).count();
+    let count = |path: &str| asked.iter().filter(|(asked, _)| *asked == path).count();
     assert_eq!(count("game://ui/icon.png"), 1);
     assert_eq!(count("game://ui/missing.png"), 2);
     assert_eq!(test.ui.inspect()["images"].as_u64(), Some(1));
@@ -204,6 +205,34 @@ fn a_new_image_revision_looks_the_images_up_again() {
         });
         assert_eq!(test.asked_images.borrow().len(), 2);
     }
+}
+
+#[test]
+fn a_vector_image_is_asked_for_in_every_frame_at_the_size_it_is_shown_at() {
+    let mut test = TestUi::with_styles(STYLES);
+    let icon = test.spawn(&image_node("icon.svg"));
+    let mut asked_at = |scale: [f32; 2]| {
+        let [x, y] = scale;
+        test.set(
+            icon,
+            &format!(r#"{{"UiTransform": {{"scale": [{x}, {y}]}}}}"#),
+        );
+        test.update();
+        let mut asked = test.asked_images.borrow_mut();
+        let [(_, scale)] = asked[..] else {
+            panic!("{asked:?}");
+        };
+        asked.clear();
+        scale
+    };
+    let box_of = |side| UiImageScale::FillsBox(at(side, side));
+    assert_eq!(asked_at([1.0, 1.0]), box_of(64.0));
+    assert_eq!(asked_at([1.0, 1.0]), box_of(64.0));
+    // An animation changes the size in few steps only.
+    assert_eq!(asked_at([0.3, 0.3]), box_of(64.0));
+    assert_eq!(asked_at([1.1, 0.5]), box_of(128.0));
+    assert_eq!(asked_at([-1.9, 1.0]), box_of(128.0));
+    assert_eq!(asked_at([2.5, 2.5]), box_of(256.0));
 }
 
 #[test]

@@ -20,4 +20,5 @@ pub mod sequences;
 pub mod shader_cooking;
 pub mod sounds;
 mod streaming;
+mod vector_images;
 pub mod video;
