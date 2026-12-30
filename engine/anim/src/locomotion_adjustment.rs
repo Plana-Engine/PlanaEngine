@@ -6,6 +6,7 @@ use std::f32::consts::{E, LN_2};
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition};
 
+use crate::foot_placement::rise_along_slope_m;
 use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::pose::{
     JointTransform, PoseEdit, bind_model_rotation, parent_model_rotation, safe_inverse_scale,
@@ -46,6 +47,7 @@ pub struct FootLockSettings {
     pub pinned_reach_ratio: f32,
     pub pinned_hips_half_life_sec: f32,
     pub pin_stop_half_life_sec: f32,
+    pub swing_half_life_sec: f32,
 }
 
 impl Default for FootLockSettings {
@@ -75,6 +77,7 @@ impl Default for FootLockSettings {
             pinned_reach_ratio: 0.985,
             pinned_hips_half_life_sec: 0.05,
             pin_stop_half_life_sec: 0.025,
+            swing_half_life_sec: 0.04,
         }
     }
 }
@@ -207,6 +210,9 @@ pub struct LocomotionFrame {
     pub uses_clip_contacts: bool,
     pub clip_contacts: [bool; 2],
     pub foot_floor_m: [f32; 2],
+    pub foot_ground_normal: [Vec3; 2],
+    /// None where nothing looks for the ground: the feet stay where the clip holds them.
+    pub foot_on_ground: [Option<FootOnGround>; 2],
     /// How much longer than recorded the steps of motion matching are. None while the blend space plays.
     pub recorded_stride_scale: Option<f32>,
 }
@@ -223,6 +229,8 @@ impl Default for LocomotionFrame {
             uses_clip_contacts: false,
             clip_contacts: [false; 2],
             foot_floor_m: [0.0; 2],
+            foot_ground_normal: [Vec3::Y; 2],
+            foot_on_ground: [None; 2],
             recorded_stride_scale: None,
         }
     }
@@ -232,7 +240,7 @@ impl LocomotionFrame {
     fn time_passes(&self) -> bool {
         self.delta_sec > 0.0
     }
-    fn world_position(&self, model_position: Vec3) -> WorldPosition {
+    pub(crate) fn world_position(&self, model_position: Vec3) -> WorldPosition {
         let offset = self.entity_rotation * (model_position * self.entity_scale);
         self.entity_position.translated(offset)
     }
@@ -302,11 +310,18 @@ impl Default for LocomotionAdjustmentState {
     }
 }
 
+/// Where a foot belongs on the ground under it, also when the leg is too short to put it there flat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FootOnGround {
+    pub ankle: Vec3,
+    pub rotation: Quat,
+}
+
 /// The ground under one foot, against the origin of the character.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FootGround {
     pub height_m: f32,
-    pub probed_m: f32,
+    pub probed: WorldPosition,
     pub velocity_mps: f32,
 }
 
@@ -328,6 +343,9 @@ pub struct FootLock {
     pub lift_m: f32,
     lock_floor_y: f64,
     lock_height_m: f32,
+    heel_rise: Quat,
+    /// 0 for a foot that stands, 1 for one that has left the ground for a moment.
+    swing_weight: f32,
     pin_velocity_mps: Vec3,
     release_velocity_mps: Vec3,
     lift_velocity_mps: f32,
@@ -343,6 +361,7 @@ struct PreviousFoot {
     shown: WorldPosition,
     shown_velocity_mps: Vec3,
     animated: WorldPosition,
+    posed: WorldPosition,
     height_m: f32,
 }
 
@@ -672,7 +691,8 @@ impl LocomotionAdjustmentState {
             Vec3::new(clip_velocity_mps.x, 0.0, clip_velocity_mps.y) / clip_speed_mps;
         let (mut direction, mut goal_ratio) = (clip_direction, 1.0);
         if let Some(stride_scale) = frame.recorded_stride_scale {
-            goal_ratio = stride_scale;
+            let shown_velocity_mps = clip_direction * (clip_speed_mps * stride_scale);
+            goal_ratio = stride_scale * self.uphill_stride_ratio(frame, shown_velocity_mps);
         } else if speed_mps >= settings.min_speed_mps && speed_mps > 0.0 {
             goal_ratio = speed_mps / clip_speed_mps;
             direction = Vec3::new(local.x, 0.0, local.z) / speed_mps;
@@ -691,6 +711,18 @@ impl LocomotionAdjustmentState {
             let target = foot + (direction * ratio - clip_direction) * along_m;
             move_ankle(leg, target, pose);
         }
+    }
+
+    /// A character that goes up a slope covers less level ground than its clip does.
+    fn uphill_stride_ratio(&self, frame: &LocomotionFrame, clip_velocity_mps: Vec3) -> f32 {
+        let clip_speed_mps = clip_velocity_mps.length();
+        let way = clip_velocity_mps / clip_speed_mps;
+        let rises = frame
+            .foot_ground_normal
+            .map(|normal| rise_along_slope_m(normal, way));
+        let rise = rises[0].min(rises[1]).max(0.0);
+        let level_speed_mps = self.climb_velocity_mps.x.hypot(self.climb_velocity_mps.z);
+        (level_speed_mps / clip_speed_mps).clamp(1.0 / (1.0 + rise * rise), 1.0)
     }
 
     /// Holds planted feet where they stand and keeps swinging ones off the floor.
@@ -735,8 +767,8 @@ impl LocomotionAdjustmentState {
             let animated = AnimatedFoot {
                 stands_in_clip: frame.clip_contacts[side],
                 body_standing,
-                leg_reach_m: (raised_thigh - ankle).length(),
-                ..AnimatedFoot::measure(leg, frame, frame.foot_floor_m[side], foot, pose)
+                leg_reach_m: leg_reach_m(leg, settings, pose).max((raised_thigh - ankle).length()),
+                ..AnimatedFoot::measure(leg, frame, side, foot, pose)
             };
             let mut step = FootStep {
                 settings,
@@ -745,7 +777,7 @@ impl LocomotionAdjustmentState {
                 foot,
             };
             if frame.time_passes() {
-                step.advance();
+                step.advance(step.is_in_reach(leg, pose));
             }
             if let Some(drop_m) = step.place(leg, pose) {
                 needed_drop_m = needed_drop_m.max(self.pinned_hips_drop_m + drop_m);
@@ -813,11 +845,15 @@ struct AnimatedFoot {
     stands_in_clip: bool,
     body_standing: bool,
     has_ball: bool,
+    finds_ground: bool,
     leg_reach_m: f32,
     ankle: Vec3,
+    rotation: Quat,
     /// The ball of the foot, or the ankle of a foot without toes.
     support: Vec3,
     position: WorldPosition,
+    /// The support before the ground tilts the foot: rough ground must not make a standing foot look fast.
+    posed: WorldPosition,
     floor_y: f64,
     height_m: f32,
     speed_mps: f32,
@@ -827,16 +863,22 @@ impl AnimatedFoot {
     fn measure(
         leg: &Leg,
         frame: &LocomotionFrame,
-        floor_m: f32,
+        side: usize,
         foot: &FootLock,
         pose: &PoseEdit,
     ) -> Self {
-        let ankle = pose.model_position(leg.foot);
-        let support = leg.toes.map_or(ankle, |toes| pose.model_position(toes));
+        let floor_m = frame.foot_floor_m[side];
+        let FootOnGround { ankle, rotation } =
+            frame.foot_on_ground[side].unwrap_or_else(|| FootOnGround {
+                ankle: pose.model_position(leg.foot),
+                rotation: pose.model_rotation(leg.foot),
+            });
+        let support = ankle + ankle_to_ball(leg, rotation, pose);
         let position = frame.world_position(support);
+        let posed = frame.world_position(pose.model_position(leg.toes.unwrap_or(leg.foot)));
         let speed_mps = match &foot.previous {
             Some(previous) if frame.time_passes() => {
-                level_offset(position, previous.animated).length() / frame.delta_sec
+                level_offset(posed, previous.posed).length() / frame.delta_sec
             }
             _ => f32::INFINITY,
         };
@@ -844,10 +886,13 @@ impl AnimatedFoot {
             stands_in_clip: false,
             body_standing: false,
             has_ball: leg.toes.is_some(),
+            finds_ground: frame.foot_on_ground[side].is_some(),
             leg_reach_m: 0.0,
             ankle,
+            rotation,
             support,
             position,
+            posed,
             floor_y: frame.entity_position.y + f64::from(floor_m * frame.entity_scale.y),
             height_m: support.y - floor_m,
             speed_mps,
@@ -863,11 +908,11 @@ struct FootStep<'a> {
 }
 
 impl FootStep<'_> {
-    fn advance(&mut self) {
+    fn advance(&mut self, is_in_reach: bool) {
         let (settings, delta_sec) = (self.settings, self.frame.delta_sec);
-        let contact = self.touches_ground();
+        let contact = is_in_reach && self.touches_ground();
         match self.foot.phase {
-            FootPhase::Locked => self.keep_or_release_lock(contact),
+            FootPhase::Locked => self.keep_or_release_lock(contact, is_in_reach),
             FootPhase::Free if contact => self.lock_where_shown(),
             _ => {}
         }
@@ -889,9 +934,53 @@ impl FootStep<'_> {
                     delta_sec,
                 );
                 self.damp_lift(true);
+                let left = share_left(delta_sec, settings.swing_half_life_sec);
+                self.foot.heel_rise = Quat::IDENTITY.slerp(self.foot.heel_rise, left);
             }
         }
+        let swings = f32::from(self.foot.phase == FootPhase::Free && self.animated.finds_ground);
+        let left = share_left(delta_sec, settings.swing_half_life_sec);
+        self.foot.swing_weight = swings.lerp(self.foot.swing_weight, left);
         self.remember_shown();
+    }
+
+    /// Whether a leg that walks gets the ball of its foot to where it stands. Only a foot that stands already lifts its
+    /// heel for it.
+    fn is_in_reach(&self, leg: &Leg, pose: &PoseEdit) -> bool {
+        const SLACK_M: f32 = 0.02;
+        let animated = &self.animated;
+        let mut ankle = self.shown_ankle();
+        if self.foot.is_locked() {
+            let ball_to_ankle = -ankle_to_ball(leg, animated.rotation, pose);
+            let heel_rise = self.needed_heel_rise(leg, ankle, ball_to_ankle, pose);
+            ankle += heel_rise * ball_to_ankle - ball_to_ankle;
+        }
+        let away_m = (ankle - pose.model_position(leg.thigh)).length();
+        animated.body_standing || away_m < animated.leg_reach_m + SLACK_M
+    }
+
+    /// Turn about the ball of a planted foot that lifts the heel until the leg reaches the ankle.
+    fn needed_heel_rise(
+        &self,
+        leg: &Leg,
+        ankle: Vec3,
+        ball_to_ankle: Vec3,
+        pose: &PoseEdit,
+    ) -> Quat {
+        const LEAST_ANKLE_BEND_RAD: f32 = 0.45;
+        let reach_m = self.animated.leg_reach_m;
+        let ball_to_thigh = pose.model_position(leg.thigh) - (ankle - ball_to_ankle);
+        let (foot_m, thigh_m) = (ball_to_ankle.length(), ball_to_thigh.length());
+        let axis = ball_to_ankle.cross(ball_to_thigh);
+        if (ball_to_ankle - ball_to_thigh).length() <= reach_m || axis.length() < 1e-5 {
+            return Quat::IDENTITY;
+        }
+        let reached_cos =
+            (foot_m * foot_m + thigh_m * thigh_m - reach_m * reach_m) / (2.0 * foot_m * thigh_m);
+        let posed_cos = ball_to_ankle.dot(ball_to_thigh) / (foot_m * thigh_m);
+        let reached_rad = reached_cos.clamp(-1.0, 1.0).acos();
+        let turn_rad = posed_cos.clamp(-1.0, 1.0).acos() - reached_rad.max(LEAST_ANKLE_BEND_RAD);
+        Quat::from_axis_angle(axis.normalize(), turn_rad.max(0.0))
     }
 
     fn touches_ground(&self) -> bool {
@@ -917,7 +1006,7 @@ impl FootStep<'_> {
                 || animated.speed_mps <= settings.contact_speed_mps * speed_ratio)
     }
 
-    fn keep_or_release_lock(&mut self, contact: bool) {
+    fn keep_or_release_lock(&mut self, contact: bool, is_in_reach: bool) {
         let (settings, frame, animated) = (self.settings, self.frame, &self.animated);
         let foot = &mut *self.foot;
         let offset_m = level_offset(foot.lock_position, animated.position);
@@ -928,7 +1017,7 @@ impl FootStep<'_> {
         } else {
             settings.unlock_distance_m
         };
-        let holds = contact || animated.stands_in_clip;
+        let holds = contact || is_in_reach && animated.stands_in_clip;
         if !holds || offset_m.length() > unlock_distance_m {
             foot.phase = FootPhase::Free;
             let mut release_m = foot.previous.map_or(offset_m, |previous| {
@@ -1052,6 +1141,7 @@ impl FootStep<'_> {
                 level_offset(shown, previous.shown) / delta_sec
             }),
             animated: animated.position,
+            posed: animated.posed,
             height_m: animated.height_m,
         });
         let goal = f32::from(foot.is_locked() && animated.body_standing && animated.has_ball);
@@ -1059,27 +1149,29 @@ impl FootStep<'_> {
         foot.flatten_weight = goal.lerp(foot.flatten_weight, left);
     }
 
-    /// Moves the leg to where the foot is shown. Returns how far the hips have to sink for the leg to reach a foot that is
-    /// pinned while the body stands.
-    fn place(&self, leg: &Leg, pose: &mut PoseEdit) -> Option<f32> {
-        let (animated, foot) = (&self.animated, &*self.foot);
-        let locked = foot.is_locked();
-        let flattens = animated.has_ball && foot.flatten_weight > 1e-3;
-        let released = foot.release_offset_m.length() < 1e-4 && foot.lift_m < 1e-4;
-        if !locked && !flattens && released {
-            return None;
-        }
+    fn shown_ankle(&self) -> Vec3 {
+        let (animated, foot, frame) = (&self.animated, &*self.foot, self.frame);
         let mut offset_m = foot.release_offset_m;
-        if locked {
+        if foot.is_locked() {
             offset_m = level_offset(foot.lock_position, animated.position);
             offset_m.y = (foot.lock_floor_y - animated.floor_y) as f32;
         }
         offset_m.y += foot.lift_m;
-        let frame = self.frame;
-        let mut ankle =
-            frame.model_position(frame.world_position(animated.ankle).translated(offset_m));
-        let animated_rotation = pose.model_rotation(leg.foot);
-        let mut foot_rotation = animated_rotation;
+        frame.model_position(frame.world_position(animated.ankle).translated(offset_m))
+    }
+
+    /// Moves the leg to where the foot is shown. Returns how far the hips have to sink for the leg to reach a foot that is
+    /// pinned while the body stands.
+    fn place(&mut self, leg: &Leg, pose: &mut PoseEdit) -> Option<f32> {
+        let (animated, foot) = (self.animated, *self.foot);
+        let locked = foot.is_locked();
+        let flattens = animated.has_ball && foot.flatten_weight > 1e-3;
+        let released = foot.release_offset_m.length() < 1e-4 && foot.lift_m < 1e-4;
+        if !animated.finds_ground && !locked && !flattens && released {
+            return None;
+        }
+        let mut ankle = self.shown_ankle();
+        let mut foot_rotation = animated.rotation;
         if flattens {
             let weight = foot.flatten_weight.min(1.0);
             let ankle_to_ball = animated.support - animated.ankle;
@@ -1092,41 +1184,55 @@ impl FootStep<'_> {
         }
 
         let thigh = pose.model_position(leg.thigh);
-        let calf = pose.model_position(leg.calf);
-        let leg_length_m = (thigh - calf).length() + (calf - animated.ankle).length();
-        let reach_m = (leg_length_m * self.settings.pinned_reach_ratio).max(animated.leg_reach_m);
+        let reach_m = animated.leg_reach_m;
         let mut hips_drop_m = None;
         if locked && animated.body_standing {
             let level_m = (ankle.x - thigh.x).hypot(ankle.z - thigh.z);
             let reached_height_m = (reach_m * reach_m - level_m * level_m).max(0.0).sqrt();
             hips_drop_m = Some(thigh.y - ankle.y - reached_height_m);
         }
+        let ball_to_ankle = -ankle_to_ball(leg, foot_rotation, pose);
+        if locked {
+            self.foot.heel_rise = self.needed_heel_rise(leg, ankle, ball_to_ankle, pose);
+        }
+        let heel_rise = self.foot.heel_rise;
+        ankle += heel_rise * ball_to_ankle - ball_to_ankle;
+        let posed_m = (pose.model_position(leg.foot) - thigh).length();
+        let wanted = ankle - thigh;
+        let wanted_m = wanted.length().max(1e-4);
+        let shown_m = wanted_m.lerp(soft_reach_m(wanted_m, posed_m, reach_m), foot.swing_weight);
+        ankle = thigh + wanted * (shown_m / wanted_m);
         if let Some(toes) = leg.toes {
-            let ball_to_ankle =
-                foot_rotation * animated_rotation.inverse() * (animated.ankle - animated.support);
-            let ball = ankle - ball_to_ankle;
-            let heel_rise = raise_heel(ball_to_ankle, thigh - ball, reach_m);
-            ankle = ball + heel_rise * ball_to_ankle;
-            foot_rotation = heel_rise * foot_rotation;
             pose.turn(toes, heel_rise.inverse());
         }
-        solve_leg(leg, ankle, foot_rotation, pose);
+        solve_leg(leg, ankle, heel_rise * foot_rotation, pose);
         hips_drop_m
     }
 }
 
-/// Turn about the ball of a planted foot that lifts the heel until the leg reaches the ankle.
-fn raise_heel(ball_to_ankle: Vec3, ball_to_thigh: Vec3, reach_m: f32) -> Quat {
-    let (foot_m, thigh_m) = (ball_to_ankle.length(), ball_to_thigh.length());
-    let axis = ball_to_ankle.cross(ball_to_thigh);
-    if (ball_to_ankle - ball_to_thigh).length() <= reach_m || axis.length() < 1e-5 {
-        return Quat::IDENTITY;
+fn leg_reach_m(leg: &Leg, settings: &FootLockSettings, pose: &PoseEdit) -> f32 {
+    let [thigh, calf, foot] =
+        [leg.thigh, leg.calf, leg.foot].map(|joint| pose.model_position(joint));
+    ((thigh - calf).length() + (calf - foot).length()) * settings.pinned_reach_ratio
+}
+
+/// Zero for a foot without toes.
+pub(crate) fn ankle_to_ball(leg: &Leg, foot_rotation: Quat, pose: &PoseEdit) -> Vec3 {
+    leg.toes.map_or(Vec3::ZERO, |toes| {
+        let posed = pose.model_position(toes) - pose.model_position(leg.foot);
+        foot_rotation * pose.model_rotation(leg.foot).inverse() * posed
+    })
+}
+
+/// A leg that swings to a place out of its reach straightens gently instead of all at once.
+fn soft_reach_m(wanted_m: f32, posed_m: f32, reach_m: f32) -> f32 {
+    const EASED_RATIO: f32 = 0.9;
+    let eased_from_m = (reach_m * EASED_RATIO).max(posed_m);
+    let eased_m = reach_m - eased_from_m;
+    if wanted_m <= eased_from_m || eased_m < 1e-4 {
+        return wanted_m.min(reach_m);
     }
-    let reached_cos =
-        (foot_m * foot_m + thigh_m * thigh_m - reach_m * reach_m) / (2.0 * foot_m * thigh_m);
-    let posed_cos = ball_to_ankle.dot(ball_to_thigh) / (foot_m * thigh_m);
-    let turn_rad = posed_cos.clamp(-1.0, 1.0).acos() - reached_cos.clamp(-1.0, 1.0).acos();
-    Quat::from_axis_angle(axis.normalize(), turn_rad)
+    eased_from_m + eased_m * (1.0 - ((eased_from_m - wanted_m) / eased_m).exp())
 }
 
 /// Turns a foot to the pitch that it has in the bind pose.

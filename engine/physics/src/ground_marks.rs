@@ -80,7 +80,7 @@ struct Trail {
 #[derive(Clone, Copy, Debug)]
 struct Foot {
     ankle: WorldPosition,
-    /// Where it left its last print.
+    /// Where the toes were in its last print.
     print: Option<WorldPosition>,
     is_planted: bool,
     tick: u64,
@@ -286,11 +286,11 @@ impl GroundMarks {
         let was_planted = last.is_some_and(|last| last.is_planted);
         let limit_mps = if was_planted { LIFTED_MPS } else { PLANTED_MPS };
         let is_planted = lifted_m < TOUCHES_M * foot.scale && speed_mps < limit_mps;
-        // A foot that rolls or slips on its print does not take a step.
-        const LEAST_STEP_M: f32 = 0.15;
+        // A foot that rolls or slips on its print, or pushes back from it, does not take a step.
+        const LEAST_STEP_M: f32 = 0.25;
         let last_print = last.and_then(|last| last.print);
         let is_step = last_print.is_none_or(|print| {
-            foot.ankle.offset_from(print).as_vec3().length() > LEAST_STEP_M * foot.scale
+            foot.toes.offset_from(print).as_vec3().length() > LEAST_STEP_M * foot.scale
         });
         let is_put_down = is_planted && !was_planted && is_step;
         if is_put_down {
@@ -308,10 +308,13 @@ impl GroundMarks {
             let lifted_m = lifted_m + LIFTED_SHARE * ground.snow_depth_m;
             self.press(mover, ground, HALF_WIDTH_M * foot.scale, lifted_m, tick);
         }
-        let ankle = foot.ankle;
         let foot = Foot {
-            ankle,
-            print: if is_put_down { Some(ankle) } else { last_print },
+            ankle: foot.ankle,
+            print: if is_put_down {
+                Some(foot.toes)
+            } else {
+                last_print
+            },
             is_planted,
             tick,
         };
