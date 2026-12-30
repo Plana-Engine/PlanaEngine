@@ -12,6 +12,12 @@ use crate::arena::{ArenaGame, Disk, write};
 
 /// A file of the game, its text, and a part of what is wrong with it.
 const WRONG_FILES: &[(&str, &str, &str)] = &[
+    ("ui/open.svg", "<svg", "not an SVG image"),
+    (
+        "ui/photo.svg",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><image href="photo.png"/></svg>"#,
+        "<image> is not drawn",
+    ),
     ("prefabs/broken.prefab.json", "{", "parse error"),
     (
         "prefabs/lamp.prefab.json",

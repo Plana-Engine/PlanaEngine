@@ -1,4 +1,4 @@
-The icons in this folder are from Phosphor Icons (https://phosphoricons.com), rendered to white PNGs.
+The icons in this folder are from Phosphor Icons (https://phosphoricons.com), as SVG with their colors and margins changed.
 
 MIT License
 

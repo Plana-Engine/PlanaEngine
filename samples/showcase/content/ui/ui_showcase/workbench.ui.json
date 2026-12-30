@@ -253,7 +253,7 @@
           "parent": "scrap"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/scrap.png"
+          "image": "game://ui/ui_showcase/icons/scrap.svg"
         },
         "Node": {
           "height": "42px",
@@ -587,7 +587,7 @@
           "parent": "hold_cost"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/scrap.png"
+          "image": "game://ui/ui_showcase/icons/scrap.svg"
         },
         "Node": {
           "height": "28px",
@@ -651,7 +651,7 @@
           "parent": "done"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/check.png"
+          "image": "game://ui/ui_showcase/icons/check.svg"
         },
         "Node": {
           "height": "36px",

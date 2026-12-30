@@ -1,4 +1,4 @@
-use plana_core::asset_path::TexturePath;
+use plana_core::asset_path::UiImagePath;
 use plana_core::input::GamepadFamily;
 use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
 use plana_core::math::Vec2;
@@ -119,19 +119,19 @@ fn each_action_shows_its_first_bound_key_of_the_device_in_use() {
     let images = InputPromptParams::default();
     assert_eq!(
         image(&images, KEYBOARD, "interact"),
-        "engine://ui/input_prompts/keyboard/e.png"
+        "engine://ui/input_prompts/keyboard/e.svg"
     );
     assert_eq!(
         image(&images, XBOX, "interact"),
-        "engine://ui/input_prompts/xbox/west.png"
+        "engine://ui/input_prompts/xbox/west.svg"
     );
     assert_eq!(
         image(&images, PLAY_STATION, "interact"),
-        "engine://ui/input_prompts/playstation/west.png"
+        "engine://ui/input_prompts/playstation/west.svg"
     );
     assert_eq!(
         image(&images, KEYBOARD, "primary_action"),
-        "engine://ui/input_prompts/mouse/left.png"
+        "engine://ui/input_prompts/mouse/left.svg"
     );
     assert_eq!(image(&images, XBOX, "primary_action"), "<none>");
 }
@@ -140,14 +140,14 @@ fn each_action_shows_its_first_bound_key_of_the_device_in_use() {
 fn a_games_prompt_table_picks_engine_and_game_images_side_by_side() {
     let entry = |key, image: &str| InputPromptImage {
         key,
-        image: TexturePath::from_text(image),
+        image: UiImagePath::from_text(image),
     };
     let images = InputPromptParams {
         keyboard_mouse: vec![
             entry(KeyCode::KeyE, "game://ui/prompts/hand_e"),
             entry(
                 KeyCode::Space,
-                "engine://ui/input_prompts/keyboard/space.png",
+                "engine://ui/input_prompts/keyboard/space.svg",
             ),
         ],
         ..Default::default()
@@ -158,7 +158,7 @@ fn a_games_prompt_table_picks_engine_and_game_images_side_by_side() {
     );
     assert_eq!(
         image(&images, KEYBOARD, "jump"),
-        "engine://ui/input_prompts/keyboard/space.png"
+        "engine://ui/input_prompts/keyboard/space.svg"
     );
     assert_eq!(image(&images, KEYBOARD, "sprint"), "<none>");
 }

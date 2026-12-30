@@ -74,11 +74,10 @@ fn start_ui_world(
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,
     os_languages: &[String],
-    images: UiImages,
+    images: &UiImages,
 ) -> Result<UiWorld> {
-    let assets = assets.clone();
     let mut ui = UiWorld::new(UiWorldConfig {
-        resolve_image: Some(Box::new(move |path| images.read(&assets, path))),
+        resolve_image: Some(images.resolver(files.clone(), assets.clone())),
         default_language: config.default_language.clone(),
         ..UiWorldConfig::new(Rc::new(files.clone()))
     })?;
@@ -123,9 +122,8 @@ impl GameUi {
     ) -> Result<Self> {
         let os_languages = platform.preferred_languages();
         let textures = UiTextures::default();
-        let images = textures.images.clone();
         let mut ui = Self {
-            world: start_ui_world(config, files, assets, &os_languages, images)?,
+            world: start_ui_world(config, files, assets, &os_languages, &textures.images)?,
             textures,
             videos: UiVideos::default(),
             view_area: Some(GameViewArea::default()),
@@ -474,6 +472,7 @@ impl Runtime {
             camera,
             image_revision: self.ui_image_revision(),
         };
+        self.ui.textures.images.begin_update();
         if let Err(problem) = self.ui.world.update(Some(&self.world), &frame) {
             error!("UI: {}", problem.message);
             return;

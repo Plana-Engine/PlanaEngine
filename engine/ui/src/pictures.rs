@@ -1,5 +1,6 @@
 //! The images, videos and drawings that nodes show, and who has them.
 
+use plana_core::asset_path::VECTOR_IMAGE_SUFFIX;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::{NO_TEXTURE, UiVertex};
@@ -40,8 +41,17 @@ pub struct UiVideoFrame {
     pub chroma_red_texture: u32,
 }
 
-/// `None` while the image at a path is not loaded.
-pub type UiImageResolver = Box<dyn FnMut(&str) -> Option<UiImage>>;
+/// How large an image is on the display, in pixels: an .svg is drawn for that size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UiImageScale {
+    /// All of it fills a box of this size.
+    FillsBox(Vec2),
+    /// Each of its own pixels is this wide.
+    PerPixel(f32),
+}
+
+/// `None` while the image at a path is not loaded. An .svg is asked for in every frame that shows it.
+pub type UiImageResolver = Box<dyn FnMut(&str, UiImageScale) -> Option<UiImage>>;
 
 #[derive(Default)]
 pub(crate) struct Pictures {
@@ -76,15 +86,17 @@ impl Pictures {
             self.images.clear();
         }
     }
-    pub fn image(&mut self, path: &str) -> Option<UiImage> {
+    pub fn image(&mut self, path: &str, scale: UiImageScale) -> Option<UiImage> {
         if let Some(known) = self.images.get(path) {
             return Some(*known);
         }
-        let image = self.resolve_image.as_mut()?(path)?;
+        let image = self.resolve_image.as_mut()?(path, scale)?;
         if image.texture == NO_TEXTURE {
             return None;
         }
-        self.images.insert(path.to_owned(), image);
+        if !path.ends_with(VECTOR_IMAGE_SUFFIX) {
+            self.images.insert(path.to_owned(), image);
+        }
         Some(image)
     }
     pub fn video_frame(&mut self, shown: UiShownVideo) -> Option<UiVideoFrame> {

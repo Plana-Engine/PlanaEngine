@@ -115,6 +115,7 @@ pub const CONTENT_KINDS: &[ContentKind] = &[
     model(".vrm"),
     model(".fbx"),
     image(".png"),
+    image(".svg"),
     image(".jpg"),
     image(".jpeg"),
     image(".tga"),
