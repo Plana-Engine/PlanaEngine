@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use log::warn;
@@ -18,6 +18,7 @@ use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
+use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::bodies::{Simulation, groups_of};
 use crate::breaking::Broken;
@@ -42,6 +43,24 @@ pub struct BodyBounds {
     pub center: WorldPosition,
     pub half_extents_m: Vec3,
     pub linear_velocity_mps: Vec3,
+}
+
+/// Rapier hands work to every thread of a pool and waits for the last one, so that a single thread that the machine runs
+/// late holds up the whole step. Few threads are seldom late. How many there are never changes the result.
+static STEPPERS: LazyLock<Mutex<ThreadPool>> = LazyLock::new(|| {
+    let builder = ThreadPoolBuilder::new()
+        .thread_name(|index| format!("physics {index}"))
+        .num_threads((rayon::current_num_threads() / 4).clamp(2, 8));
+    Mutex::new(builder.build().expect("the threads of physics start"))
+});
+
+/// A step blocks a thread while it waits for work that it left to the pool: two worlds at once would wait forever, so the
+/// second one is stepped in the common pool.
+fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
+    match STEPPERS.try_lock() {
+        Ok(steppers) => steppers.install(|| rapier.step_with_events(&(), contacts)),
+        Err(_) => rapier.step_with_events(&(), contacts),
+    }
 }
 
 /// What every body follows besides its own components.
@@ -203,7 +222,7 @@ impl PhysicsWorld {
         simulation.rapier.integration_parameters.dt = delta_sec.into();
         let contacts = ContactCollector::default();
         sections::time("physics.step.solver", || {
-            simulation.rapier.step_with_events(&(), &contacts);
+            step(&mut simulation.rapier, &contacts);
         });
         simulation.contacts = contacts.into_messages(&simulation.rapier, entities);
         simulation.steps += 1;
