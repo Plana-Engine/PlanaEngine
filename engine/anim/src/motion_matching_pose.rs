@@ -772,6 +772,7 @@ fn move_capsule_with_clip(
     let mut travel_m = clip_travel(from, to, 0.0, item.run.motion_matching.gait_scale.travel);
     let mut turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
     let steer_rad = steer_toward_goal(item, matching, at, &goal, to.yaw_rad);
+    let mut way_off_rad = 0.0;
     if goal.speed_mps > 0.0 {
         turn_rad += steer_rad;
         let max_change = settings.max_speed_change_ratio;
@@ -783,6 +784,7 @@ fn move_capsule_with_clip(
             let off_rad = wrap_signed_rad(travel_rad - yaw_rad_of_xz(travel_m));
             if off_rad.abs() < settings.arrival.max_goal_turn_error_deg.to_radians() {
                 travel_m = yaw_forward_xz(travel_rad) * travel_m.length();
+                way_off_rad = off_rad;
             }
         }
     } else {
@@ -805,6 +807,7 @@ fn move_capsule_with_clip(
         .as_ref()
         .map_or(0.0, |animated| animated.animator.transition_half_life_sec);
     let motion = &mut item.run.motion_matching;
+    motion.way_off_rad = way_off_rad;
     let clip_mps = travel_m / delta_sec;
     if jumped {
         motion.leftover_mps = motion.travel_mps - clip_mps;

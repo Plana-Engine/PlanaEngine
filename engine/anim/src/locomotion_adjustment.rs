@@ -4,7 +4,7 @@
 use std::f32::consts::{E, LN_2};
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition};
+use plana_core::math::{FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition, yaw_rad_of};
 
 use crate::foot_placement::rise_along_slope_m;
 use crate::inertialization::{damp_spring, decay_spring, share_left};
@@ -117,6 +117,7 @@ pub struct StrideWarpingSettings {
     pub max_stride_ratio: f32,
     pub min_speed_mps: f32,
     pub half_life_sec: f32,
+    pub turn_half_life_sec: f32,
 }
 
 impl Default for StrideWarpingSettings {
@@ -126,6 +127,7 @@ impl Default for StrideWarpingSettings {
             max_stride_ratio: 1.5,
             min_speed_mps: 0.3,
             half_life_sec: 0.06,
+            turn_half_life_sec: 0.1,
         }
     }
 }
@@ -215,6 +217,8 @@ pub struct LocomotionFrame {
     pub foot_on_ground: [Option<FootOnGround>; 2],
     /// How much longer than recorded the steps of motion matching are. None while the blend space plays.
     pub recorded_stride_scale: Option<f32>,
+    /// From the way of the clip to the way the character goes, while motion matching plays.
+    pub way_off_rad: f32,
 }
 
 impl Default for LocomotionFrame {
@@ -232,6 +236,7 @@ impl Default for LocomotionFrame {
             foot_ground_normal: [Vec3::Y; 2],
             foot_on_ground: [None; 2],
             recorded_stride_scale: None,
+            way_off_rad: 0.0,
         }
     }
 }
@@ -262,6 +267,8 @@ pub struct LocomotionAdjustmentState {
     pub feet: [FootLock; 2],
     pub last_entity_position: Option<WorldPosition>,
     pub last_velocity_mps: Option<Vec3>,
+    pub stride_turn_rad: f32,
+    pub stride_turn_velocity_per_sec: f32,
     pub lean_rad: Vec2,
     pub lean_velocity_per_sec: Vec2,
     pub climb_velocity_mps: Vec3,
@@ -288,6 +295,8 @@ impl Default for LocomotionAdjustmentState {
             feet: Default::default(),
             last_entity_position: None,
             last_velocity_mps: None,
+            stride_turn_rad: 0.0,
+            stride_turn_velocity_per_sec: 0.0,
             lean_rad: Vec2::ZERO,
             lean_velocity_per_sec: Vec2::ZERO,
             climb_velocity_mps: Vec3::ZERO,
@@ -666,49 +675,56 @@ impl LocomotionAdjustmentState {
         move_hips_over_feet(&hips_move, joints, pose);
     }
 
-    /// Lengthens the steps of a clip that is slower than the character, and turns them along its way.
+    /// Lengthens the steps of a clip that is slower than the character, and turns them to `way`.
     pub fn warp_stride(
         &mut self,
         settings: &StrideWarpingSettings,
         frame: &LocomotionFrame,
         velocity_mps: Vec3,
-        clip_velocity_mps: Vec2,
+        way: Vec2,
+        clip_speed_mps: f32,
         joints: &LocomotionJoints,
         pose: &mut PoseEdit,
     ) {
-        let clip_speed_mps = clip_velocity_mps.length();
-        let Some(hips) = joints
-            .hips
-            .filter(|_| frame.grounded && clip_speed_mps > 0.1)
-        else {
-            self.stride_ratio = 1.0;
-            return;
-        };
         let local = (frame.entity_rotation.inverse() * velocity_mps)
             * safe_inverse_scale(frame.entity_scale);
         let speed_mps = local.x.hypot(local.z);
-        let clip_direction =
-            Vec3::new(clip_velocity_mps.x, 0.0, clip_velocity_mps.y) / clip_speed_mps;
-        let (mut direction, mut goal_ratio) = (clip_direction, 1.0);
-        if let Some(stride_scale) = frame.recorded_stride_scale {
-            let shown_velocity_mps = clip_direction * (clip_speed_mps * stride_scale);
+        let clip_goes = frame.grounded && clip_speed_mps > 0.1;
+        let recorded_stride_scale = frame.recorded_stride_scale.filter(|_| clip_goes);
+        if frame.time_passes() {
+            // The way of a clip that hardly moves says nothing.
+            let weight = clip_speed_mps.smoothstep(settings.min_speed_mps, 1.0);
+            damp_spring(
+                &mut self.stride_turn_rad,
+                &mut self.stride_turn_velocity_per_sec,
+                recorded_stride_scale.map_or(0.0, |_| frame.way_off_rad * weight),
+                settings.turn_half_life_sec,
+                frame.delta_sec,
+            );
+        }
+        let way = Vec3::new(way.x, 0.0, way.y);
+        let clip_direction = Quat::from_axis_angle(Vec3::Y, -self.stride_turn_rad) * way;
+        let (mut turn_rad, mut goal_ratio) = (self.stride_turn_rad, 1.0);
+        if let Some(stride_scale) = recorded_stride_scale {
+            let shown_velocity_mps = way * (clip_speed_mps * stride_scale);
             goal_ratio = stride_scale * self.uphill_stride_ratio(frame, shown_velocity_mps);
-        } else if speed_mps >= settings.min_speed_mps && speed_mps > 0.0 {
+        } else if clip_goes && speed_mps >= settings.min_speed_mps {
             goal_ratio = speed_mps / clip_speed_mps;
-            direction = Vec3::new(local.x, 0.0, local.z) / speed_mps;
+            turn_rad += yaw_rad_of(local) - yaw_rad_of(way);
         }
         let goal_ratio = goal_ratio.clamp(settings.min_stride_ratio, settings.max_stride_ratio);
         let left = share_left(frame.delta_sec.max(0.0), settings.half_life_sec);
         self.stride_ratio = goal_ratio.lerp(self.stride_ratio, left);
-        let ratio = self.stride_ratio;
-        if (ratio - 1.0).abs() < 0.01 && direction.dot(clip_direction) > 0.9999 {
+        if (self.stride_ratio - 1.0).abs() < 0.01 && turn_rad.abs() < 0.01 {
             return;
         }
-        let hips_position = pose.model_position(hips);
+        // A leg that turns round its own hip joint keeps its knee as bent as recorded.
+        let turn = Quat::from_axis_angle(Vec3::Y, turn_rad);
         for leg in joints.legs.iter().flatten() {
-            let foot = pose.model_position(leg.foot);
-            let along_m = (foot - hips_position).dot(clip_direction);
-            let target = foot + (direction * ratio - clip_direction) * along_m;
+            let thigh = pose.model_position(leg.thigh);
+            let reach = pose.model_position(leg.foot) - thigh;
+            let longer_m = reach.dot(clip_direction) * (self.stride_ratio - 1.0);
+            let target = thigh + turn * (reach + clip_direction * longer_m);
             move_ankle(leg, target, pose);
         }
     }
