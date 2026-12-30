@@ -29,6 +29,7 @@ use crate::gpu_types::{
 };
 use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::passes::snow_mesh;
+use crate::probe_grids::AxisBox;
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, ReflectionProbe, RenderScene,
     SceneObject, ShadingOverride,
@@ -411,6 +412,8 @@ pub struct Instances {
     pub has_copies_with_shadows: bool,
     /// Of the drawn level of detail of each instance.
     pub vertex_counts: Vec<u32>,
+    /// Around each instance but the particles.
+    pub boxes: Vec<AxisBox>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
     pub has_kind: [bool; SurfaceKind::COUNT],
     pub singles: Vec<SingleDraw>,
@@ -468,6 +471,7 @@ impl Instances {
         let object_count = source.scene.objects.len();
         filler.instances.data.reserve(object_count);
         filler.instances.vertex_counts.reserve(object_count);
+        filler.instances.boxes.reserve(object_count);
         for object in &source.scene.objects {
             filler.add_object(object);
         }
@@ -865,6 +869,20 @@ impl Filler<'_> {
             flags |= INSTANCE_FLAG_DEFORMED;
         }
         instance.flags = flags;
+        let keeps_shape = flags & INSTANCE_FLAG_DEFORMED == 0
+            && drawn.group.is_none()
+            && object.bounds_radius_m.is_none();
+        let half_sides = if keeps_shape {
+            let model = Mat3::from_mat4(frame.model).abs();
+            let wind_m = bounds.radius_m - bounds.rest_radius_m;
+            model * part.half_sides + Vec3::splat(wind_m)
+        } else {
+            Vec3::splat(bounds.radius_m)
+        };
+        let axis_box = AxisBox {
+            center: bounds.center,
+            half_sides: half_sides.min(Vec3::splat(bounds.radius_m)),
+        };
 
         let instances = &mut self.instances;
         instances.triangle_count += u64::from(instance.index_count / 3) * u64::from(drawn.count);
@@ -898,6 +916,7 @@ impl Filler<'_> {
         }
         instances.data.push(instance);
         instances.vertex_counts.push(lod.vertex_count);
+        instances.boxes.push(axis_box);
         let is_single = draw.is_transparent
             || draw.is_face_part
             || draw.custom_shader.is_some()
@@ -1000,6 +1019,7 @@ mod tests {
                 material_index: 0,
                 center: Vec3::ZERO,
                 radius_m: 1.0,
+                half_sides: Vec3::ONE,
                 meters_per_uv: None,
             }
         };
