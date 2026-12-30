@@ -283,7 +283,7 @@ impl Gpu {
         }
     }
 
-    /// With where the graphics card stopped and what the driver knows of it.
+    /// With where the graphics card stopped and what the driver knows of it. Only for a device that is lost.
     fn explain_loss(&self, message: &str) -> Error {
         let place = self.pass_marks.as_ref().map(|marks| marks.describe());
         let details = place
@@ -323,8 +323,9 @@ impl Gpu {
         polled.map(drop).or_else(|error| {
             self.check()?;
             let error = error.message;
-            let message = format!("The graphics device did not answer: {error}");
-            Err(self.explain_loss(&message))
+            Err(unusable(format!(
+                "The graphics device did not answer: {error}"
+            )))
         })
     }
 

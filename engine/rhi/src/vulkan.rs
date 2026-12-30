@@ -192,7 +192,7 @@ fn text_of(text: &[c_char]) -> String {
     String::from_utf8_lossy(&bytes).trim().to_owned()
 }
 
-/// What the driver tells about a lost device. `None` where it tells nothing.
+/// What the driver tells about a device, which has to be lost. `None` where it tells nothing.
 pub fn describe_fault(device: &wgpu::Device) -> Option<String> {
     // SAFETY: asks a device that is lost, as Vulkan demands, first how much there is and then for that much. The lists
     // live until the end.
