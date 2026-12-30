@@ -198,6 +198,14 @@ impl MeshCache {
         })
     }
 
+    /// They can come back at any time.
+    pub fn free(&mut self, geometry: &mut Geometry, meshes: &[StringId]) {
+        let freed = meshes.iter().filter_map(|mesh| self.meshes.remove(mesh));
+        for uploaded in freed.filter_map(|cached| cached.uploaded) {
+            uploaded.places.free(geometry);
+        }
+    }
+
     /// Frees what no frame has drawn since the mark, apart from what `is_kept` names. Tells the materials of the
     /// others.
     pub fn free_unused(

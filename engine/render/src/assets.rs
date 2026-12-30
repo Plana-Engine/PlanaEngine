@@ -313,6 +313,10 @@ impl GpuAssets {
         index
     }
 
+    pub fn free_meshes(&mut self, meshes: &[StringId]) {
+        self.meshes.free(&mut self.geometry, meshes);
+    }
+
     /// `free_unused` frees what no frame draws from here on.
     pub fn mark_all_unused(&mut self) {
         self.use_mark += 1;

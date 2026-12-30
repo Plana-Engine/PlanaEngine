@@ -1,12 +1,29 @@
 //! Brings the parts of a large level into the world and parks them as the game goes, and loads their files ahead.
 
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::Duration;
+
+use log::{info, warn};
+use plana_asset::far_mesh::FarMeshOrder;
+use plana_core::asset_path::SCENE_SUFFIX;
+use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
+use plana_core::scene_files::read_scene;
+use plana_core::string_id::StringId;
+use plana_platform::disk::path_text;
+use plana_render_extract::FrameRequest;
+use plana_world::draw_pose::DrawnCamera;
 use plana_world::entity::EntityId;
 use plana_world::world::{ParkedEntities, World};
 use rustc_hash::FxHashSet;
 
 use super::Runtime;
+use super::content_check::load_beside;
 use super::frame::FrameSpan;
+use crate::asset_cooking::{CookProcess, find_cooker};
+use crate::config::GAME_MANIFEST;
+use crate::far_view::mesh_of;
 use crate::scene_assets::SceneAssets;
 use crate::streaming::{DividedLevel, FileNeed};
 
@@ -21,6 +38,16 @@ impl UnitAssets {
     pub fn iter(&self) -> impl Iterator<Item = &SceneAssets> {
         self.0.iter().flatten()
     }
+}
+
+/// What the engine does for the far view of the level.
+#[derive(Default)]
+pub(super) struct FarViewWork {
+    /// The keys of all meshes of the level when they were last ordered.
+    ordered: Vec<String>,
+    cooking: Option<CookProcess>,
+    /// Those that the last picture had or prepared.
+    meshes: FxHashSet<StringId>,
 }
 
 impl Runtime {
@@ -45,8 +72,135 @@ impl Runtime {
     /// Until the first tick is played the level can still be edited, so it is divided once more then.
     pub(super) fn divide_level(&mut self) {
         self.world.sync_transforms();
-        let level = DividedLevel::divide(&self.world, &self.assets);
+        let scene = self.scene.path_or_empty();
+        let (level, mut order) = DividedLevel::divide(&self.world, &self.assets, scene);
         self.world.set_resource(level);
+        if self.has_graphics() && self.far_view.ordered != order.all_keys {
+            self.far_view.ordered.clone_from(&order.all_keys);
+            self.keep_uncooked(&mut order);
+            self.order_far_meshes(order);
+        }
+    }
+
+    fn keep_uncooked(&self, order: &mut FarMeshOrder) {
+        order
+            .wanted
+            .retain(|(key, _)| self.assets.cooked_kind(key).is_none());
+    }
+
+    /// The far view fills in when they are there. A package has them all.
+    fn order_far_meshes(&mut self, mut order: FarMeshOrder) {
+        if order.wanted.is_empty() {
+            return;
+        }
+        let count = order.wanted.len();
+        let Some(cooker) = self.config.asset_cooker.clone().or_else(find_cooker) else {
+            warn!("{count} meshes of the far view are not cooked, and there is no cooker here");
+            return;
+        };
+        let manifest = self.files.resolve_mounted_write_path(GAME_MANIFEST);
+        let Some(cooked) = manifest.as_deref().and_then(Path::parent) else {
+            return;
+        };
+        self.find_meshes_of(&mut order);
+        info!("The far view of the level needs {count} more meshes");
+        self.far_view.cooking = CookProcess::start_far_meshes(&cooker, order, cooked)
+            .inspect_err(|error| warn!("The far view stays empty: {}", error.message))
+            .ok();
+    }
+
+    fn find_meshes_of(&self, order: &mut FarMeshOrder) {
+        let meshes = order.wanted.iter().flat_map(|(_, it)| &it.meshes);
+        let meshes: BTreeSet<_> = meshes.cloned().collect();
+        let files = meshes.into_iter().filter_map(|mesh| {
+            let file = self
+                .files
+                .find_loose_file(&self.assets.cooked_path(&mesh)?)?;
+            Some((mesh, path_text(&file)))
+        });
+        order.cooked_files = files.collect();
+    }
+
+    /// The merged meshes that the scene needs, as it was loaded into `world` alone.
+    pub(super) fn list_far_meshes(&self, world: &mut World, scene: &str) -> FarMeshOrder {
+        world.sync_transforms();
+        let (_, mut order) = DividedLevel::divide(world, &self.assets, scene);
+        self.find_meshes_of(&mut order);
+        order
+    }
+
+    /// Those of a scene that no manifest has.
+    pub(super) fn count_missing_far_meshes(&self, world: &mut World, scene: &str) -> usize {
+        let mut order = self.list_far_meshes(world, scene);
+        self.keep_uncooked(&mut order);
+        order.wanted.len()
+    }
+
+    /// For a package, which cannot make them itself: cooks the far views of all scenes of the game into the folder.
+    pub fn cook_far_views(&self, cooker: &Path, cooked_folder: &Path) -> Result<usize> {
+        let mut count = 0;
+        for scene in self.files.list_files("game://", SCENE_SUFFIX, true) {
+            let root = read_scene(&*self.files, &scene)?;
+            let mut world = load_beside(&self.world, &root).context(scene.clone())?;
+            let order = self.list_far_meshes(&mut world, &scene);
+            if order.wanted.is_empty() {
+                continue;
+            }
+            count += order.wanted.len();
+            let mut cooking = CookProcess::start_far_meshes(cooker, order, cooked_folder)?;
+            let report = loop {
+                match cooking.take_report() {
+                    Some(report) => break report,
+                    None => std::thread::sleep(Duration::from_millis(10)),
+                }
+            };
+            report.context(scene)?;
+        }
+        Ok(count)
+    }
+
+    pub(super) fn take_in_far_meshes(&mut self) {
+        let cooking = self.far_view.cooking.as_mut();
+        let Some(report) = cooking.and_then(CookProcess::take_report) else {
+            return;
+        };
+        self.far_view.cooking = None;
+        let loaded = report.and_then(|_| self.load_asset_manifest(GAME_MANIFEST));
+        match loaded {
+            Ok(()) => info!("The far view of the level is there"),
+            Err(error) => warn!("The far view stays empty: {}", error.message),
+        }
+    }
+
+    /// Adds to a request what stands in the picture for the parked parts of the level.
+    pub(super) fn add_far_view(&self, request: &mut FrameRequest) {
+        let level = self.divided_level();
+        if level.is_whole() {
+            return;
+        }
+        let viewer = self.viewer_camera();
+        let viewer = viewer.pose.as_ref().filter(|_| viewer.enabled);
+        let game_camera = || {
+            let camera = self.world.resource::<DrawnCamera>();
+            camera.map(|camera| camera.pose.position)
+        };
+        let viewer = viewer.map(|pose| pose.position).or_else(game_camera);
+        let far = level.show_far_view(viewer.unwrap_or_default());
+        let is_cooked = |mesh: &StringId| self.assets.cooked_kind(mesh.text()).is_some();
+        let objects = far.objects.into_iter();
+        let objects = objects.filter(|object| mesh_of(object).as_ref().is_some_and(is_cooked));
+        request.more_objects.extend(objects);
+        let coming = far.coming.into_iter().filter(is_cooked);
+        request.coming_meshes.extend(coming);
+    }
+
+    /// Lets go of the meshes of the last picture that this one has not and whose place in the level is far.
+    pub(super) fn drop_passed_far_meshes(&mut self, request: &mut FrameRequest) {
+        let drawn = request.more_objects.iter().filter_map(mesh_of);
+        let now: FxHashSet<_> = drawn.chain(request.coming_meshes.iter().copied()).collect();
+        let before = std::mem::replace(&mut self.far_view.meshes, now);
+        let gone = before.difference(&self.far_view.meshes).copied();
+        request.gone_meshes = gone.collect();
     }
 
     /// At the start of each tick in which time passes.

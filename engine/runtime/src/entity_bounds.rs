@@ -128,6 +128,12 @@ impl<'a> ThingMeasure<'a> {
         measured
     }
 
+    /// Along the axes of the mesh.
+    pub fn mesh_size(&mut self, path: &str) -> Option<DVec3> {
+        let bounds = self.mesh(path)?;
+        Some(bounds.max - bounds.min)
+    }
+
     fn collider(&mut self, collider: &Collider) -> Option<Bounds> {
         let half = match collider.shape {
             ColliderShapeKind::Box => collider.half_extents_m.as_dvec3(),

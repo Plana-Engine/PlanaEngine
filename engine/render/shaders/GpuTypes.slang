@@ -181,6 +181,7 @@ static const u32 InstanceFlagLightSource = 524288u;
 static const u32 InstanceFlagCasterNeedsFragment = 1048576u;
 static const u32 InstanceFlagAlphaMask = 2097152u;
 static const u32 InstanceFlagSnow = 4194304u; // the snow that lies on terrain
+static const u32 InstanceFlagStandsInWind = 8388608u; // its plants have no roots of their own to bend from
 
 static const u32 MaterialFlagAlphaMask = 1u;
 static const u32 MaterialFlagDoubleSided = 2u;

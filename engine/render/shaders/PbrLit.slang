@@ -103,7 +103,7 @@ PbrVertexOutput EvaluatePbrVertex(
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
     float HandednessSign = LocalTangent.w * ModelDirections.MirrorSign;
 
-    if (MovesInWind(Material)) {
+    if (MovesInWind(Instance, Material)) {
         const float HeightM = CameraRelativePosition.y - Root.Position.y;
         CameraRelativePosition.xyz = BendInWind(
             CameraRelativePosition.xyz, Root.Position, N, Material,
@@ -789,7 +789,7 @@ GroundRole GroundRoleOf(GpuInstanceData Instance, GpuMaterialData Material) {
     GroundRole Role;
     Role.IsSnow = (Instance.Flags & InstanceFlagSnow) != 0u;
     Role.KeepsSnow = Role.IsSnow || (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u;
-    Role.Sways = MovesInWind(Material);
+    Role.Sways = MovesInWind(Instance, Material);
     return Role;
 }
 

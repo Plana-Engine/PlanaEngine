@@ -203,6 +203,8 @@ pub struct SceneObject {
     pub character_id: Option<u64>,
     pub face: Option<FaceFrame>,
     pub coating: Coating,
+    /// Whatever its materials say.
+    pub stands_in_wind: bool,
 }
 
 impl SceneObject {
@@ -230,6 +232,7 @@ impl SceneObject {
             character_id: None,
             face: None,
             coating: Coating::default(),
+            stands_in_wind: false,
         }
     }
 
@@ -611,6 +614,8 @@ pub struct RenderScene {
     pub objects: Vec<SceneObject>,
     /// Meshes that may have to be there from one frame to the next, such as the pieces of a wall that can break.
     pub coming_meshes: BTreeSet<StringId>,
+    /// Meshes that the GPU need not keep. It keeps the others until the next scene.
+    pub gone_meshes: Vec<StringId>,
     /// The GPU keeps the places as long as someone holds them.
     pub mesh_copies: Vec<Arc<MeshCopies>>,
     pub local_lights: Vec<LocalLight>,
@@ -669,6 +674,7 @@ impl Default for RenderScene {
             toon: ToonSettings::default(),
             objects: Vec::new(),
             coming_meshes: BTreeSet::new(),
+            gone_meshes: Vec::new(),
             mesh_copies: Vec::new(),
             local_lights: Vec::new(),
             local_light_settings: LocalLightSettings::default(),

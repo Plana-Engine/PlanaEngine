@@ -8,7 +8,7 @@ use crate::format::{
     SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash, vertex_flag,
 };
 use bytemuck::{Pod, Zeroable};
-use meshoptimizer::{SIMPLIFY_VERTEX_LOCK, Stream};
+use meshoptimizer::{SIMPLIFY_ERROR_ABSOLUTE, SIMPLIFY_PRUNE, SIMPLIFY_VERTEX_LOCK, Stream};
 use plana_asset::mesh_codec::PackedList;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
@@ -72,6 +72,8 @@ pub struct RawMesh {
     pub submeshes: Vec<Submesh>,
     pub material_paths: Vec<String>,
     pub emission: MeshEmission,
+    /// It is never seen from much further or closer, so it gets no simplified levels.
+    pub is_for_one_distance: bool,
 }
 
 struct Bounds {
@@ -543,6 +545,68 @@ fn append_simplified_lods(
     Ok(())
 }
 
+/// As few triangles as leave the surface, its light and its texture no further than `allowed_m` from where they are. One
+/// unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish.
+pub fn simplify_to_error(
+    indices: &[u32],
+    vertices: &[RawVertex],
+    allowed_m: f32,
+    uv_size_m: f32,
+) -> Result<Vec<u32>> {
+    // A normal that turns by a right angle counts as much as a surface that is off by all that is allowed.
+    let normal = allowed_m * std::f32::consts::FRAC_1_SQRT_2;
+    let weights = [
+        normal, normal, normal, 0.0, 0.0, 0.0, 0.0, uv_size_m, uv_size_m,
+    ];
+    let floats = floats_of(vertices);
+    let attributes = &floats[std::mem::offset_of!(RawVertex, normal) / size_of::<f32>()..];
+    let mut simplified = vec![0; indices.len()];
+    let count = meshoptimizer::simplify_with_attributes(
+        &mut simplified,
+        indices,
+        indices.len(),
+        floats,
+        vertices.len(),
+        size_of::<RawVertex>(),
+        attributes,
+        size_of::<RawVertex>(),
+        &weights,
+        weights.len(),
+        None,
+        0,
+        allowed_m,
+        SIMPLIFY_ERROR_ABSOLUTE | SIMPLIFY_PRUNE,
+        None,
+    )
+    .map_err(not_optimized)?;
+    simplified.truncate(count);
+    Ok(simplified)
+}
+
+/// The rough shape in at most so many triangles, whatever that costs.
+pub fn simplify_to_count(
+    indices: &[u32],
+    vertices: &[RawVertex],
+    most_triangles: usize,
+) -> Result<Vec<u32>> {
+    let mut simplified = vec![0; indices.len()];
+    let count = meshoptimizer::simplify_sloppy(
+        &mut simplified,
+        indices,
+        indices.len(),
+        floats_of(vertices),
+        vertices.len(),
+        size_of::<RawVertex>(),
+        None,
+        3 * most_triangles,
+        1.0,
+        None,
+    )
+    .map_err(not_optimized)?;
+    simplified.truncate(count);
+    Ok(simplified)
+}
+
 /// The coarsest level's vertices come first, so a far character is deformed by its first vertices alone.
 fn coarsest_first_remap(
     submesh: &SubmeshRecord,
@@ -614,7 +678,7 @@ fn cook_submesh(
         ..LodSlice::default()
     };
     merged.indices.extend_from_slice(&lod0_indices);
-    if lod0_indices.len() >= MIN_INDICES_FOR_LODS {
+    if lod0_indices.len() >= MIN_INDICES_FOR_LODS && !mesh.is_for_one_distance {
         let kept = find_morphed_vertices(mesh, layout.morph_targets, &unique);
         append_simplified_lods(
             &lod0_indices,
