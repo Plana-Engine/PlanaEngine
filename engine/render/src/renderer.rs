@@ -31,6 +31,7 @@ use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::scene::RenderScene;
 use crate::settled_light::SettledLight;
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
+use crate::uploads::UploadPace;
 use crate::wind::BlowingWind;
 
 /// Rows from the top, 4 bytes for each pixel.
@@ -348,9 +349,9 @@ impl Renderer {
         let view = FrameView::new(scene, self.targets.size, None);
         let camera = view.camera;
         self.assets.free_meshes(&scene.gone_meshes);
-        let freed_indices = self
-            .assets
-            .begin_frame(&self.gpu, &scene.material_overrides);
+        let freed_indices =
+            self.assets
+                .begin_frame(&self.gpu, &scene.material_overrides, UploadPace::Loading);
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);
         }
@@ -393,7 +394,11 @@ impl Renderer {
         self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
         // wgpu keeps what is written until the next submit: that of the first picture would carry the whole scene.
         gpu.queue.submit([]);
-        Ok(!self.has_assets_left())
+        let has_all = !self.has_assets_left();
+        if has_all {
+            self.assets.leave_room(&self.gpu);
+        }
+        Ok(has_all)
     }
 
     /// The same for surface code by its content paths, so that nothing waits for it once it is drawn.

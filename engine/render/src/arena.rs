@@ -221,6 +221,18 @@ impl<T: NoUninit> Arena<T> {
         self.freed.push(range);
     }
 
+    /// Grows at once unless a quarter is free: a larger buffer takes the graphics driver milliseconds.
+    pub fn leave_room(&mut self, gpu: &Gpu) {
+        let capacity = Self::capacity(&self.buffer);
+        let is_roomy = self.ranges.used_end() <= capacity - capacity / 4;
+        if is_roomy || capacity >= Self::largest_capacity(gpu) {
+            return;
+        }
+        let started = self.growth.take();
+        let growth = started.unwrap_or_else(|| self.start_growth(gpu, 0));
+        self.grow(gpu, growth, u64::MAX);
+    }
+
     /// Returns what was freed since the last call. Others may get these places from now on.
     /// Nothing of the frame may be recorded yet, as the buffer may change.
     pub fn begin_frame(&mut self, gpu: &Gpu) -> Vec<Range<u32>> {

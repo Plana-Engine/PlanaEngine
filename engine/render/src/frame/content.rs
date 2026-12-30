@@ -20,6 +20,7 @@ use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::toon::ToonPasses;
 use crate::transparent_order::{TransparentRun, transparent_runs};
+use crate::uploads::UploadPace;
 
 /// One ray for each pixel is noise until the frames are blended.
 fn traces_shadows(scene: &RenderScene) -> bool {
@@ -152,7 +153,8 @@ impl Frame<'_> {
             rays_go_anywhere || traced.sun && environment.sun_intensity_below_clouds() > 0.0;
 
         let freed_indices = sections::time("render.gather.free_assets", || {
-            self.assets.begin_frame(self.gpu, &scene.material_overrides)
+            self.assets
+                .begin_frame(self.gpu, &scene.material_overrides, UploadPace::Playing)
         });
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);

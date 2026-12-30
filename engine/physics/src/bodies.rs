@@ -11,10 +11,10 @@ use plana_world::changes::{EntityBlock, SeenChanges};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
-use rapier3d_f64::prelude::{Real, 
+use rapier3d_f64::prelude::{
     ActiveEvents, CCDSolver, CoefficientCombineRule, ColliderBuilder, ColliderHandle,
     CollisionPipeline, Group, InteractionGroups, InteractionTestMode, PhysicsPipeline,
-    PhysicsWorld as RapierWorld, Pose, QueryFilter, RigidBodyActivation, RigidBodyBuilder,
+    PhysicsWorld as RapierWorld, Pose, QueryFilter, Real, RigidBodyActivation, RigidBodyBuilder,
     RigidBodyHandle, SharedShape, Vector,
 };
 

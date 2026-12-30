@@ -240,6 +240,14 @@ impl Geometry {
         self.indices.begin_frame(gpu)
     }
 
+    pub fn leave_room(&mut self, gpu: &Gpu) {
+        self.vertices.leave_room(gpu);
+        self.extra_vertices.leave_room(gpu);
+        self.skin_vertices.leave_room(gpu);
+        self.morph_deltas.leave_room(gpu);
+        self.indices.leave_room(gpu);
+    }
+
     pub fn builtin(&self, mesh: BuiltinMesh, winding: Winding) -> MeshPart {
         let part = self.builtin[mesh as usize];
         match winding {
