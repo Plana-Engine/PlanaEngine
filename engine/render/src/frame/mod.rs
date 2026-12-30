@@ -123,7 +123,7 @@ impl Frame<'_> {
             .ui
             .hides_scene(|texture| self.ui_textures.is_opaque(texture));
         let shows_scene = purpose != FramePurpose::Light && !ui_hides_scene;
-        let content = self.gather()?;
+        let content = self.gather(purpose != FramePurpose::Shown)?;
         let settles_light = match purpose {
             FramePurpose::Shown => false,
             FramePurpose::Settling | FramePurpose::Repeating => content.has_gi(),
@@ -133,7 +133,7 @@ impl Frame<'_> {
             && self.settled_light.frames == 0
             && let Some(rays) = &mut self.world.rays
         {
-            rays.probe_gi.gather_anew(self.scene);
+            rays.probe_gi.gather_anew(self.gpu, self.scene);
         }
         let mut shared = self.share(&content)?;
         self.lap("sky light");

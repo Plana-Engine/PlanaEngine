@@ -228,9 +228,8 @@ static const u32 GiRayGroupSize = 32u;
 static const u32 GiMaxRaysPerProbe = 256u;
 static const u32 GiIrradianceTexels = 8u;
 static const u32 GiDistanceTexels = 16u;
-static const u32 GiMaxVolumes = 8u;
-static const u32 GiMaxProbes = 16384u;
-static const u32 GiMaxProbesPerAxis = 64u;
+// A grid passes its light over to that of the next one within so many of its cells.
+static const f32 GiFadeCells = 2.0f;
 static const u32 GiAtlasProbesPerRow = 128u;
 
 static const u32 FogFlagXyJitter = 1u;
@@ -497,7 +496,7 @@ struct GpuSceneGlobals {
 
     u32 DecalCount = 0;
 
-    u32 GiVolumeCount = 0;
+    u32 GiGridCount = 0;
     f32 GiSurfaceBiasFraction = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
     Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
@@ -573,19 +572,27 @@ struct GpuSceneGlobals {
     Vec4 CloudTravelKm = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
-struct GpuGiVolume {
-    Vec4 Origin = {0.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 Spacing = {1.0f, 1.0f, 1.0f, 0.0f};
+// Light probes that move with the camera.
+struct GpuGiGrid {
+    Vec4 OriginAndSpacing = {0.0f, 0.0f, 0.0f, 1.0f}; // of the first probe
     UVec4 CountsAndFirst = {2u, 2u, 2u, 0u};
+    // The place of the first probe in memory. The others follow around the edge: a probe keeps its place
+    // while it stays. w: the rows of the atlases, which all grids share.
+    UVec4 WrapAndAtlasRows = {0u, 0u, 0u, 1u};
+};
+
+// A probe that gathers light in this frame.
+struct GpuGiProbeUpdate {
+    u32 Probe = 0;
+    // The share of its old light that it keeps; below 0 for one that just came in, whose memory is of another place.
+    f32 HistoryWeight = 0.0f;
 };
 
 struct GiPushConstants {
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     u32 TotalProbes = 0;
-    u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;
-    f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
     // Rays and the atlas hold light times this. The irradiance buffer holds it without, so it stays right when the
     // camera's exposure changes.

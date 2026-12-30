@@ -147,7 +147,7 @@ impl Renderer {
         self.timer.latest()
     }
 
-    /// Without it the scene has no traced shadows and no light from GI volumes.
+    /// Without it the scene has no traced shadows and no light from probes.
     pub fn traces_rays(&self) -> bool {
         self.gpu.ray_tracing == RayTracing::Supported
     }
@@ -162,7 +162,7 @@ impl Renderer {
         }
     }
 
-    /// Light and reflection probes start dark again, for a scene that may give its volumes and probes the ids of others.
+    /// Light and reflection probes start dark again, for a scene that may give its reflection probes the ids of others.
     pub fn forget_light_probes(&mut self) {
         if let Some(world) = &mut self.passes.world {
             if let Some(rays) = &mut world.rays {

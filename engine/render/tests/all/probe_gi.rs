@@ -11,13 +11,13 @@ use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_render::gi_volumes::{
-    GiVolumeLayout, MIN_CELL_SIZE_M, ProbeUpdate, count_settle_frames, history_weight_of_update,
-    round_rays_per_probe, select_gi_volumes,
+use plana_render::gpu_types::GI_MAX_RAYS_PER_PROBE;
+use plana_render::probe_grids::{
+    DueProbe, ProbeGrid, ProbeSchedule, ProbeUpdate, count_settle_frames, history_weight_of_update,
+    round_rays_per_probe,
 };
-use plana_render::gpu_types::{GI_MAX_PROBES_PER_AXIS, GI_MAX_RAYS_PER_PROBE, GI_MAX_VOLUMES};
 use plana_render::scene::{
-    BuiltinMesh, GiVolume, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
+    BuiltinMesh, GiGrid, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
     SceneObject, ShadingOverride, SpotLight,
 };
 use plana_render::settings::{
@@ -26,10 +26,9 @@ use plana_render::settings::{
 use plana_render::{Picture, Renderer};
 use tempfile::TempDir;
 
-use crate::is_near;
 use crate::pictures::{
-    MadeMaterial, assert_no_complaints, engine_and_game_assets, engine_assets, logged_with,
-    made_texture, mean_difference, open_renderer,
+    MadeMaterial, assert_no_complaints, engine_and_game_assets, engine_assets, made_texture,
+    mean_difference, open_renderer,
 };
 
 use crate::shader_files::paint;
@@ -38,49 +37,14 @@ const SIZE: (u32, u32) = (64, 48);
 const FRAMES_TO_SETTLE: u32 = 30;
 /// Of probes that keep as much of their old light as in games.
 const FRAMES_TO_SETTLE_IN_GAMES: u32 = 90;
+/// Of the probes around the camera.
+const FRAMES_AROUND: u32 = 100;
 
-fn volume(entity_id: u64, half_extents_m: Vec3, probe_spacing_m: f32) -> GiVolume {
-    GiVolume {
-        entity_id,
-        position: WorldPosition::default(),
-        half_extents_m,
-        probe_spacing_m,
-    }
-}
-
-#[test]
-fn a_probe_stands_in_the_middle_of_each_cell_of_about_the_spacing() {
-    let near = |value, expected| is_near(value, expected, 1e-4);
-    let room = GiVolumeLayout::new(Vec3::new(5.0, 1.5, 3.0), 1.0);
-    assert_eq!(room.probe_counts, [10, 3, 6]);
-    assert_eq!(room.probe_count(), 180);
-    assert!(near(room.probe_spacing_m.x, 1.0) && near(room.probe_spacing_m.y, 1.0));
-    assert!(near(room.first_probe_offset_m.x, -4.5) && near(room.first_probe_offset_m.y, -1.0));
-
-    let uneven = GiVolumeLayout::new(Vec3::splat(1.4), 1.0);
-    assert_eq!(uneven.probe_counts[0], 3);
-    assert!(near(uneven.probe_spacing_m.x, 2.8 / 3.0));
-    assert!(near(uneven.first_probe_offset_m.x, -1.4 + 1.4 / 3.0));
-
-    let thin = GiVolumeLayout::new(Vec3::new(0.1, 0.0, 100.0), 1.0);
-    assert_eq!(thin.probe_counts, [2, 2, GI_MAX_PROBES_PER_AXIS]);
-    assert!(near(thin.probe_spacing_m.x, 0.1) && near(thin.probe_spacing_m.y, MIN_CELL_SIZE_M));
-}
-
-#[test]
-fn the_smallest_volumes_get_probes_first_until_none_are_left() {
-    let mut volumes = vec![
-        volume(1, Vec3::new(10.0, 2.0, 10.0), 1.0),
-        volume(2, Vec3::new(2.0, 1.5, 2.0), 1.0),
-        volume(3, Vec3::new(4.0, 1.5, 4.0), 1.0),
-        volume(4, Vec3::new(2.0, 1.5, 2.0), 1.0),
-    ];
-    assert_eq!(select_gi_volumes(&volumes), [1, 3, 2, 0]);
-    volumes.insert(0, volume(5, Vec3::splat(2.0), 0.1));
-    assert_eq!(select_gi_volumes(&volumes), [2, 4, 3, 1]);
-    let many = vec![volume(9, Vec3::splat(1.0), 1.0); GI_MAX_VOLUMES as usize + 3];
-    assert_eq!(select_gi_volumes(&many).len(), GI_MAX_VOLUMES as usize);
-}
+/// Holds the room that the camera is in.
+pub const AROUND_ROOM: GiGrid = GiGrid {
+    probe_counts: [12, 10, 12],
+    spacing_m: 1.0,
+};
 
 #[test]
 fn probes_trace_whole_groups_of_rays() {
@@ -139,7 +103,7 @@ const LIT_ROOM_X: f64 = 0.0;
 const DARK_ROOM_X: f64 = 6.2;
 
 /// Two closed rooms beside each other, a lamp in the first one that shines on its floor, and a camera that looks at the
-/// ceiling, which only bounced light reaches. Only the room of the camera has probes, and they settle fast.
+/// ceiling, which only bounced light reaches. The probes settle fast.
 fn two_rooms(camera_x: f64) -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(camera_x, 1.0, 0.0);
@@ -170,16 +134,9 @@ fn two_rooms(camera_x: f64) -> RenderScene {
         volumetric_scale: 0.0,
         ..LocalLight::new(lamp, WorldPosition::new(0.0, 2.8, 0.0))
     }];
-    scene.gi_volumes = vec![room_volume(1, camera_x)];
+    scene.gi_grids = vec![AROUND_ROOM];
     scene.post_process.gi.history_weight = 0.9;
     scene
-}
-
-fn room_volume(entity_id: u64, room_x: f64) -> GiVolume {
-    GiVolume {
-        position: WorldPosition::new(room_x, 1.5, 0.0),
-        ..volume(entity_id, Vec3::new(3.0, 1.5, 3.0), 1.0)
-    }
 }
 
 fn with_probes_as_in_games(mut scene: RenderScene) -> RenderScene {
@@ -207,7 +164,6 @@ struct Rooms {
     assets: AssetManager,
     materials: Vec<Lease<Material>>,
     meshes: Vec<Lease<Mesh>>,
-    next_volume: u64,
 }
 
 impl Rooms {
@@ -222,7 +178,6 @@ impl Rooms {
             assets: engine_assets(),
             materials: Vec::new(),
             meshes: Vec::new(),
-            next_volume: 10,
         })
     }
 
@@ -255,11 +210,8 @@ impl Rooms {
         self.ceiling_luma_after(scene, FRAMES_TO_SETTLE)
     }
 
-    fn ceiling_luma_after(&mut self, mut scene: RenderScene, frames: u32) -> f64 {
-        for volume in &mut scene.gi_volumes {
-            volume.entity_id = self.next_volume;
-            self.next_volume += 1;
-        }
+    fn ceiling_luma_after(&mut self, scene: RenderScene, frames: u32) -> f64 {
+        self.renderer.forget_light_probes();
         mean_luma(&self.draw(&scene, frames))
     }
 }
@@ -269,11 +221,7 @@ fn bounced_light_fills_a_room_and_none_goes_through_its_wall() {
     let Some(mut rooms) = Rooms::open() else {
         return;
     };
-    let [mut without_gi, lit, dark] = [LIT_ROOM_X, LIT_ROOM_X, DARK_ROOM_X].map(|camera_x| {
-        let mut scene = two_rooms(camera_x);
-        scene.gi_volumes = vec![room_volume(1, LIT_ROOM_X), room_volume(2, DARK_ROOM_X)];
-        scene
-    });
+    let [mut without_gi, lit, dark] = [LIT_ROOM_X, LIT_ROOM_X, DARK_ROOM_X].map(two_rooms);
     without_gi.post_process.gi.enabled = false;
     let [off, lit, dark] = [without_gi, lit, dark].map(|scene| rooms.ceiling_luma(scene));
     println!("lit room without probes {off}, with {lit}, dark room {dark}");
@@ -439,7 +387,6 @@ fn toon_surfaces_get_the_light_of_their_own_room() {
     let [lit, dark] = [LIT_ROOM_X, DARK_ROOM_X].map(|camera_x| {
         [false, true].map(|gi_enabled| {
             let mut scene = two_rooms(camera_x);
-            scene.gi_volumes = vec![room_volume(1, LIT_ROOM_X), room_volume(2, DARK_ROOM_X)];
             scene.post_process.gi.enabled = gi_enabled;
             for object in &mut scene.objects {
                 object.shading = ShadingOverride::Toon;
@@ -602,8 +549,7 @@ fn a_rare_ray_to_a_tiny_bright_mesh_makes_no_flash() {
         let mut lamp = solid_box([0.4, 0.5, 0.3], [size_m; 3]);
         lamp.material = Some(StringId::new(&path));
         scene.objects.push(lamp);
-        scene.gi_volumes[0].entity_id = rooms.next_volume;
-        rooms.next_volume += 1;
+        rooms.renderer.forget_light_probes();
         rooms.draw(&scene, FRAMES_TO_SETTLE_IN_GAMES);
         let lumas: Vec<_> = (0..PICTURES)
             .map(|_| mean_luma(&rooms.draw(&scene, 5)))
@@ -626,7 +572,7 @@ fn probes_follow_light_that_changes_for_good() {
     // Frames until the ceiling has made nine tenths of the change to its new brightness.
     let mut frames_to_follow = |before: &RenderScene, after: &RenderScene| {
         let target = rooms.ceiling_luma_after(after.clone(), FRAMES_TO_SETTLE_IN_GAMES);
-        let start = mean_luma(&rooms.draw(before, FRAMES_TO_SETTLE_IN_GAMES));
+        let start = rooms.ceiling_luma_after(before.clone(), FRAMES_TO_SETTLE_IN_GAMES);
         assert!((target - start).abs() > 0.05, "{start} to {target}");
         let mut frames = 0;
         let mut luma = start;
@@ -801,10 +747,6 @@ fn the_edges_of_a_dark_closed_room_do_not_reflect_the_sky_outside() {
     let mut scene = two_rooms(DARK_ROOM_X);
     scene.local_lights.clear();
     scene.environment.sky_intensity = 50.0;
-    // The walls and the ceiling overlap, and a rare ray that starts right at an edge ends between them.
-    for volume in &mut scene.gi_volumes {
-        volume.half_extents_m += Vec3::splat(0.1);
-    }
     scene.camera.forward = Vec3::new(1.0, 0.6, 0.3).normalize();
     scene.camera.up = Vec3::Y;
     scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
@@ -816,19 +758,154 @@ fn the_edges_of_a_dark_closed_room_do_not_reflect_the_sky_outside() {
     assert_no_complaints();
 }
 
+/// Where each place in the memory of a grid stands in the world.
+fn places_in_world(grid: &ProbeGrid) -> Vec<[i64; 3]> {
+    let [x, y, z] = grid.probe_counts;
+    let wrap = grid.wrap();
+    (0..x * y * z)
+        .map(|slot| {
+            let slot = [slot % x, slot / x % y, slot / (x * y)];
+            let first = grid.first_probe();
+            let first = [first.x, first.y, first.z];
+            std::array::from_fn(|axis| {
+                let count = grid.probe_counts[axis];
+                let cell = (slot[axis] + count - wrap[axis]) % count;
+                let spacing_m = f64::from(grid.spacing_m);
+                ((first[axis] + f64::from(cell) * spacing_m) * 2.0).round() as i64
+            })
+        })
+        .collect()
+}
+
 #[test]
-fn a_volume_that_needs_too_many_probes_is_named_in_one_warning() {
+fn a_probe_around_the_camera_keeps_its_place_until_the_camera_has_left_it_behind() {
+    let start = WorldPosition::new(-3.2, 1.7, 40_000.4);
+    for (x, y, z) in [
+        (0.1, 0.0, 0.0),
+        (1.0, 0.0, -2.0),
+        (-7.0, 3.0, 5.0),
+        (900.0, 0.0, 0.0),
+    ] {
+        let moved = WorldPosition::new(start.x + x, start.y + y, start.z + z);
+        for grid in &GiGrid::OF_GAMES {
+            let [before, after] = [start, moved].map(|camera| ProbeGrid::around(camera, grid));
+            let entered: Vec<u32> = after.entered_since(&before).collect();
+            let (old, new) = (places_in_world(&before), places_in_world(&after));
+            let differs = (0..before.probe_count()).filter(|&i| old[i as usize] != new[i as usize]);
+            assert!(differs.eq(entered));
+        }
+    }
+}
+
+#[test]
+fn the_camera_stands_in_the_middle_of_its_grids() {
+    let camera = WorldPosition::new(12.3, -4.9, 7.0);
+    for grid in GiGrid::OF_GAMES.map(|grid| ProbeGrid::around(camera, &grid)) {
+        for axis in 0..3 {
+            let to_first = camera.offset_from(grid.first_probe())[axis] as f32;
+            let half = 0.5 * (grid.probe_counts[axis] - 1) as f32 * grid.spacing_m;
+            assert!((to_first - half).abs() <= 0.5001 * grid.spacing_m);
+        }
+    }
+}
+
+#[test]
+fn every_probe_gets_its_turn_those_in_view_sooner_and_new_ones_at_once() {
+    const PROBES: u32 = 460;
+    const BUDGET: u32 = 100;
+    let in_view = [(20..60).collect::<Vec<u32>>(), (200..300).collect()];
+    let mut schedule = ProbeSchedule::new(PROBES);
+    schedule.next_frame(&(0..PROBES).collect::<Vec<_>>(), &in_view, BUDGET);
+    assert_eq!(schedule.due().len() as u32, PROBES);
+    assert!(schedule.due().iter().all(|due| due.is_new));
+
+    let mut updates = vec![1; PROBES as usize];
+    for _ in 0..24 {
+        schedule.next_frame(&[], &in_view, BUDGET);
+        assert_eq!(schedule.due().len() as u32, BUDGET);
+        for due in schedule.due() {
+            assert!(!due.is_new);
+            assert_eq!(due.updates_before, updates[due.probe as usize]);
+            updates[due.probe as usize] += 1;
+        }
+    }
+    assert!(updates[20..60].iter().all(|&count| count == 25));
+    assert!(updates[200..300].iter().all(|&count| count >= 9));
+    assert!(updates.iter().all(|&count| count > 1));
+
+    let entered: Vec<u32> = (115..130).collect();
+    schedule.next_frame(&entered, &in_view, BUDGET);
+    let mut probes: Vec<u32> = schedule.due().iter().map(|due| due.probe).collect();
+    assert_eq!(probes[..15], entered[..]);
+    let new = |due: &&DueProbe| due.is_new && due.updates_before == 0;
+    assert_eq!(schedule.due().iter().filter(new).count(), 15);
+    probes.sort_unstable();
+    assert!(probes.windows(2).all(|pair| pair[0] < pair[1]));
+}
+
+fn with_grids_of_games(mut scene: RenderScene) -> RenderScene {
+    scene.gi_grids = GiGrid::OF_GAMES.to_vec();
+    scene
+}
+
+#[test]
+fn the_grids_of_games_light_a_room_as_one_around_it_does() {
     let Some(mut rooms) = Rooms::open() else {
         return;
     };
-    let mut warnings_with_spacing = |probe_spacing_m| {
-        let mut scene = two_rooms(LIT_ROOM_X);
-        scene.gi_volumes = vec![volume(1, Vec3::new(18.0, 1.5, 10.0), probe_spacing_m)];
-        rooms.draw(&scene, 3);
-        logged_with("The GI volume")
+    let [lit, dark] = [LIT_ROOM_X, DARK_ROOM_X].map(|camera_x| {
+        let one_grid = rooms.ceiling_luma(two_rooms(camera_x));
+        let of_games = with_grids_of_games(two_rooms(camera_x));
+        (one_grid, rooms.ceiling_luma_after(of_games, FRAMES_AROUND))
+    });
+    println!("one grid and those of games: lit room {lit:?}, dark room {dark:?}");
+    assert!(lit.1 > 0.05 && (lit.1 - lit.0).abs() < lit.0 * 0.15 && dark.1 < 0.01);
+    assert_no_complaints();
+}
+
+#[test]
+fn light_stays_while_the_camera_walks() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
     };
-    assert_eq!(warnings_with_spacing(0.5), [""; 0]);
-    let warnings = warnings_with_spacing(0.4);
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contains("16384"));
+    let at = |x: f64| {
+        let mut scene = with_grids_of_games(two_rooms(LIT_ROOM_X));
+        scene.camera.world_origin.x = x;
+        scene
+    };
+    rooms.renderer.forget_light_probes();
+    rooms.draw(&at(-2.4), FRAMES_AROUND);
+    for step in 0..24 {
+        rooms.draw(&at(-2.4 + 0.2 * f64::from(step)), 1);
+    }
+    let walked = rooms.draw(&at(2.4), 1);
+    rooms.renderer.forget_light_probes();
+    let settled = rooms.draw(&at(2.4), FRAMES_AROUND);
+    let (walked, settled) = (mean_luma(&walked), mean_luma(&settled));
+    println!("after a walk {walked}, settled {settled}");
+    assert!(settled > 0.05 && (walked - settled).abs() < settled * 0.1);
+    assert_no_complaints();
+}
+
+#[test]
+fn a_probe_that_comes_in_right_on_a_wall_darkens_nothing() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    // Probes stand at half meters, and so does the face of the wall.
+    let mut scene = with_grids_of_games(RenderScene::default());
+    scene.post_process.anti_aliasing = AntiAliasingMode::None;
+    scene.camera.forward = Vec3::new(1.0, 0.0, -1.0).normalize();
+    scene.objects = vec![
+        solid_box([0.0, -0.5, 0.0], [80.0, 1.0, 80.0]),
+        solid_box([3.0, 2.0, 0.0], [1.0, 4.0, 80.0]),
+    ];
+    rooms.renderer.forget_light_probes();
+    for step in 0..16 {
+        scene.camera.world_origin = WorldPosition::new(0.0, 1.6, 16.0 - 2.0 * f64::from(step));
+        let picture = rooms.draw(&scene, 1);
+        let is_black = |pixel: &[u8]| pixel[..3] == [0, 0, 0];
+        assert!(!picture.rgba8.chunks(4).any(is_black), "in frame {step}");
+    }
+    assert_no_complaints();
 }

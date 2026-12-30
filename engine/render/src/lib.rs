@@ -13,7 +13,7 @@ mod draw_lists;
 mod frame;
 mod frustum;
 mod geometry;
-pub mod gi_volumes;
+
 mod globals;
 pub mod gpu_types;
 mod grading_cube;
@@ -29,6 +29,7 @@ mod particle_slots;
 mod pass_set;
 mod passes;
 mod post_process;
+pub mod probe_grids;
 pub mod reflection_probes;
 mod renderer;
 pub mod scene;

@@ -14,6 +14,8 @@ struct GiLookupBindings {
 
 #include "ScreenSpace.slang"
 #include "ProbeGi.slang"
+#include "SkyLight.slang"
+#include "GiUnderSky.slang"
 
 // The alpha holds GiLight::ReflectedLuminance, which is above 0 inside a volume and 0 outside every one.
 [shader("fragment")]
@@ -31,6 +33,6 @@ float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
     const PrepassSurface Surface = PrepassSurface.Unpack(
         Pass.NormalRoughness.SampleLevel(Pass.NearestClamp, Uv, 0.0));
     const float3 N = normalize(Surface.Normal);
-    const GiLight Light = SampleGiLight(Globals, P, N, reflect(-V, N), V, length(P));
-    return float4(Light.Irradiance, Light.InVolume ? max(Light.ReflectedLuminance, 1e-4) : 0.0);
+    const GiLight Light = SampleGiLightUnderSky(Globals, P, N, reflect(-V, N), V);
+    return float4(Light.Irradiance, Light.IsInGrid() ? max(Light.ReflectedLuminance, 1e-4) : 0.0);
 }

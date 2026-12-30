@@ -591,12 +591,24 @@ pub struct ReflectionProbe {
     pub recapture_serial: u32,
 }
 
+/// Light probes around the camera, which move with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GiVolume {
-    pub entity_id: u64,
-    pub position: WorldPosition,
-    pub half_extents_m: Vec3,
-    pub probe_spacing_m: f32,
+pub struct GiGrid {
+    pub probe_counts: [u32; 3],
+    pub spacing_m: f32,
+}
+
+impl GiGrid {
+    /// Those that light a game, the finest first: from the room around the camera to 160 m away.
+    pub const OF_GAMES: [Self; 5] = {
+        const fn grid(spacing_m: f32) -> GiGrid {
+            GiGrid {
+                probe_counts: [20, 8, 20],
+                spacing_m,
+            }
+        }
+        [grid(1.0), grid(2.0), grid(4.0), grid(8.0), grid(16.0)]
+    };
 }
 
 /// Materials that are drawn in place of the files with these paths.
@@ -636,7 +648,8 @@ pub struct RenderScene {
     pub decals: Vec<Decal>,
     pub decal_settings: DecalSettings,
     pub reflection_probes: Vec<ReflectionProbe>,
-    pub gi_volumes: Vec<GiVolume>,
+    /// The finest first; light bounces only within them.
+    pub gi_grids: Vec<GiGrid>,
     pub poses: Option<Poses>,
     pub previous_poses: Option<Poses>,
     pub morph_channels: Vec<MorphWeight>,
@@ -696,7 +709,7 @@ impl Default for RenderScene {
             decals: Vec::new(),
             decal_settings: DecalSettings::default(),
             reflection_probes: Vec::new(),
-            gi_volumes: Vec::new(),
+            gi_grids: Vec::new(),
             poses: None,
             previous_poses: None,
             morph_channels: Vec::new(),

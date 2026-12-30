@@ -21,9 +21,8 @@ use plana_physics::terrain::{GroundCover, Terrain};
 use plana_render_extract::{Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
-    AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GiVolume, GlobalTransform,
-    Mesh, ParticleEffect, PointLight, RectLight, ReflectionProbe, Replicated, SequencePlayer,
-    SpotLight,
+    AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GlobalTransform, Mesh,
+    ParticleEffect, PointLight, RectLight, ReflectionProbe, Replicated, SequencePlayer, SpotLight,
 };
 use plana_world::entity::EntityId;
 use plana_world::links::{parse_link, visit_links};
@@ -548,7 +547,7 @@ impl Divider {
         let mut everywhere = FxHashSet::default();
         mark!(everywhere: Player, PlayerStart, Camera, SequencePlayer, NavigationSurface, Terrain, GroundCover,
             River, Sea, SeaShore, StillWater, Weather, Environment, DirectionalLight, SkyAtmosphere, SkyColors, Fog,
-            PostProcess, PostProcessVolume, GiVolume, ReflectionProbe);
+            PostProcess, PostProcessVolume, ReflectionProbe);
         local.retain(|&root| {
             !everywhere.contains(&root)
                 && !self.linked.contains(&root)

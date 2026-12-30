@@ -1,11 +1,10 @@
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::Vec3;
 use plana_render::scene::{
-    Decal as RenderDecal, GiVolume as RenderGiVolume, ReflectionProbe as RenderReflectionProbe,
-    RenderScene,
+    Decal as RenderDecal, ReflectionProbe as RenderReflectionProbe, RenderScene,
 };
 use plana_world::SystemParam;
-use plana_world::components::{Decal, GiVolume, GlobalTransform, ReflectionProbe};
+use plana_world::components::{Decal, GlobalTransform, ReflectionProbe};
 
 use crate::frame::{Frame, Shown, each_visible, has_volume};
 
@@ -13,7 +12,6 @@ use crate::frame::{Frame, Shown, each_visible, has_volume};
 pub(crate) struct DecalsAndProbes<'w> {
     decals: Shown<'w, Decal>,
     probes: Shown<'w, ReflectionProbe>,
-    volumes: Shown<'w, GiVolume>,
 }
 
 impl DecalsAndProbes<'_> {
@@ -35,16 +33,6 @@ impl DecalsAndProbes<'_> {
                     half_extents_m: probe.half_extents_m,
                     blend_distance_m: probe.blend_distance_m.max(0.0),
                     recapture_serial: probe.recapture_serial,
-                });
-            }
-        }
-        for (entity, place, volume) in each_visible!(self.volumes) {
-            if has_volume(volume.half_extents_m) && volume.probe_spacing_m > 0.0 {
-                scene.gi_volumes.push(RenderGiVolume {
-                    entity_id: entity.to_bits(),
-                    position: place.position,
-                    half_extents_m: volume.half_extents_m,
-                    probe_spacing_m: volume.probe_spacing_m,
                 });
             }
         }

@@ -3,8 +3,8 @@
 #include "SceneRays.slang"
 #include "SkyLight.slang"
 
-float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float SeenDistance) {
-    return BlendGiIrradiance(Globals, P, N, V, SeenDistance, SampleSkyIrradiance(Globals, N));
+float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, GiViewer Viewer) {
+    return BlendGiIrradiance(Globals, P, N, Viewer, SampleSkyIrradiance(Globals, N));
 }
 
 float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
@@ -69,7 +69,8 @@ bool IsTableThere() {
 }
 
 // LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
-float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, float TextureLod,
+// StartNormal is that of the surface which the ray starts on, or 0 in the air.
+float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, float3 StartNormal, float TextureLod,
                 uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare,
                 out bool OutBackFace) {
     if (!IsTableThere()) {
@@ -139,6 +140,6 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
 
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
-    float3 Indirect = SampleIndirectIrradiance(Globals, HitP, GeomN, V, HitDistance);
+    float3 Indirect = SampleIndirectIrradiance(Globals, HitP, GeomN, GiViewer(V, HitDistance, StartNormal));
     return Albedo * (Direct * (1.0 / Pi) + Indirect) + Emissive;
 }

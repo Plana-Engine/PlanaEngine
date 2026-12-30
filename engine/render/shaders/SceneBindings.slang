@@ -87,7 +87,7 @@ public struct SceneBindings {
     public StructuredBuffer<uint> DecalClusterGrid;
     public StructuredBuffer<uint> DecalClusterIndices;
     public StructuredBuffer<GpuReflectionProbe> ReflectionProbes;
-    public StructuredBuffer<GpuGiVolume> GiVolumes;
+    public StructuredBuffer<GpuGiGrid> GiGrids;
     public StructuredBuffer<GpuFogParams> FogParams;
     public StructuredBuffer<float> Exposure;
 };

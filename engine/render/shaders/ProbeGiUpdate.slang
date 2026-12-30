@@ -4,6 +4,7 @@ import SceneBindings;
 #include "ProbeGi.slang"
 
 struct ProbeGiUpdateBindings {
+    StructuredBuffer<GpuGiProbeUpdate> Update;
     StructuredBuffer<float4> Ray;
     RWStructuredBuffer<float4> GiIrradiance;
     RWStructuredBuffer<float2> GiDistance;
@@ -97,8 +98,9 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
     float3 New = WeightSum > 0.0 ? Sum / (WeightSum * Push.Exposure) : float3(0.0, 0.0, 0.0);
 
     GpuSceneGlobals Globals = LoadGlobals();
-    uint Probe = GiTracedProbe(Push, Slot);
-    float4 State = LoadGiProbeState(Globals, Probe);
+    const GpuGiProbeUpdate Update = Pass.Update[Slot];
+    const uint Probe = Update.Probe;
+    float4 State = GiProbeStateBefore(Globals, Update);
     uint Texel = Probe * GiIrradianceTexels * GiIrradianceTexels + LocalId.y * GiIrradianceTexels + LocalId.x;
     const float4 Stored = Pass.GiIrradiance[Texel];
     RecentLight Recent = RecentLight(MaxComponent(New), 0.0);
@@ -107,7 +109,7 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
         Recent = RecentLight.Unpack(Stored.a);
         Recent.Add(MaxComponent(New));
         const float Change = LightChange(Recent, Stored.rgb);
-        Hysteresis = lerp(Push.HistoryWeight, min(Push.HistoryWeight, Push.FastHistoryWeight), Change);
+        Hysteresis = lerp(Update.HistoryWeight, min(Update.HistoryWeight, Push.FastHistoryWeight), Change);
         // The change itself was part of the variance; without it the probe follows the rest of the way as fast.
         Recent.Variance *= 1.0 - 0.6 * Change;
     }
@@ -125,11 +127,12 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
     LoadSharedRays(Slot, LocalIndex, GiDistanceTexels * GiDistanceTexels);
 
     GpuSceneGlobals Globals = LoadGlobals();
-    uint Probe = GiTracedProbe(Push, Slot);
-    GpuGiVolume Volume;
-    uint3 Grid;
-    FindGiProbe(Globals, Probe, Volume, Grid);
-    float MaxDistance = 1.5 * length(Volume.Spacing.xyz);
+    const GpuGiProbeUpdate Update = Pass.Update[Slot];
+    const uint Probe = Update.Probe;
+    GpuGiGrid Grid;
+    uint3 Place;
+    FindGiProbe(Globals, Probe, Grid, Place);
+    float MaxDistance = 1.5 * sqrt(3.0) * Grid.OriginAndSpacing.w;
 
     float3 TexelDirection = GiTexelDirection(LocalId.xy, GiDistanceTexels);
     float2 Sum = float2(0.0, 0.0);
@@ -149,10 +152,10 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
     }
     float2 New = WeightSum > 0.0 ? Sum / WeightSum : float2(MaxDistance, MaxDistance * MaxDistance);
 
-    float4 State = LoadGiProbeState(Globals, Probe);
+    float4 State = GiProbeStateBefore(Globals, Update);
     uint Texel = Probe * GiDistanceTexels * GiDistanceTexels + LocalId.y * GiDistanceTexels + LocalId.x;
     float2 Old = Pass.GiDistance[Texel];
-    float Hysteresis = State.w < 0.5 ? 0.0 : Push.HistoryWeight;
+    float Hysteresis = State.w < 0.5 ? 0.0 : Update.HistoryWeight;
     Pass.GiDistance[Texel] = lerp(New, Old, Hysteresis);
 }
 
@@ -164,10 +167,11 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
         return;
     }
     GpuSceneGlobals Globals = LoadGlobals();
-    uint Probe = GiTracedProbe(Push, Slot);
-    GpuGiVolume Volume;
-    uint3 Grid;
-    if (!FindGiProbe(Globals, Probe, Volume, Grid)) {
+    const GpuGiProbeUpdate Update = Pass.Update[Slot];
+    const uint Probe = Update.Probe;
+    GpuGiGrid Grid;
+    uint3 Place;
+    if (!FindGiProbe(Globals, Probe, Grid, Place)) {
         return;
     }
 
@@ -192,16 +196,16 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
         }
     }
 
-    float4 State = Pass.ProbeState[Probe];
+    const float4 State = Update.HistoryWeight < 0.0 ? float4(0.0, 0.0, 0.0, 0.0) : Pass.ProbeState[Probe];
     float3 Offset = State.xyz;
-    float MinFrontDistance = 0.2 * GiMinSpacing(Volume);
+    float MinFrontDistance = 0.2 * Grid.OriginAndSpacing.w;
     bool InsideWall = float(BackFaceCount) > GiBackFaceShare * float(Push.RaysPerProbe);
     if (InsideWall) {
         Offset += ClosestBackDirection * (ClosestBackDistance + 0.5 * MinFrontDistance);
     } else if (ClosestFrontDistance < MinFrontDistance) {
         Offset -= ClosestFrontDirection * (MinFrontDistance - ClosestFrontDistance);
     }
-    float3 MaxOffset = 0.45 * Volume.Spacing.xyz;
+    float3 MaxOffset = 0.45 * Grid.OriginAndSpacing.w;
     Offset = clamp(Offset, -MaxOffset, MaxOffset);
     Pass.ProbeState[Probe] =
         float4(Offset, InsideWall ? 0.0 : 1.0);
