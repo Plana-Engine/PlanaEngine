@@ -239,6 +239,7 @@ fn locomotion_to_json(run: &AnimatorRuntime) -> Json {
         "right_foot_locked": right.phase == FootPhase::Locked,
         "lean_rad": vec2(locomotion.lean_rad),
         "stride_ratio": locomotion.stride_ratio,
+        "stride_turn_rad": locomotion.stride_turn_rad,
         "velocity_mps": vec3(locomotion.last_velocity_mps.unwrap_or_default()),
     }
 }

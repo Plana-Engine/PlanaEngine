@@ -334,7 +334,12 @@ impl Mover<'_> {
         (self.simulation).edit_character(entity, |character| character.presence = Presence::Walks);
         let start = self.simulation.characters[&entity].position;
 
-        let footing = self.ride_ground(runtime, direction);
+        // A clip that brakes still walks on after the stick is let go.
+        let way = match intent.root_motion {
+            Some((displacement_m, _)) if input_share <= 0.0 => displacement_m,
+            _ => direction,
+        };
+        let footing = self.ride_ground(runtime, way);
         let has_support = footing.support.is_some();
         runtime.coyote_remaining_sec = if has_support {
             self.movement.coyote_time_sec
@@ -372,7 +377,7 @@ impl Mover<'_> {
 
         let end = self.simulation.characters[&entity].position;
         let moved_mps = end.offset_from(start).as_vec3() * (1.0 / self.delta_sec);
-        let result = self.settle(&departure, moved_mps, footing.support, direction);
+        let result = self.settle(&departure, moved_mps, footing.support, way);
         store_results(runtime, &result);
         // Looked at only while it does not get ahead: a look costs time.
         let gets_ahead = runtime.speed_over_ground_mps > 0.5 * input.move_speed_mps * input_share;

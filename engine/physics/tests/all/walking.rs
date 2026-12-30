@@ -165,6 +165,46 @@ fn a_character_climbs_a_step_evenly_and_no_faster_than_it_walks() {
 }
 
 #[test]
+fn a_character_climbs_stairs_as_fast_as_it_walks() {
+    for speed_mps in [1.5_f32, 3.7] {
+        let mut walk = Walk::new();
+        stairs(&mut walk.stage);
+        walk.stage.place_character(walk.walker, [0.0, 0.0, -4.0]);
+        walk.walk(0.0, -1.0, speed_mps);
+        while walk.height_m() < 0.1 {
+            walk.step(1);
+        }
+        let (start, mut ticks) = (walk.stage.position(walk.walker).z, 0.0);
+        while walk.height_m() < 1.1 {
+            walk.step(1);
+            ticks += 1.0;
+        }
+        let climbed_m = walk.stage.position(walk.walker).z - start;
+        assert_near(climbed_m * 60.0 / ticks, speed_mps.into(), 0.05);
+    }
+}
+
+#[test]
+fn a_clip_that_brakes_on_stairs_moves_the_character_only_ahead() {
+    for walked_ticks in 90..110 {
+        let mut walk = Walk::new();
+        stairs(&mut walk.stage);
+        walk.stage.place_character(walk.walker, [0.0, 0.0, -4.0]);
+        walk.walk(0.0, -1.0, 1.5);
+        walk.step(walked_ticks);
+        walk.walk(0.0, 0.0, 1.5);
+        let mut furthest = walk.stage.position(walk.walker).z;
+        for tick in 0..30_u8 {
+            walk.send_root_motion([0.0, 0.0, 1.5 - 0.05 * f32::from(tick)]);
+            walk.step(1);
+            let at = walk.stage.position(walk.walker).z;
+            furthest = furthest.max(at);
+            assert!(at > furthest - 0.02, "{} m back", furthest - at);
+        }
+    }
+}
+
+#[test]
 fn a_standing_character_that_sways_against_a_step_does_not_climb_it() {
     let mut walk = Walk::new();
     walk.stage.spawn([0.0, 0.2, -2.4], box_of([2.0, 0.2, 2.0]));

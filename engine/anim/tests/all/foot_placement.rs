@@ -157,3 +157,41 @@ fn a_foot_on_a_slope_gets_its_normal_as_the_turned_character_sees_it() {
         assert!((normal - expected).length() < 1e-5, "{normal:?}");
     }
 }
+
+#[test]
+fn a_foot_over_the_end_of_a_slope_lies_across_the_edge() {
+    let rise = 0.5_f32;
+    let foot_run = |edge_z: f64| {
+        let ground = |origin: WorldPosition, _| {
+            let is_flat = origin.z < edge_z;
+            let y = if is_flat {
+                0.0
+            } else {
+                (edge_z - origin.z) * f64::from(rise)
+            };
+            Some(GroundHit {
+                position: WorldPosition { y, ..origin },
+                normal: if is_flat {
+                    Vec3::Y
+                } else {
+                    Vec3::new(0.0, 1.0, rise).normalize()
+                },
+            })
+        };
+        let character = ShownCharacter {
+            transform: &Transform::default(),
+            avatar: None,
+            model_matrices: &[],
+            input: Some(&LocomotionInputRuntime::default()),
+            only_seen_small: false,
+        };
+        let mut run = FootPlacementRuntime::default();
+        let settings = FootPlacementSettings::DEFAULT;
+        update_foot_placement(&settings, &character, TICK_SEC, ground, &mut run);
+        let normal = run.left_foot_model_normal;
+        normal.z / normal.y
+    };
+    assert_near(foot_run(-1.0), rise, 1e-4);
+    assert_near(foot_run(-0.075), rise * 0.5, 1e-3);
+    assert_near(foot_run(1.0), 0.0, 1e-4);
+}

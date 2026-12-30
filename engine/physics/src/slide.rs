@@ -97,6 +97,18 @@ impl Slider<'_> {
                 touched.clear();
                 continue;
             }
+            let level = Vector::new(wanted.x, 0.0, wanted.z);
+            if climbs.is_some()
+                && !is_steep
+                && touched.is_empty()
+                && level.dot(hit.normal1) < 0.0
+                && self.is_step_edge(collider, &hit)
+            {
+                // The round foot rolls up over the edge of a step without losing way: only a slope costs some.
+                rest = level + Vector::Y * (NUDGE_M - level.dot(hit.normal1) / hit.normal1.y);
+                touched.push(hit.normal1);
+                continue;
+            }
             touched.push(hit.normal1);
             if is_steep {
                 // Along a wall, not up.
@@ -151,6 +163,12 @@ impl Slider<'_> {
         })
     }
 
+    fn is_step_edge(&self, collider: ColliderHandle, hit: &ShapeCastHit) -> bool {
+        const FLATTER_ON_TOP: Real = 0.01;
+        flatness_over_edge(&self.bodies.colliders[collider], hit.witness1, hit.normal1)
+            .is_some_and(|flatness| flatness > hit.normal1.y + FLATTER_ON_TOP)
+    }
+
     /// Rapier finds how deep two shapes overlap slowly and roughly when one is round, and asks for it at every triangle
     /// under the feet. The line in the middle of the capsule, kept a radius away, moves the same and never overlaps.
     ///
@@ -195,6 +213,11 @@ pub(crate) fn is_edge_flat(
     normal: Vector,
     steepest: Real,
 ) -> bool {
+    flatness_over_edge(ground, contact, normal).is_some_and(|flatness| flatness >= steepest)
+}
+
+/// As the height of its normal.
+fn flatness_over_edge(ground: &Collider, contact: Vector, normal: Vector) -> Option<Real> {
     const ABOVE_M: Real = 0.05;
     const INWARD_M: Real = 0.01;
     let outward = Vector::new(normal.x, 0.0, normal.z).normalize_or_zero();
@@ -205,7 +228,7 @@ pub(crate) fn is_edge_flat(
     let shape = ground.shape();
     shape
         .cast_ray_and_get_normal(ground.position(), &above, ABOVE_M * 2.0, true)
-        .is_some_and(|hit| hit.normal.y >= steepest)
+        .map(|hit| hit.normal.y)
 }
 
 /// The displacement closest to the wanted one that goes into none of the surfaces with these normals, but so far off each.

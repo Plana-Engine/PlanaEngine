@@ -30,8 +30,6 @@ pub enum EndGoal {
     /// Turns along with the limb.
     Follow,
     Rotation(Quat),
-    /// Keeps its animated rotation, tilted until its up axis follows this normal.
-    TiltTo(Vec3),
 }
 
 /// The positions are in the space of the model.
@@ -92,7 +90,6 @@ pub fn solve_two_bone_ik(ik: &TwoBoneIk, pose: &mut PoseEdit) {
     if ik.weight <= MIN_WEIGHT || shortest.min(posed_distance).min(target_distance) <= MIN_LENGTH {
         return;
     }
-    let animated_end_rotation = pose.model_rotation(ik.end);
     let min_reach = (limb.upper_length - limb.lower_length).abs() + 1e-3;
     let max_reach = min_reach.max(limb.upper_length + limb.lower_length - 1e-3);
     let reached_distance = target_distance.clamp(min_reach, max_reach);
@@ -122,7 +119,6 @@ pub fn solve_two_bone_ik(ik: &TwoBoneIk, pose: &mut PoseEdit) {
     let end_rotation = match ik.end_goal {
         EndGoal::Follow => return,
         EndGoal::Rotation(rotation) => rotation,
-        EndGoal::TiltTo(normal) => (tilt_toward(normal) * animated_end_rotation).normalize(),
     };
     let local_rotation = pose.to_local_rotation(ik.end, end_rotation);
     pose.blend_local_rotation(ik.end, local_rotation, ik.weight);
@@ -180,7 +176,8 @@ fn pole_twist(upper: Vec3, pole: Vec3, to_target: Vec3) -> Quat {
     Quat::from_axis_angle(to_target, twist_rad * share)
 }
 
-fn tilt_toward(normal: Vec3) -> Quat {
+/// Turns what stands upright until its up axis follows this normal.
+pub(crate) fn tilt_toward(normal: Vec3) -> Quat {
     const MAX_TILT_RAD: f32 = 0.610_865;
     let length_squared = normal.dot(normal);
     if length_squared <= 1e-6 {

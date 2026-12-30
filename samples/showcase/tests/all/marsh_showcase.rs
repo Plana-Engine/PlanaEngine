@@ -21,7 +21,13 @@ const REEDS: (f64, f64) = (0.0, -9.0);
 fn start_at((x, z): (f64, f64)) -> OnFoot {
     static COOKED: Once = Once::new();
     COOKED.call_once(|| {
-        plana_playtest::cook_files_of("showcase", &["terrains/marsh.terrain.json"]);
+        // Without their meshes the stump and the trunk collide as boxes, wider than they look.
+        let colliders = [
+            "terrains/marsh.terrain.json",
+            "models/marsh_showcase/tree_stump_01/tree_stump_01.gltf",
+            "models/marsh_showcase/dead_tree_trunk_02/dead_tree_trunk_02.gltf",
+        ];
+        plana_playtest::cook_files_of("showcase", &colliders);
     });
     let mut play = OnFoot::start("marsh");
     play.move_character(WorldPosition::new(x, 1.5, z));
@@ -57,19 +63,22 @@ fn has_heard(heard: &[String], sound: &str) -> bool {
 
 #[test]
 fn feet_leave_prints_in_the_snow_left_and_right_in_turn() {
-    let mut play = start_at(SNOW);
-    let before = prints(&play).len();
-    let heard = walk(&mut play, 3 * SEC);
-    let prints = prints(&play);
-    let steps = &prints[before..];
-    assert!(steps.len() >= 5, "{} steps", steps.len());
-    for pair in steps.windows(2) {
-        assert_ne!(pair[0].shape, pair[1].shape);
-        assert!(pair[1].snow_depth_m > 0.03, "{:?}", pair[1]);
+    // On the uneven ground of the second place the first push slides the foot back.
+    for place in [SNOW, (-1.705, 8.0)] {
+        let mut play = start_at(place);
+        let before = prints(&play).len();
+        let heard = walk(&mut play, 3 * SEC);
+        let prints = prints(&play);
+        let steps = &prints[before..];
+        assert!(steps.len() >= 5, "{} steps", steps.len());
+        for pair in steps.windows(2) {
+            assert_ne!(pair[0].shape, pair[1].shape);
+            assert!(pair[1].snow_depth_m > 0.03, "{:?}", pair[1]);
+        }
+        assert!(has_heard(&heard, "snow_step"), "{heard:?}");
+        let coating = marks(&play).coating_of(play.character()).unwrap();
+        assert!(coating.snow > 0.3 && coating.mud < 0.1, "{coating:?}");
     }
-    assert!(has_heard(&heard, "snow_step"), "{heard:?}");
-    let coating = marks(&play).coating_of(play.character()).unwrap();
-    assert!(coating.snow > 0.3 && coating.mud < 0.1, "{coating:?}");
 }
 
 #[test]

@@ -62,11 +62,11 @@ pub fn update_foot_placement(
             && input.on_ground
             && input.locomotion_speed_mps < settings.max_speed_mps
     };
+    let feet = animated_feet(character);
     let Some(input) = character.input.filter(stands_on_ground) else {
-        blend_out(settings, delta_sec, run);
+        blend_out(settings, delta_sec, feet, run);
         return;
     };
-    let feet = animated_feet(character);
     let mut prober = GroundProber {
         settings,
         transform: character.transform,
@@ -93,6 +93,8 @@ pub fn update_foot_placement(
         return;
     }
 
+    // Rough ground tilts the foot softly.
+    const TILT_PER_SEC: f32 = 15.0;
     let scale_y = character.transform.scale.y.abs().max(0.01);
     let [left, right] = grounds.map(Option::unwrap_or_default);
     let lowest_m = left.height_m.min(right.height_m).min(0.0);
@@ -103,16 +105,31 @@ pub fn update_foot_placement(
         |foot: Vec3, ground: FootGround| Vec3::new(foot.x, ground.height_m / scale_y, foot.z);
     run.left_foot_ground_model_m = on_ground(feet[0], left);
     run.right_foot_ground_model_m = on_ground(feet[1], right);
-    run.left_foot_model_normal = left.normal;
-    run.right_foot_model_normal = right.normal;
+    let tilt_share = if run.active {
+        smoothing_blend(TILT_PER_SEC, delta_sec)
+    } else {
+        1.0
+    };
+    let tilted = |from: Vec3, ground: FootGround| {
+        safe_normalize(from.lerp(ground.normal, tilt_share), Vec3::Y)
+    };
+    run.left_foot_model_normal = tilted(run.left_foot_model_normal, left);
+    run.right_foot_model_normal = tilted(run.right_foot_model_normal, right);
     run.active = true;
     run.weight = run.weight.lerp(1.0, alpha);
 }
 
-fn blend_out(settings: &FootPlacementSettings, delta_sec: f32, run: &mut FootPlacementRuntime) {
+fn blend_out(
+    settings: &FootPlacementSettings,
+    delta_sec: f32,
+    feet: [Vec3; 2],
+    run: &mut FootPlacementRuntime,
+) {
     let alpha = (delta_sec * settings.blend_out_per_sec).min(1.0);
     run.weight = run.weight.lerp(0.0, alpha);
     run.pelvis_height_offset_m = run.pelvis_height_offset_m.lerp(0.0, alpha);
+    run.left_foot_ground_model_m = feet[0].with_y(run.left_foot_ground_model_m.y);
+    run.right_foot_ground_model_m = feet[1].with_y(run.right_foot_ground_model_m.y);
     if run.weight < 1e-3 {
         run.active = false;
     }
@@ -153,9 +170,18 @@ impl Default for FootGround {
 }
 
 impl FootGround {
+    fn is_walkable(&self) -> bool {
+        self.normal.y > 0.6
+    }
+
     fn is_flat(&self) -> bool {
         self.normal.y > 0.98
     }
+}
+
+/// How much the ground rises over a level way along the plane of this normal.
+pub(crate) fn rise_along_slope_m(normal: Vec3, way: Vec3) -> f32 {
+    -(normal.x * way.x + normal.z * way.z) / normal.y.max(0.1)
 }
 
 struct GroundProber<'a, Probe> {
@@ -182,7 +208,8 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         })
     }
 
-    /// A foot at the edge of a step stands on what its toes, or the place it swings to, will meet.
+    /// A foot at the edge of a step stands on what its toes, or the place it swings to, will meet. Where a slope begins or
+    /// ends, the foot lies across the edge.
     fn raised_to_toes(
         &mut self,
         ground: FootGround,
@@ -192,20 +219,31 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         const TOE_AHEAD_M: f32 = 0.15;
         const SWING_LOOKAHEAD_SEC: f32 = 0.12;
         const MAX_SWING_AHEAD_M: f32 = 0.45;
-        if !ground.is_flat() {
+        let to_toes = Vec3::NEG_Z * TOE_AHEAD_M;
+        let Some(at_toes) = self
+            .ground_at(foot + to_toes)
+            .filter(FootGround::is_walkable)
+        else {
             return ground;
+        };
+        let step_m =
+            at_toes.height_m - ground.height_m - rise_along_slope_m(ground.normal, to_toes);
+        if !ground.is_flat() || !at_toes.is_flat() {
+            let tilt = to_toes * (step_m / to_toes.length_squared() * ground.normal.y);
+            let normal = safe_normalize(ground.normal - tilt, Vec3::Y);
+            return FootGround { normal, ..ground };
         }
         let swing_m =
             Vec3::new(foot_velocity_mps.x, 0.0, foot_velocity_mps.z) * SWING_LOOKAHEAD_SEC;
         let swing_m = swing_m * (MAX_SWING_AHEAD_M / swing_m.length().max(1e-4)).min(1.0);
-        let toes = foot + Vec3::NEG_Z * TOE_AHEAD_M;
-        let height_m = [toes, toes + swing_m]
-            .into_iter()
-            .filter_map(|place| self.ground_at(place))
+        let way = to_toes + swing_m;
+        let swing_step_m = self
+            .ground_at(foot + way)
             .filter(FootGround::is_flat)
-            .fold(ground.height_m, |height_m, ahead| {
-                height_m.max(ahead.height_m)
+            .map_or(0.0, |ahead| {
+                ahead.height_m - ground.height_m - rise_along_slope_m(ground.normal, way)
             });
+        let height_m = ground.height_m + step_m.max(swing_step_m).max(0.0);
         FootGround { height_m, ..ground }
     }
 }
