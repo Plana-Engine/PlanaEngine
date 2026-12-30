@@ -69,6 +69,8 @@ pub struct DatabaseFrame {
     pub end_speed_mps: f32,
     /// Clip time left after this frame, up to the last frame in the database.
     pub remaining_sec: f32,
+    /// How far the clip still goes.
+    pub way_left_m: f32,
     pub activity: Activity,
 }
 
@@ -175,6 +177,7 @@ impl MotionDatabase {
         let running = label_running(track);
         let stands = track.feet.each_ref().map(|foot| label_standing(foot));
         let activities = label_activities(&track.roots, SAMPLE_RATE_HZ, rules);
+        let end_m = track.roots[track.roots.len() - 1].position_m;
         for sample in 0..track.hips.len() - horizon {
             let last_stretch_m = track.roots[sample + horizon].position_m
                 - track.roots[sample + last_stretch_start].position_m;
@@ -186,6 +189,7 @@ impl MotionDatabase {
                 end_speed_mps: Vec2::new(last_stretch_m.x, last_stretch_m.z).length()
                     / last_stretch_sec.max(1e-3),
                 remaining_sec: 0.0,
+                way_left_m: end_m.distance(track.roots[sample].position_m),
                 activity: activities[sample],
             });
             self.features.push(track.features(sample, SAMPLE_RATE_HZ));

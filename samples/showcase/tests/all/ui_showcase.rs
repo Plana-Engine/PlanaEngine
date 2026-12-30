@@ -16,7 +16,7 @@ use showcase::ui_showcase::schedule_view_model::ScheduleViewModel;
 use showcase::ui_showcase::settings_form_view_model::SettingsViewModel;
 use showcase::ui_showcase::storage_view_model::StorageViewModel;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
-use showcase::ui_showcase::workbench_view_3d::BenchLight;
+use showcase::ui_showcase::workbench_stage::BenchLight;
 use showcase::ui_showcase::workbench_view_model::{BenchPartViewModel, WorkbenchViewModel};
 
 use crate::{Level, row};

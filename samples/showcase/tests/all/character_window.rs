@@ -5,7 +5,7 @@ use plana_anim::runtime::AnimatorRuntime;
 use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 use showcase::ui_showcase::hero::Hero;
-use showcase::ui_showcase::hero_view_3d::HeroGreeting;
+use showcase::ui_showcase::hero_acting::HeroGreeting;
 use showcase::ui_showcase::hero_view_model::HeroSelection;
 use showcase::ui_showcase::hero_view_model::{
     HeroGearViewModel, HeroGearsViewModel, HeroLevelViewModel, HeroLineViewModel,

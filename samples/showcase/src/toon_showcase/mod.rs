@@ -1,5 +1,6 @@
 //! One character in several lights, seen from several sides.
 
+pub mod toon_acting;
+pub mod toon_looks;
+pub mod toon_looks_view_model;
 pub mod toon_stage;
-pub mod toon_stage_view_3d;
-pub mod toon_stage_view_model;

@@ -318,6 +318,7 @@ fn situation_to_json(state: &SituationState) -> Json {
         "speed_mps": state.speed_mps,
         "asked_speed_mps": state.asked_speed_mps,
         "turn_deg": state.turn_rad.to_degrees(),
+        "wall_ahead_m": state.wall_ahead_m,
     }
 }
 
@@ -328,8 +329,12 @@ fn candidates_to_json(
     database: &MotionDatabase,
 ) -> [Json; 2] {
     const SHOWN: usize = 5;
-    let situation = search.situation.situation;
-    let gait = wanted_gait(settings, &search.trajectory, &search.goal, situation);
+    let gait = wanted_gait(
+        settings,
+        &search.trajectory,
+        &search.goal,
+        &search.situation,
+    );
     let found = database.best_of_each_clip(&search.query, search.exclusion, &gait);
     let to_json = |result: &SearchResult| {
         let frame = &database.frames[result.frame];

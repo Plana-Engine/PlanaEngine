@@ -1,4 +1,4 @@
-//! The 3D View of the workbench: the camera moves to the chosen part, and the light grows with the parts that are built.
+//! The stage of the workbench: the camera moves to the chosen part, and the light grows with the parts that are built.
 
 use plana_core::angle::Radians;
 use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};

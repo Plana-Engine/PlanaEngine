@@ -1,4 +1,4 @@
-//! The 3D View of the units: the camera films the chosen one.
+//! The stage of the units: the camera films the chosen one.
 
 use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::GameSystems;
