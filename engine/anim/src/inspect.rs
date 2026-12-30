@@ -252,7 +252,6 @@ fn pose_output_to_json(run: &AnimatorRuntime) -> Json {
         "uses_clip_contacts": output.uses_clip_contacts,
         "clip_contacts": array(output.clip_contacts),
         "pose_jump_count": output.pose_jump_count,
-        "recorded_stride_scale": output.recorded_stride_scale,
     }
 }
 

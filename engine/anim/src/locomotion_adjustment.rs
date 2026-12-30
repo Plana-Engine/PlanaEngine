@@ -4,9 +4,10 @@
 use std::f32::consts::{E, LN_2};
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition, yaw_rad_of};
+use plana_core::math::{
+    FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_rad_of,
+};
 
-use crate::foot_placement::rise_along_slope_m;
 use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::pose::{
     JointTransform, PoseEdit, bind_model_rotation, parent_model_rotation, safe_inverse_scale,
@@ -117,6 +118,8 @@ pub struct StrideWarpingSettings {
     pub max_stride_ratio: f32,
     pub min_speed_mps: f32,
     pub half_life_sec: f32,
+    /// A clip that goes elsewhere altogether keeps its way.
+    pub max_turn_rad: f32,
     pub turn_half_life_sec: f32,
 }
 
@@ -127,6 +130,7 @@ impl Default for StrideWarpingSettings {
             max_stride_ratio: 1.5,
             min_speed_mps: 0.3,
             half_life_sec: 0.06,
+            max_turn_rad: 1.75,
             turn_half_life_sec: 0.1,
         }
     }
@@ -215,10 +219,6 @@ pub struct LocomotionFrame {
     pub foot_ground_normal: [Vec3; 2],
     /// None where nothing looks for the ground: the feet stay where the clip holds them.
     pub foot_on_ground: [Option<FootOnGround>; 2],
-    /// How much longer than recorded the steps of motion matching are. None while the blend space plays.
-    pub recorded_stride_scale: Option<f32>,
-    /// From the way of the clip to the way the character goes, while motion matching plays.
-    pub way_off_rad: f32,
 }
 
 impl Default for LocomotionFrame {
@@ -235,8 +235,6 @@ impl Default for LocomotionFrame {
             foot_floor_m: [0.0; 2],
             foot_ground_normal: [Vec3::Y; 2],
             foot_on_ground: [None; 2],
-            recorded_stride_scale: None,
-            way_off_rad: 0.0,
         }
     }
 }
@@ -528,8 +526,7 @@ impl LocomotionAdjustmentState {
                 LocomotionMotion::default()
             };
             let uphill_rad = self.uphill_lean_rad(settings, frame, motion.velocity_mps);
-            let clip_leans = frame.uses_clip_contacts || frame.recorded_stride_scale.is_some();
-            let local = if clip_leans {
+            let local = if frame.uses_clip_contacts {
                 Vec3::ZERO
             } else {
                 frame.entity_rotation.inverse() * motion.acceleration_mps2
@@ -690,28 +687,26 @@ impl LocomotionAdjustmentState {
             * safe_inverse_scale(frame.entity_scale);
         let speed_mps = local.x.hypot(local.z);
         let clip_goes = frame.grounded && clip_speed_mps > 0.1;
-        let recorded_stride_scale = frame.recorded_stride_scale.filter(|_| clip_goes);
+        let way = Vec3::new(way.x, 0.0, way.y);
+        let (mut goal_turn_rad, mut goal_ratio) = (0.0, 1.0);
+        if clip_goes && speed_mps >= settings.min_speed_mps {
+            goal_ratio = speed_mps / clip_speed_mps;
+            let turn_rad = wrap_signed_rad(yaw_rad_of(local) - yaw_rad_of(way));
+            if turn_rad.abs() < settings.max_turn_rad {
+                // The way of a clip that hardly moves says nothing.
+                goal_turn_rad = turn_rad * clip_speed_mps.smoothstep(settings.min_speed_mps, 1.0);
+            }
+        }
         if frame.time_passes() {
-            // The way of a clip that hardly moves says nothing.
-            let weight = clip_speed_mps.smoothstep(settings.min_speed_mps, 1.0);
             damp_spring(
                 &mut self.stride_turn_rad,
                 &mut self.stride_turn_velocity_per_sec,
-                recorded_stride_scale.map_or(0.0, |_| frame.way_off_rad * weight),
+                goal_turn_rad,
                 settings.turn_half_life_sec,
                 frame.delta_sec,
             );
         }
-        let way = Vec3::new(way.x, 0.0, way.y);
-        let clip_direction = Quat::from_axis_angle(Vec3::Y, -self.stride_turn_rad) * way;
-        let (mut turn_rad, mut goal_ratio) = (self.stride_turn_rad, 1.0);
-        if let Some(stride_scale) = recorded_stride_scale {
-            let shown_velocity_mps = way * (clip_speed_mps * stride_scale);
-            goal_ratio = stride_scale * self.uphill_stride_ratio(frame, shown_velocity_mps);
-        } else if clip_goes && speed_mps >= settings.min_speed_mps {
-            goal_ratio = speed_mps / clip_speed_mps;
-            turn_rad += yaw_rad_of(local) - yaw_rad_of(way);
-        }
+        let turn_rad = self.stride_turn_rad;
         let goal_ratio = goal_ratio.clamp(settings.min_stride_ratio, settings.max_stride_ratio);
         let left = share_left(frame.delta_sec.max(0.0), settings.half_life_sec);
         self.stride_ratio = goal_ratio.lerp(self.stride_ratio, left);
@@ -723,22 +718,10 @@ impl LocomotionAdjustmentState {
         for leg in joints.legs.iter().flatten() {
             let thigh = pose.model_position(leg.thigh);
             let reach = pose.model_position(leg.foot) - thigh;
-            let longer_m = reach.dot(clip_direction) * (self.stride_ratio - 1.0);
-            let target = thigh + turn * (reach + clip_direction * longer_m);
+            let longer_m = reach.dot(way) * (self.stride_ratio - 1.0);
+            let target = thigh + turn * (reach + way * longer_m);
             move_ankle(leg, target, pose);
         }
-    }
-
-    /// A character that goes up a slope covers less level ground than its clip does.
-    fn uphill_stride_ratio(&self, frame: &LocomotionFrame, clip_velocity_mps: Vec3) -> f32 {
-        let clip_speed_mps = clip_velocity_mps.length();
-        let way = clip_velocity_mps / clip_speed_mps;
-        let rises = frame
-            .foot_ground_normal
-            .map(|normal| rise_along_slope_m(normal, way));
-        let rise = rises[0].min(rises[1]).max(0.0);
-        let level_speed_mps = self.climb_velocity_mps.x.hypot(self.climb_velocity_mps.z);
-        (level_speed_mps / clip_speed_mps).clamp(1.0 / (1.0 + rise * rise), 1.0)
     }
 
     /// Holds planted feet where they stand and keeps swinging ones off the floor.

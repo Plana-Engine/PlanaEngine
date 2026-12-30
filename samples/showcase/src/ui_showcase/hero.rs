@@ -1,11 +1,20 @@
-//! The Model of the character window, and what a hero is: level, gear, skills, voice lines, and the rules by which they change. Nothing here knows of a window,
-//! so a game puts `Hero` on its player character as it is. A new hero is a new entity and needs no code.
+//! The Model of the character window, the hero: its level, gear, skills and voice lines with the rules by which they
+//! change, and how it poses. Nothing here knows of a window or a camera. A new hero is a new entity and needs no code.
 
 use std::ops::Deref;
 
+use plana_anim::components::{AnimationMontageRequest, Expression, MontageSlot};
+use plana_core::angle::{Degrees, Radians};
+use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};
 use plana_core::string_id::StringId;
-use plana_gameplay::game::GameTypes;
+use plana_gameplay::game::{GameSystems, GameTypes};
+use plana_world::components::Transform;
 use plana_world::entity::EntityId;
+use plana_world::query::Query;
+use plana_world::system::SystemStage;
+use plana_world::time::FixedTime;
+use plana_world::world::Entities;
+use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect};
 
 pub(super) const MOST_STARS: u32 = 5;
@@ -75,6 +84,29 @@ pub struct Hero {
     pub lines: Vec<HeroLine>,
 }
 
+/// UI showcase: how a hero stands when it is shown: it greets, turns as asked and shows the mood of the line it speaks
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Hero, Expression))]
+pub struct HeroPose {
+    /// Where the hero looks before it is turned
+    pub yaw: Degrees,
+    #[field(default = 6.0)]
+    pub follow_per_sec: f32,
+    /// Relaxed weight while it says nothing
+    pub smile: f32,
+    /// State of its animation graph, played every time it steps into view
+    pub greeting: StringId,
+    #[field(transient)]
+    pub shown: bool,
+    #[field(transient)]
+    pub turn: Degrees,
+    /// The one of its lines that it speaks
+    #[field(transient)]
+    pub line: Option<u32>,
+    #[field(transient)]
+    pub greeted: bool,
+}
+
 /// UI showcase: gear that a hero can hold
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct HeroGear {
@@ -111,7 +143,11 @@ impl Hero {
         before.is_none_or(|before| before.level > 0)
     }
     pub(super) fn learn(&mut self, skill: usize) {
-        if self.can_learn(&self.skills[skill]) {
+        if self
+            .skills
+            .get(skill)
+            .is_some_and(|skill| self.can_learn(skill))
+        {
             self.skill_points -= 1;
             self.skills[skill].level += 1;
         }
@@ -148,61 +184,82 @@ impl HeroTraining {
     }
 }
 
-/// All heroes and all gear, in order. `H` is `&Hero` or `&mut Hero`.
-pub(super) struct HeroParty<'a, H> {
-    pub(super) heroes: Vec<H>,
-    pub(super) gears: Vec<&'a HeroGear>,
-}
-
-impl<'a, H: Deref<Target = Hero>> HeroParty<'a, H> {
-    /// `None` without a hero or gear, or with a hero that has no skill or voice line.
-    pub(super) fn collect(
-        heroes: impl Iterator<Item = H>,
-        gears: impl Iterator<Item = &'a HeroGear>,
-    ) -> Option<Self> {
-        let mut heroes: Vec<_> = heroes.collect();
-        let mut gears: Vec<_> = gears.collect();
-        heroes.sort_by_key(|hero| hero.order);
-        gears.sort_by_key(|gear| gear.order);
-        let is_complete = !heroes.is_empty()
-            && !gears.is_empty()
-            && heroes
-                .iter()
-                .all(|hero| !hero.skills.is_empty() && !hero.lines.is_empty());
-        is_complete.then_some(Self { heroes, gears })
-    }
-
-    pub(super) fn holder_of(&self, kind: StringId) -> Option<usize> {
-        self.heroes.iter().position(|hero| hero.gear == kind)
-    }
-}
-
-/// The hero at this place in the list, counted from 0.
-pub(super) fn find_hero_at<'a>(
-    place: u32,
-    heroes: impl Iterator<Item = (EntityId, &'a Hero)>,
-) -> Option<EntityId> {
+/// `H` is `&Hero` or `&mut Hero`.
+pub(super) fn in_order<H: Deref<Target = Hero>>(heroes: impl Iterator<Item = H>) -> Vec<H> {
     let mut heroes: Vec<_> = heroes.collect();
-    heroes.sort_by_key(|(_, hero)| hero.order);
-    heroes.get(place as usize).map(|(entity, _)| *entity)
+    heroes.sort_by_key(|hero| hero.order);
+    heroes
 }
 
-impl HeroParty<'_, &mut Hero> {
-    /// Gear that another hero holds changes places with the gear of this one, so nobody is left without any.
-    pub(super) fn equip(&mut self, hero: usize, kind: StringId) {
-        let before = std::mem::replace(&mut self.heroes[hero].gear, kind);
-        let others = self.heroes.iter_mut().enumerate();
-        let holder = others
-            .filter(|&(other, _)| other != hero)
-            .find(|(_, other)| other.gear == kind);
-        if let Some((_, holder)) = holder {
-            holder.gear = before;
+pub(super) fn gears_in_order<'a>(gears: impl Iterator<Item = &'a HeroGear>) -> Vec<&'a HeroGear> {
+    let mut gears: Vec<_> = gears.collect();
+    gears.sort_by_key(|gear| gear.order);
+    gears
+}
+
+pub(super) fn holder_of<'a>(
+    gear: StringId,
+    mut heroes: impl Iterator<Item = &'a Hero>,
+) -> Option<&'a Hero> {
+    heroes.find(|hero| hero.gear == gear)
+}
+
+/// Gear that another hero holds changes places with the gear of this one, so nobody is left without any.
+pub(super) fn equip(heroes: &mut [&mut Hero], hero: usize, gear: StringId) {
+    let before = std::mem::replace(&mut heroes[hero].gear, gear);
+    let others = heroes.iter_mut().enumerate();
+    let holder = others
+        .filter(|&(other, _)| other != hero)
+        .find(|(_, other)| other.gear == gear);
+    if let Some((_, holder)) = holder {
+        holder.gear = before;
+    }
+}
+
+pub(super) fn pose_heroes(
+    entities: &Entities,
+    time: Res<FixedTime>,
+    mut heroes: Query<(
+        EntityId,
+        &Hero,
+        &mut HeroPose,
+        &mut Transform,
+        &mut Expression,
+    )>,
+    mut montages: Sender<AnimationMontageRequest>,
+) {
+    for (entity, hero, pose, mut place, face) in &mut heroes {
+        if pose.shown && !pose.greeted {
+            montages.send(AnimationMontageRequest {
+                target: entities.make_ref(entity),
+                montage: Some(pose.greeting),
+                slot: MontageSlot::FullBody,
+            });
         }
+        pose.greeted = pose.shown;
+
+        let blend = smoothing_blend(pose.follow_per_sec, time.delta_sec);
+        let line = pose.line.and_then(|line| hero.lines.get(line as usize));
+        let [happy, relaxed, sad, surprised] = line.map_or([0.0, pose.smile, 0.0, 0.0], |line| {
+            [line.happy, line.relaxed, line.sad, line.surprised]
+        });
+        face.happy_weight = face.happy_weight.lerp(happy, blend);
+        face.relaxed_weight = face.relaxed_weight.lerp(relaxed, blend);
+        face.sad_weight = face.sad_weight.lerp(sad, blend);
+        face.surprised_weight = face.surprised_weight.lerp(surprised, blend);
+
+        let facing = Quat::from_axis_angle(Vec3::Y, Radians::from(pose.yaw + pose.turn).0);
+        place.edit(|place| place.rotation = place.rotation.slerp(facing, blend));
     }
 }
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<Hero>();
+    types.component::<HeroPose>();
     types.component::<HeroGear>();
     types.component::<HeroTraining>();
+}
+
+pub fn add_systems(systems: &mut GameSystems) {
+    systems.add(SystemStage::Gameplay, pose_heroes);
 }

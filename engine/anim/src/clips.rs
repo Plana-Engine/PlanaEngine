@@ -306,6 +306,7 @@ pub struct StateClips {
 /// The clips of a [`MovingStateClip`](crate::graph::MovingStateClip). Without its own the clip of the state plays.
 #[derive(Clone, Debug)]
 pub struct MovingClips {
+    pub only_falls: bool,
     pub clip: ClipRef,
     pub air_clip: Option<ClipRef>,
     pub land_clip: Option<ClipRef>,
@@ -355,6 +356,7 @@ impl GraphClips {
             let air_clip = state.air.as_ref().map(|air| resolve(&air.clip_path));
             let land_clip = state.landing.as_ref().map(|land| resolve(&land.clip_path));
             let moving_clips = state.moving_clips.iter().map(|moving| MovingClips {
+                only_falls: moving.only_falls,
                 clip: resolve(&moving.clip_path),
                 air_clip: moving.air_clip_path.as_ref().map(&mut resolve),
                 land_clip: moving.land_clip_path.as_ref().map(&mut resolve),

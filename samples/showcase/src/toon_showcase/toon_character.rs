@@ -13,8 +13,8 @@ use plana_world::time::FixedTime;
 use plana_world::world::Commands;
 use plana_world::world::params::Res;
 
+use crate::toon_showcase::toon_camera::film_toon_character;
 use crate::toon_showcase::toon_looks::{ToonChoice, ToonLooks};
-use crate::toon_showcase::toon_stage::film_toon_stage;
 
 pub(super) fn cast_toon_character(
     commands: Commands,
@@ -82,5 +82,5 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems.add(SystemStage::Gameplay, cast_toon_character);
     systems
         .add(SystemStage::Gameplay, express_toon_character)
-        .after(film_toon_stage);
+        .after(film_toon_character);
 }

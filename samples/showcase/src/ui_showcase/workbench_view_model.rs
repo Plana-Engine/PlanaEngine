@@ -13,7 +13,7 @@ use plana_world::{Reflect, ViewModel};
 
 use super::ui_pages::{UiPages, turn_page};
 use super::workbench::{BenchWork, Workbench};
-use super::workbench_stage::PAGE;
+use super::workbench_camera::PAGE;
 use crate::input_action::InputAction;
 
 /// What the player does at the bench.

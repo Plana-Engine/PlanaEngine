@@ -123,6 +123,8 @@ pub struct MotionMatchingState {
     /// It follows its goal softly.
     pub gait_scale: GaitScale,
     pub gait_scale_goal: GaitScale,
+    /// Natural logarithm of how much faster the steps go because the entity is faster than the clip.
+    pub step_rate_log: f32,
     pub since_search_sec: f32,
     pub current_frame: Option<usize>,
     pub jump_pending: bool,
@@ -134,10 +136,6 @@ pub struct MotionMatchingState {
     /// 0 is the left one.
     pub lower_foot: Option<usize>,
     pub root_follow: Option<RootFollow>,
-    pub travel_mps: Vec2,
-    pub leftover_mps: Vec2,
-    /// From the way of the clip to the way the character goes.
-    pub way_off_rad: f32,
     pub previous_entity_position_m: DVec2,
     pub previous_entity_yaw_rad: f32,
     pub predicted_path_world_m: [DVec2; 3],
@@ -151,4 +149,11 @@ pub struct MotionMatchingState {
     /// Nothing while there is no such frame.
     pub current_breakdown: Option<CostBreakdown>,
     pub best_breakdown: Option<CostBreakdown>,
+}
+
+impl MotionMatchingState {
+    /// Seconds of the playing clip in a second.
+    pub fn playback(&self) -> f32 {
+        self.gait_scale.playback * self.step_rate_log.exp()
+    }
 }

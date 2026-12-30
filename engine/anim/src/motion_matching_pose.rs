@@ -4,7 +4,7 @@
 use std::mem::take;
 
 use plana_core::math::{
-    DVec2, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of_xz,
+    DVec2, FloatExt, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_rad_of_xz,
 };
 
 use crate::clips::ClipRef;
@@ -18,7 +18,7 @@ use crate::locomotion_pose::{
 use crate::motion::{
     ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, LastSearch, MotionDatabase,
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
-    ShownPose, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
+    ShownPose, Situation, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
 use crate::pose::{JointTransform, bind_pose, compute_model_matrices};
 use crate::sampling::write_bind_pose;
@@ -274,7 +274,7 @@ impl Playing {
         playback_delta_sec: f32,
     ) -> Self {
         let clip_count = database.roots.len();
-        let clip_delta_sec = playback_delta_sec * motion.gait_scale.playback;
+        let clip_delta_sec = playback_delta_sec * motion.playback();
         let playing = motion.playing.as_mut();
         let Some(at) = playing.filter(|at| at.clip < clip_count) else {
             return Self::default();
@@ -617,7 +617,7 @@ pub fn begin_motion_jump_inertialization(item: &mut WorkItem, scratch: &mut Work
     let mut clip_previous = take(&mut scratch.pose_b);
     let mut left_previous = take(&mut scratch.pose_c);
     let mut entered_previous = take(&mut scratch.pose_d);
-    let step_sec = item.playback_delta_sec * motion.gait_scale.playback;
+    let step_sec = item.playback_delta_sec * motion.playback();
     let mut step_back = |at: ClipMoment, shown: &[JointTransform], previous: &mut Vec<_>| {
         let [from, to] =
             step_ending_at(at.time_sec, step_sec).map(|time_sec| ClipMoment { time_sec, ..at });
@@ -679,7 +679,41 @@ pub(crate) fn advance_matched_clip(item: &mut WorkItem, matching: &Matching) {
         } else {
             database.hips_speed_mps(frame)
         };
+        let [from, to] = matching.step_of(at, 1.0 / database.sample_rate_hz);
+        shown.clip_direction = clip_travel(from, to, 0.0, 1.0).normalize_or_zero();
+        fit_step_rate(item);
     }
+}
+
+/// Plays a clip that goes slower or faster than the entity at another rate. Stride warping does the rest.
+fn fit_step_rate(item: &mut WorkItem) {
+    const SHARE: f32 = 0.8;
+    const MAX_LOG: f32 = 0.3;
+    const HALF_LIFE_SEC: f32 = 0.05;
+    const STANDING_SPEED_MPS: f32 = 0.3;
+    let run = &mut *item.run;
+    let (motion, clip_speed_mps) = (
+        &mut run.motion_matching,
+        &mut run.pose_output.clip_speed_mps,
+    );
+    *clip_speed_mps *= motion.gait_scale.speed();
+    let speed_mps = item.input.local_move_velocity_xz_mps.length();
+    let goal = if clip_speed_mps.min(speed_mps) > STANDING_SPEED_MPS {
+        SHARE * (speed_mps / *clip_speed_mps).ln()
+    } else {
+        0.0
+    };
+    // Braking feet must not hold up a turn.
+    let is_turning = matches!(
+        motion.situation.situation,
+        Situation::Turn | Situation::TurnBack
+    );
+    let min_log = if is_turning { 0.0 } else { -MAX_LOG };
+    let left = share_left(item.playback_delta_sec, HALF_LIFE_SEC);
+    motion.step_rate_log = goal
+        .clamp(min_log, MAX_LOG)
+        .lerp(motion.step_rate_log, left);
+    *clip_speed_mps *= motion.step_rate_log.exp() / item.place.scale.y;
 }
 
 /// A step lands when the other foot becomes the lower one.
@@ -721,109 +755,14 @@ fn accumulate_motion_turn(item: &mut WorkItem, matching: &Matching, at: ClipMome
     if item.playback_delta_sec <= 0.0 {
         return;
     }
-    let clip_delta_sec = item.playback_delta_sec * item.run.motion_matching.gait_scale.playback;
-    let step = matching.step_of(at, clip_delta_sec);
-    let [from, to] = step;
+    let clip_delta_sec = item.playback_delta_sec * item.run.motion_matching.playback();
+    let [from, to] = matching.step_of(at, clip_delta_sec);
     let turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
     *item
         .run
         .pending_root_motion
         .clip_turn_yaw_delta_rad
         .get_or_insert(0.0) += turn_rad;
-    if matching.settings.clip_moves_capsule {
-        move_capsule_with_clip(item, matching, at, step);
-    }
-}
-
-/// The turn to add so that the clip faces the goal at the time it gets there.
-fn steer_toward_goal(
-    item: &WorkItem,
-    matching: &Matching,
-    at: ClipMoment,
-    goal: &Goal,
-    clip_yaw_rad: f32,
-) -> f32 {
-    let settings = matching.settings;
-    let motion = &item.run.motion_matching;
-    let playback = motion.gait_scale.playback;
-    let arrive_at_clip_sec = motion
-        .commitment
-        .map_or(0.0, |chosen| chosen.arrive_at_clip_sec);
-    let (ahead_sec, max_deg_per_sec) = if goal.travel_rad.is_some() && goal.speed_mps > 0.0 {
-        (settings.aim_steer_sec, settings.aim_steer_deg_per_sec)
-    } else {
-        let arrives_in_sec = (arrive_at_clip_sec - at.time_sec) / playback;
-        (
-            settings.min_steer_sec.max(arrives_in_sec),
-            settings.steer_deg_per_sec,
-        )
-    };
-    let later = matching
-        .database
-        .root_at(at.clip, at.time_sec + ahead_sec * playback);
-    let left_rad = wrap_signed_rad(goal.turn_rad - (later.yaw_rad - clip_yaw_rad));
-    let max_rate = max_deg_per_sec.to_radians();
-    (left_rad / ahead_sec).clamp(-max_rate, max_rate) * item.playback_delta_sec
-}
-
-fn move_capsule_with_clip(
-    item: &mut WorkItem,
-    matching: &Matching,
-    at: ClipMoment,
-    [from, to]: [MotionRoot; 2],
-) {
-    let delta_sec = item.playback_delta_sec;
-    let settings = matching.settings;
-    let goal = motion_goal(item.input);
-    let mut travel_m = clip_travel(from, to, 0.0, item.run.motion_matching.gait_scale.travel);
-    let mut turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
-    let steer_rad = steer_toward_goal(item, matching, at, &goal, to.yaw_rad);
-    let mut way_off_rad = 0.0;
-    if goal.speed_mps > 0.0 {
-        turn_rad += steer_rad;
-        let max_change = settings.max_speed_change_ratio;
-        let speed_ratio = travel_m.length() / (goal.speed_mps * delta_sec);
-        if speed_ratio > 1.0 - 2.0 * max_change {
-            travel_m *= (1.0 / speed_ratio).clamp(1.0 - max_change, 1.0 + max_change);
-        }
-        if let Some(travel_rad) = goal.travel_rad {
-            let off_rad = wrap_signed_rad(travel_rad - yaw_rad_of_xz(travel_m));
-            if off_rad.abs() < settings.arrival.max_goal_turn_error_deg.to_radians() {
-                travel_m = yaw_forward_xz(travel_rad) * travel_m.length();
-                way_off_rad = off_rad;
-            }
-        }
-    } else {
-        // The feet of a body that sways in place stay where they are.
-        const SWAY_MPS: f32 = 0.015;
-        if travel_m.length() < SWAY_MPS * delta_sec {
-            travel_m = Vec2::ZERO;
-        }
-        if goal.travel_rad.is_some() {
-            // A body that stands turns only while its clip steps round.
-            let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
-            turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
-        }
-    }
-
-    // The capsule takes over the speed of a new clip as gradually as the body takes over its pose.
-    let jumped = jumps_between_motions(item);
-    let transition_half_life_sec = item
-        .animated
-        .as_ref()
-        .map_or(0.0, |animated| animated.animator.transition_half_life_sec);
-    let motion = &mut item.run.motion_matching;
-    motion.way_off_rad = way_off_rad;
-    let clip_mps = travel_m / delta_sec;
-    if jumped {
-        motion.leftover_mps = motion.travel_mps - clip_mps;
-    }
-    motion.leftover_mps *= share_left(delta_sec, transition_half_life_sec.max(1e-3));
-    motion.travel_mps = clip_mps + motion.leftover_mps;
-    // The entity's scale is applied to the move once more.
-    let travel_m = motion.travel_mps * delta_sec / item.place.scale.y;
-    let pending = &mut item.run.pending_root_motion;
-    pending.add_move(Vec3::new(travel_m.x, 0.0, travel_m.y), turn_rad);
 }
 
 /// Lets the shown character walk as its clip does and pulls it softly to the capsule.
@@ -841,7 +780,7 @@ fn update_root_follow(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
     if motion.root_follow.is_some() && delta_sec > 0.0 {
         let moved = position_m - motion.previous_entity_position_m;
         let moved_m = Vec2::new(moved.x as f32, moved.y as f32);
-        let [from, to] = matching.step_of(at, delta_sec * motion.gait_scale.playback);
+        let [from, to] = matching.step_of(at, delta_sec * motion.playback());
         let clip_turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
         let step_m = clip_travel(
             from,
@@ -945,7 +884,7 @@ fn record_shown_root(item: &mut WorkItem) {
     motion.history.record(
         ground_of(item.place.position_on_ground) + to_f64(root.offset_m),
         item.place.yaw_rad() + root.yaw_offset_rad,
-        item.playback_delta_sec * motion.gait_scale.playback,
+        item.playback_delta_sec * motion.playback(),
     );
 }
 

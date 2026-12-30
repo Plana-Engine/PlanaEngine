@@ -284,7 +284,12 @@ pub fn state_start_sec(item: &WorkItem) -> f32 {
     }
     match item.graph() {
         Some(played) if item.input.falling => played.state.fall_start_sec,
-        _ => 0.0,
+        Some(played) => played
+            .state
+            .air
+            .as_ref()
+            .map_or(0.0, |air| (air.start_sec - item.input.takeoff_sec).max(0.0)),
+        None => 0.0,
     }
 }
 
@@ -301,11 +306,11 @@ pub fn choose_moving_state_clip(
         return None;
     }
     let shown = shown_foot_pose(item, joints, scratch);
-    let clips = played.moving_clips.iter().map(|moving| &moving.clip);
-    clips
-        .enumerate()
-        .filter(|(_, clip)| clip.is_loaded())
-        .map(|(index, clip)| {
+    (played.moving_clips.iter().enumerate())
+        .filter(|(_, moving)| moving.clip.is_loaded())
+        .filter(|(_, moving)| item.input.falling || !moving.only_falls)
+        .map(|(index, moving)| {
+            let clip = &moving.clip;
             let times_sec = [start_sec, start_sec + CLIP_PROBE_STEP_SEC];
             let step_sec = CLIP_PROBE_STEP_SEC;
             let start = clip_foot_pose(item, joints, clip, times_sec, false, step_sec, scratch);

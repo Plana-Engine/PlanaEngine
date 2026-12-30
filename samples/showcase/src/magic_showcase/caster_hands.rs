@@ -1,4 +1,4 @@
-//! How the mage acts while it casts: its hands rise, gather the light and push the bolt away.
+//! The hands of the mage while it casts: they rise, gather the light and push the bolt away.
 
 use plana_anim::components::HandIk;
 use plana_core::math::Vec3;

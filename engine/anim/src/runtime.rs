@@ -70,7 +70,6 @@ pub struct LocomotionPoseOutput {
     /// Left, right.
     pub clip_contacts: [bool; 2],
     pub pose_jump_count: u32,
-    pub recorded_stride_scale: Option<f32>,
 }
 
 /// The landing clip that plays over the walk after a jump.

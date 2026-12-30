@@ -1,7 +1,7 @@
 //! What a character goes through in one tick, from the state it is in to the pose it shows.
 
 use plana_asset::humanoid::ExpressionPreset;
-use plana_core::math::{FloatExt, Mat4, Quat, Vec2, Vec3, extract_rotation};
+use plana_core::math::{FloatExt, Mat4, Quat, Vec3, extract_rotation};
 use plana_core::string_id::StringId;
 
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
@@ -159,9 +159,6 @@ fn forget_motion_before_teleport(item: &mut WorkItem) {
     motion.playing = None;
     motion.history = RootHistory::default();
     motion.root_follow = None;
-    motion.leftover_mps = Vec2::default();
-    motion.travel_mps = Vec2::default();
-    motion.way_off_rad = 0.0;
     motion.commitment = None;
     if let Some(spring) = &mut item.spring {
         spring.run.simulation.reset();
@@ -319,9 +316,6 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     run.pose_output.uses_clip_contacts = run.turn_around.is_turning();
     run.pose_output.pose_jump_count =
         run.motion_matching.jump_count + run.motion_matching.source_switch_count;
-    let motion = &run.motion_matching;
-    run.pose_output.recorded_stride_scale =
-        (motion.playing).map(|_| motion.gait_scale.travel / item.place.scale.y);
 }
 
 /// The two last poses tell how the shown character moves.
