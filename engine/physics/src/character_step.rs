@@ -320,8 +320,6 @@ impl Mover<'_> {
     ) {
         // The animation of a standing character moves it no faster.
         const SWAY_MPS: f32 = 0.3;
-        const LOOK_AHEAD_SEC: f32 = 0.3;
-        const LEAST_LOOK_M: f32 = 0.6;
         let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;
         let (direction, input_share) = resolve_input(input, gets_up);
@@ -386,16 +384,25 @@ impl Mover<'_> {
         runtime.is_way_closed = runtime.is_grounded
             && !gets_ahead
             && (self.simulation).is_way_closed(entity, direction, self.layers);
-        runtime.wall_ahead_m = (input_share > 0.0
-            && runtime.is_grounded
-            && intent.root_motion.is_some())
-        .then(|| {
-            let reach_m = (runtime.speed_over_ground_mps * LOOK_AHEAD_SEC).max(LEAST_LOOK_M);
-            (self.simulation).wall_ahead_m(entity, direction, reach_m, self.layers)
-        })
-        .flatten();
+        let braking_m = self.braking_m(runtime);
+        runtime.wall_ahead_m = (input_share > 0.0 && runtime.is_grounded && braking_m > 0.0)
+            .then(|| (self.simulation).wall_ahead_m(entity, direction, braking_m, self.layers))
+            .flatten();
         runtime.is_launched =
             (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
+    }
+
+    /// How far off a wall makes the character brake.
+    fn braking_m(&self, runtime: &CharacterMovementRuntime) -> f32 {
+        // What it brakes for stays in sight.
+        const REACH_WHILE_BRAKING: f32 = 1.5;
+        if self.movement.wall_deceleration_mps2 <= 0.0 {
+            return 0.0;
+        }
+        let speed_mps = runtime.speed_over_ground_mps;
+        let braking_m = speed_mps * speed_mps / (2.0 * self.movement.wall_deceleration_mps2);
+        let is_braking = runtime.wall_ahead_m.is_some();
+        braking_m * if is_braking { REACH_WHILE_BRAKING } else { 1.0 }
     }
 
     /// Finds the ground under the character and moves the character along with it.
@@ -436,7 +443,19 @@ impl Mover<'_> {
             Some((displacement_m, _)) if !runtime.is_launched => {
                 displacement_m * (1.0 / self.delta_sec)
             }
-            _ => self.accelerate(intent, footing.touched, previous - ground_mps),
+            _ => {
+                let mut own_mps = previous - ground_mps;
+                // What a wall held back is not there to be braked when the character turns away from it.
+                if own_mps.dot(intent.direction) < 0.0 {
+                    own_mps -= runtime.blocked_velocity_mps;
+                }
+                let next_mps = self.accelerate(intent, footing.touched, own_mps);
+                let too_fast_mps = runtime.wall_ahead_m.map_or(0.0, |wall_m| {
+                    let max_mps = (2.0 * self.movement.wall_deceleration_mps2 * wall_m).sqrt();
+                    (next_mps.dot(intent.direction) - max_mps).max(0.0)
+                });
+                next_mps - intent.direction * too_fast_mps
+            }
         };
 
         let gravity_mps2 = self.gravity_mps2();

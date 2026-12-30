@@ -25,7 +25,8 @@
           "jump_velocity_mps": 4.8,
           "sprint_speed_mps": 3.7,
           "turn_speed_deg_per_sec": 300,
-          "walk_speed_mps": 1.25
+          "walk_speed_mps": 1.25,
+          "wall_deceleration_mps2": 12.0
         },
         "Mesh": {
           "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
