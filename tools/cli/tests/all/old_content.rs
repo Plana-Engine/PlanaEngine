@@ -35,10 +35,15 @@ fn converted(path: &str, text: &str) -> Json {
     let folder = TempDir::new().unwrap();
     write(folder.path(), path, text);
     convert_local_content(folder.path());
-    let once = read(folder.path(), path);
+    // A step can take a whole file away.
+    let left = || {
+        let is_there = folder.path().join(path).exists();
+        is_there.then(|| read(folder.path(), path))
+    };
+    let once = left();
     convert_local_content(folder.path());
-    assert_eq!(read(folder.path(), path), once, "converted again");
-    once
+    assert_eq!(left(), once, "converted again");
+    once.unwrap_or_default()
 }
 
 #[test]
@@ -152,6 +157,24 @@ fn a_terrain_becomes_a_mesh_and_its_file_names_the_layers() {
         read(folder.path(), "hills.terrain.json"),
         json(r#"{"cell_size_m": 1.0, "layers": [{"material_asset_path": "game://grass"}]}"#)
     );
+}
+
+#[test]
+fn weather_is_taken_out_of_scenes_and_prefabs() {
+    let components = |path: &str, text: &str| {
+        let file = converted(path, text);
+        assert!(!file.contains("base_prefab"));
+        file["entities"].elements()[0]["components"].clone()
+    };
+    let placed = r#"{"entities": [{"components": {
+        "Prefab": {"path": "engine://prefabs/weather/rain.prefab.json"}, "Transform": {}
+    }}]}"#;
+    let left = components("a.scene/Weather.entity.json", placed);
+    assert_eq!(left, json(r#"{"Transform": {}}"#));
+    let variant = r#"{"schema_version": 5, "base_prefab": "engine://prefabs/weather/snow.prefab.json",
+        "entities": [{"name": "Snow", "components": {"Environment": {}, "Weather": {"snow_depth_m": 0.1}}}]}"#;
+    let left = components("snow.prefab.json", variant);
+    assert_eq!(left, json(r#"{"Environment": {}}"#));
 }
 
 #[test]

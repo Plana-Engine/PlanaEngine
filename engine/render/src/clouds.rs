@@ -27,7 +27,7 @@ pub fn clouds_of(scene: &RenderScene, to_sun: Vec3, towers: Option<u32>) -> GpuC
         (atmosphere.colors.sunlight_factor * light).to_array()
     };
     let camera = scene.camera.world_origin;
-    let travel = scene.weather.cloud_travel_m;
+    let travel = scene.cloud_travel_m;
     GpuClouds {
         sun_on_layer: sun_at(CLOUD_HEIGHT_KM),
         cover: environment.cloud_cover,

@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, 겨울 습지, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 메시 파괴, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, 겨울 습지, UI, 재질, 연기, 폭발, 모닥불, 마법, 메시 파괴, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 `run_plana.bat showcase`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game showcase`를 실행하면 바로 플레이합니다.
 
@@ -42,7 +42,7 @@
 | `ai` | 순찰하고, 보고, 듣고, 쫓고, 길이 막히면 돌아가는 적; 머리 위에 지금 생각이 나옵니다 | `ai_showcase/` |
 | `sequence` | 무대 위의 컷신, 스크린의 영상 | `sequence_showcase/` |
 | `sound` | 방마다 다른 잔향, 소리의 방향과 거리 | `sound_showcase/` |
-| `marsh` | 눈과 진흙에 남는 자국, 몸에 밀리는 갈대, 땅에 따라 바뀌는 발소리, 눈이 오고 녹는 날씨 | `marsh_showcase/` |
+| `marsh` | 눈과 진흙에 남는 자국, 몸에 밀리는 갈대, 땅에 따라 바뀌는 발소리 | `marsh_showcase/` |
 | `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 일시정지 메뉴, 다음 씬으로 나가기 | `escape_showcase/` |
 
 - 문은 `Door`이고 `required_key`를 적으면 그 열쇠가 있어야 열립니다.
@@ -53,8 +53,7 @@
   복도에 마주 선 두 스피커(`HeadphoneSwitch`)는 쓸 때마다 헤드폰 소리를 켜기, 끄기, 자동으로 바꾸고, 앞과 뒤에서 같은 방울을 번갈아 울립니다.
   앞뒤는 약 4kHz가 넘는 높은 소리에서만 구분되므로 종 대신 방울입니다.
 - 열쇠를 집을 때마다 `Checkpoint`가 저장되고, 잡히면 그 자리에서 다시 시작합니다.
-- 습지의 자국과 갈대에는 레벨 코드가 없습니다: `weather.prefab.json`의 `snow_depth_m`, `ground.prefab.json`의 `mud_depth_m`, 갈대의 `GroundCover`가 전부입니다.
-  날씨는 갬, 눈, 해빙을 돌며, 눈이 오면 발자국이 메워지고 녹으면 진흙 자국에 물이 고입니다.
+- 습지의 자국과 갈대에는 레벨 코드가 없습니다: `sky.prefab.json`의 `snow_depth_m`, 지형 파일의 `mud_depth_m`, 갈대의 `GroundCover`가 전부입니다.
   지형, 갈대, 마른 풀은 `python scripts/content/generate_marsh.py`로 다시 만듭니다.
 - `PlayLevel`의 `has_pause_menu`를 켜면 `Esc`가 레벨을 끝내지 않고 일시정지 메뉴를 엽니다.
   멈춤과 메뉴는 `play/pause.rs` 하나에 있으니, 새 게임에 일시정지를 넣을 때 이 파일을 보고 따라 합니다.
@@ -102,26 +101,6 @@
   같은 묶음의 의상 셋(코트, 차이나 드레스, 2ERO 전투복)을 넣었습니다.
   모양과 색 텍스처는 원본 그대로 쓰고, 음영용 맵만 더했습니다.
   이 레벨을 배포할 때 제작자 표기를 함께 넣습니다.
-
-## Weather Showcase
-
-작업장 앞 거리에 날씨 하나를 놓고, 화면에서 고른 날씨로 바꿉니다.
-유리 지붕 아래는 젖지 않고, 바닥에는 물이 고이고, 유리에는 물방울이 흐르고, 눈은 위를 보는 면부터 쌓입니다.
-
-| 입력 | 동작 |
-| --- | --- |
-| 아래 `날씨` | 아홉 가지 날씨 가운데 고르기 |
-| 아래 `보기` | 전체, 정류장, 바닥, 식물, 캐릭터, 유리 가까이 보기 |
-| `Esc` (또는 패드 Start) | 끝내기 |
-
-- 다른 씬에 날씨를 넣으려면 `engine/content/prefabs/weather/`에 있는 날씨 prefab 하나를 놓습니다.
-  값을 고치려면 그 prefab의 변형을 만들어 다른 값만 적습니다.
-  하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
-- 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
-  `change_sec` 동안 서서히 넘어갑니다.
-- 다른 prefab의 날씨로 통째로 바꾸는 코드는 `weather_picker.rs`에 있습니다(`World::read_prefab_root`).
-- 짧은 시간에 볼 수 있도록 `samples/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
-- 소품과 식물은 Poly Haven의 CC0이며 `samples/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
 
 ## UI Showcase
 
@@ -238,7 +217,7 @@
 ## 구성
 
 - `quit_action.rs`가 `game.quit`을 받아 게임을 끝냅니다.
-- `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
+- `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다.
 - `toon_showcase/`에서 `ToonLooks`가 고를 수 있는 빛, 시점, 감정, 자세를 담고, `toon_character.rs`가 캐릭터를, `toon_camera.rs`가 카메라를, `toon_stage.rs`가 해와 하늘을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.

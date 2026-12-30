@@ -38,7 +38,6 @@ impl Kick {
         const LEAST_SPEED_MPS: f32 = 1.0;
         const LEAST_SNOW_M: f32 = 0.02;
         const LEAST_MUD_M: f32 = 0.02;
-        const LEAST_WETNESS: f32 = 0.4;
         if speed_mps < LEAST_SPEED_MPS {
             return None;
         }
@@ -49,7 +48,7 @@ impl Kick {
                 prefab: SNOW_KICK,
             });
         }
-        let is_muddy = ground.mud_depth_m > LEAST_MUD_M && ground.wetness > LEAST_WETNESS;
+        let is_muddy = ground.mud_depth_m > LEAST_MUD_M;
         is_muddy.then_some(Self {
             at,
             prefab: MUD_SPLATTER,

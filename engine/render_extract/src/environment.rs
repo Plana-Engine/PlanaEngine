@@ -36,6 +36,21 @@ pub struct SkyAtmosphere {
     pub ground_height_m: f32,
 }
 
+/// Clouds that drift with the wind of the Environment
+#[derive(Clone, Debug, PartialEq, Reflect, Component)]
+#[component(root_only, requires(Environment))]
+pub struct Clouds {
+    /// Share of the sky that they hide (0 = none, 1 = closed); they dim the sun by the same share
+    #[field(range(0.0, 1.0))]
+    pub cover_ratio: f32,
+    /// Share of the daylight that comes through them
+    #[field(default = 0.5, range(0.0, 1.0))]
+    pub transmittance_ratio: f32,
+    /// The color that light takes inside them; its brightness does not count
+    #[field(default = Vec3::new(0.72, 0.98, 1.45), linear_color)]
+    pub color: Vec3,
+}
+
 /// Gives the sky of SkyAtmosphere a painted look: its colors are multiplied by these factors, and 1 leaves them as in
 /// nature. high_sun holds from 30 degrees above the horizon, low_sun at 3 degrees and set_sun from 6 degrees below it;
 /// between them the factors blend. The light on the ground and on the clouds follows.

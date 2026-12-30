@@ -117,7 +117,7 @@ pub enum DrawList {
     Surfaces(SurfaceKind, Moment),
     ToonOutline,
     ToonHair,
-    /// What keeps the rain off.
+    /// What keeps the snow off the ground.
     SkyCover(CasterKind),
     /// What a side of the cube around a reflection probe shows.
     ProbeFace(u32),

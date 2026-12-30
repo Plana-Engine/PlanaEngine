@@ -24,7 +24,7 @@ VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
 #include "Decals.slang"
-#include "WeatherSurface.slang"
+#include "SnowAndMud.slang"
 #include "ReflectionProbes.slang"
 #include "FogBeforeSurface.slang"
 #include "ProbeGi.slang"
@@ -328,8 +328,6 @@ float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) 
 
 // Glass: how much light the surface reflects. Opacity thins the body colour, not the reflection on the surface.
 static bool ShadesGlass = false;
-// Rain leaves drops on glass, but not on other see-through surfaces, such as a river.
-static bool HoldsDrops = false;
 static float3 GlassSpecularWeight = float3(0.0, 0.0, 0.0);
 
 static const float MaxProbeRelight = 2.0;
@@ -829,7 +827,7 @@ void ApplyCoating(inout MaterialSurface Surface, GpuInstanceData Instance, PbrVe
     }
 }
 
-// Decals, then the weather on top of them.
+// Decals, then snow and mud on top of them.
 SurfaceDecals ApplyDecals(
     inout MaterialSurface Surface,
     PbrVertexOutput Input,
@@ -861,33 +859,25 @@ SurfaceDecals ApplyDecals(
         Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
         Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
     }
-    WeatheredSurface Weathered;
-    Weathered.Snow = 0.0;
+    SnowAndMud Laid;
+    Laid.Snow = 0.0;
     Decals.Snow = 0.0;
-    float Soaked = 1.0;
+    float Soaked = 1.0; // share of the darkening of a soaked surface
     const bool IsMarked = Globals.HasGroundMarks != 0u && Role.TakesMarks();
-    if ((max(Globals.GroundWetness, Globals.SnowCover) > 0.0 || IsMarked) && !SeesThrough) {
+    if ((Globals.SnowDepthM > 0.0 || IsMarked) && !SeesThrough) {
         const float PixelM = max(length(PositionDx), length(PositionDy));
-        Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
-                                             PixelM, Surface.SnowHold, Role);
-        if (any(Weathered.MudSlope != 0.0)) {
-            const float3 Pressed = Surface.N - float3(Weathered.MudSlope.x, 0.0, Weathered.MudSlope.y);
+        Laid = EvaluateSnowAndMud(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N, PixelM,
+                                  Surface.SnowHold, Role);
+        if (any(Laid.MudSlope != 0.0)) {
+            const float3 Pressed = Surface.N - float3(Laid.MudSlope.x, 0.0, Laid.MudSlope.y);
             Surface.N = FaceViewer(normalize(Pressed), Surface.Frame.GeomN, Surface.V);
         }
-        Surface.Ao *= Weathered.MudAo;
-        if (Weathered.Wetness > Decals.Blend.Wetness) {
-            Decals.Blend.Wetness = Weathered.Wetness;
-            Decals.Blend.WaterNormal = Weathered.WaterNormal;
-            Soaked = Weathered.Soaked;
+        Surface.Ao *= Laid.MudAo;
+        if (Laid.Dampness > Decals.Blend.Wetness) {
+            Decals.Blend.Wetness = Laid.Dampness;
+            Decals.Blend.WaterNormal = float3(0.0, 1.0, 0.0);
+            Soaked = 0.5;
         }
-    }
-    if (HoldsDrops && Role.KeepsSnow && Globals.GroundWetness > 0.0) {
-        const float PixelM = max(length(PositionDx), length(PositionDy));
-        const DropsOnGlass Drops = EvaluateDropsOnGlass(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN,
-                                                        Surface.N, PixelM);
-        Surface.N = Drops.N;
-        Surface.Roughness = lerp(Surface.Roughness, 0.08, Drops.Coverage);
-        Surface.BaseColor = lerp(Surface.BaseColor, Drops.Lens, Drops.Coverage);
     }
     if (Decals.Blend.Wetness > 0.0) {
         const WetSurface Wet = WetTheSurface(Surface.N, Decals.Blend.WaterNormal, Surface.Roughness,
@@ -898,17 +888,17 @@ SurfaceDecals ApplyDecals(
         Decals.WetDarkening *= pow(Wet.Darkening, Soaked);
         Decals.WaterCoverage = Wet.WaterCoverage;
     }
-    if (Weathered.Snow > 0.0) {
-        const float Snow = Weathered.Snow;
+    if (Laid.Snow > 0.0) {
+        const float Snow = Laid.Snow;
         Decals.Snow = Role.Sways ? 0.0 : Snow;
-        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Weathered.SnowColor, Snow);
-        Surface.Roughness = lerp(Surface.Roughness, Weathered.SnowRoughness, Snow);
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Laid.SnowColor, Snow);
+        Surface.Roughness = lerp(Surface.Roughness, Laid.SnowRoughness, Snow);
         Surface.Metallic *= 1.0 - Snow;
-        Surface.Ao = lerp(Surface.Ao, Weathered.SnowAo, Snow);
-        Surface.N = FaceViewer(normalize(lerp(Surface.N, Weathered.SnowNormal, Snow)), Surface.Frame.GeomN, Surface.V);
+        Surface.Ao = lerp(Surface.Ao, Laid.SnowAo, Snow);
+        Surface.N = FaceViewer(normalize(lerp(Surface.N, Laid.SnowNormal, Snow)), Surface.Frame.GeomN, Surface.V);
         Decals.WaterCoverage *= 1.0 - Snow;
         Decals.WetDarkening = lerp(Decals.WetDarkening, 1.0, Snow);
-        Decals.Blend.Color = lerp(Decals.Blend.Color, Weathered.SnowColor, Snow);
+        Decals.Blend.Color = lerp(Decals.Blend.Color, Laid.SnowColor, Snow);
         Decals.Blend.Coverage = lerp(Decals.Blend.Coverage, 1.0, Snow);
     }
     return Decals;
@@ -1258,7 +1248,6 @@ PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFac
 
 [shader("fragment")]
 PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    HoldsDrops = true;
     return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 

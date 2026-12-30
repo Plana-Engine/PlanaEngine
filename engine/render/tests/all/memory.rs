@@ -62,10 +62,8 @@ fn an_effect_takes_memory_once_a_scene_uses_it_and_leaves_no_trace_when_it_ends(
             scene.post_process.screen_reflections.quality = ScreenReflectionQuality::High;
         }),
         // Its map is as large in each view, so another test may have made it.
-        ("rain", 0, |scene| {
-            scene.weather.rain_mm_per_hour = 20.0;
-            scene.weather.rain_velocity_mps = Vec3::new(0.0, -8.0, 0.0);
-            scene.weather.ground_wetness = 1.0;
+        ("snow", 0, |scene| {
+            scene.snow_depth_m = 0.1;
         }),
     ];
     for (name, bytes_per_pixel, change) in effects {

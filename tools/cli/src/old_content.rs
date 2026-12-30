@@ -39,6 +39,7 @@ const STEPS: &[Step] = &[
     drop_gi_volumes,
     make_terrains_meshes,
     simplify_mesh_colliders,
+    drop_weather,
 ];
 
 pub const fn current_content_version() -> usize {
@@ -370,4 +371,26 @@ fn simplify_mesh_colliders(old: &mut OldContent) {
         }
         Ok(())
     });
+}
+
+/// #1499: the engine has no weather any more.
+fn drop_weather(old: &mut OldContent) {
+    let is_weather = |path: &str| path.starts_with("engine://prefabs/weather/");
+    old.convert_components(|_, components| {
+        components.remove("Weather");
+        if is_weather(components["Prefab"].str_or("path", "")) {
+            components.remove("Prefab");
+        }
+        Ok(())
+    });
+    old.convert_files(PREFAB_SUFFIX, |_, prefab| {
+        if is_weather(prefab.str_or("base_prefab", "")) {
+            prefab.remove("base_prefab");
+        }
+        Ok(())
+    });
+    for path in old.list("tuning/weather.json") {
+        let removed = old.files.remove_file(&path);
+        old.note_failure(&path, removed);
+    }
 }

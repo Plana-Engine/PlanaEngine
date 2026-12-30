@@ -110,7 +110,8 @@ pub fn scene_globals(
     fill_camera(&mut globals, view, is_averaged);
     globals.pattern_origin_and_time[3] = scene.elapsed_sec;
     fill_environment(&mut globals, scene, view, sky_light);
-    fill_weather(&mut globals, scene, view.to_sun);
+    fill_clouds(&mut globals, scene, view.to_sun);
+    globals.snow_depth_m = scene.snow_depth_m;
     for (matrix, cascade) in globals
         .cascade_view_proj
         .iter_mut()
@@ -201,8 +202,8 @@ fn fill_environment(
     globals.gi_surface_bias_fraction = advanced.gi_surface_bias_fraction;
 }
 
-fn fill_weather(globals: &mut GpuSceneGlobals, scene: &RenderScene, to_sun: Vec3) {
-    let (environment, weather) = (&scene.environment, &scene.weather);
+fn fill_clouds(globals: &mut GpuSceneGlobals, scene: &RenderScene, to_sun: Vec3) {
+    let environment = &scene.environment;
     let level_sunlight = environment.sun_intensity * to_sun.y.max(0.0) * FRAC_1_PI;
     globals.cloud_sunlight_and_cover = (environment.sun_color * level_sunlight)
         .extend(environment.closed_cloud_share())
@@ -214,16 +215,6 @@ fn fill_weather(globals: &mut GpuSceneGlobals, scene: &RenderScene, to_sun: Vec3
     globals.cloud_color = (environment.cloud_color * (1.0 / luminance.max(1.0e-3)))
         .extend(0.0)
         .to_array();
-    let travel_km = weather.cloud_travel_m * 0.001;
+    let travel_km = scene.cloud_travel_m * 0.001;
     globals.cloud_travel_km = [travel_km.x, travel_km.z, 0.0, 0.0];
-    globals.ground_wetness = weather.ground_wetness;
-    globals.puddle_fill = weather.puddle_fill;
-    globals.snow_cover = weather.snow_cover;
-    globals.snow_depth_m = weather.snow_depth_m;
-    globals.rain_mm_per_hour = weather.rain_mm_per_hour;
-    globals.lightning_direction_and_light = weather
-        .lightning_direction
-        .extend(weather.lightning_illuminance * FRAC_1_PI)
-        .to_array();
-    globals.weather_wind_mps = weather.wind_velocity_mps.extend(0.0).to_array();
 }

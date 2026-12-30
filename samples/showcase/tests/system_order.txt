@@ -57,12 +57,10 @@ Gameplay showcase.cast_toon_character
     <- showcase.film_view (reads Transform)
 Gameplay showcase.catch_player
     <- ai.perceive (reads PerceptionRuntime)
-Gameplay showcase.change_weather
 Gameplay showcase.choose_toon_looks
 Gameplay showcase.choose_unit
     <- showcase.choose_view (after in showcase.choose_unit)
 Gameplay showcase.choose_view
-Gameplay showcase.choose_weather
 Gameplay showcase.close_video
 Gameplay showcase.end_round
     <- showcase.catch_player (reads PlayerCaughtMessage)
@@ -169,10 +167,6 @@ Gameplay showcase.use_scan_buttons
 Gameplay showcase.use_storage
 Gameplay showcase.use_workbench
     <- showcase.turn_page (after in showcase.use_workbench)
-Gameplay weather.update
-    <- showcase.change_weather (before in showcase.change_weather)
-    <- showcase.choose_weather (before in showcase.choose_weather)
-    <- showcase.light_toon_stage (reads Environment)
 Gameplay world.sync_camera_transforms
     <- showcase.film_toon_character (reads Transform)
 StateTransition gameplay.despawn_on_exit

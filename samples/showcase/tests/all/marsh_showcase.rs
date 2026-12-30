@@ -1,4 +1,4 @@
-//! The winter marsh: what feet leave in snow and mud, and what its plants and the weather do with it.
+//! The winter marsh: what feet leave in snow and mud, and what its plants do.
 
 use std::sync::Once;
 
@@ -6,7 +6,6 @@ use plana_core::input::KeyCode;
 use plana_core::math::WorldPosition;
 use plana_physics::ground_marks::{GroundMark, GroundMarks, MarkShape};
 use plana_playtest::Held;
-use plana_world::weather::WeatherRuntime;
 
 use crate::on_foot::{OnFoot, SEC};
 
@@ -121,19 +120,4 @@ fn reeds_rustle_only_while_somebody_goes_through_them() {
     let pushes = marks(&play).plant_pushes();
     assert!(pushes.len() > 5);
     assert!(pushes.windows(2).any(|pair| pair[0].to == pair[1].from));
-}
-
-#[test]
-fn new_snow_covers_the_marks() {
-    let mut play = start_at(SNOW);
-    walk(&mut play, SEC);
-    let mark = *prints(&play).last().unwrap();
-    let left_m = |play: &OnFoot| {
-        let weather = play.world.query::<&WeatherRuntime>();
-        mark.snow_depth_m - (weather.first().unwrap().fallen_snow_m - mark.fallen_snow_m)
-    };
-    assert!(left_m(&play) > 0.0);
-    // The weather of the level goes round in this time and snows in it.
-    play.ticks(300 * SEC);
-    assert!(left_m(&play) <= 0.0, "{} m", left_m(&play));
 }

@@ -54,7 +54,6 @@ Gameplay gameplay.step_camera_rigs
 Gameplay gameplay.step_camera_shakes
 Gameplay gameplay.step_interactions
     <- gameplay.find_interaction_offers (after in gameplay.step_interactions)
-Gameplay weather.update
 Gameplay world.sync_camera_transforms
     <- gameplay.step_camera_rigs (before in gameplay.step_camera_rigs)
 Animation anim.evaluate
@@ -69,8 +68,6 @@ Animation runtime.play_footsteps
 Animation runtime.play_sounds
     <- gameplay.leave_ground_marks (takes SoundPlayRequest)
     <- runtime.play_footsteps (takes SoundPlayRequest)
-Animation runtime.play_weather_sounds
-    <- runtime.play_sounds (after in runtime.play_weather_sounds)
 Animation water.raise_spray
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation water.record_contacts

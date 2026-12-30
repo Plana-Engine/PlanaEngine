@@ -1,6 +1,6 @@
-//! The depth of the scene seen along the falling rain. It tells what lies under a roof.
+//! The depth of the scene seen straight from above. It tells where snow lies and what is under a roof.
 
-use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition, look_to_mat4, orthographic};
+use plana_core::math::{Mat4, Vec3, WorldPosition, look_to_mat4, orthographic};
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, TargetTexture};
 
@@ -11,7 +11,6 @@ use crate::draw_lists::{CasterKind, DrawList};
 use crate::frustum::Frustum;
 use crate::geometry::Geometry;
 use crate::gpu_types::{GpuSceneGlobals, ShadowPushConstants, columns};
-use crate::settings::WeatherSettings;
 
 const TEXELS: u32 = 2048;
 const HALF_WIDTH_M: f32 = 64.0;
@@ -24,23 +23,22 @@ const MAX_AGE_FRAMES: u32 = 8;
 
 #[derive(Default)]
 pub struct SkyCover {
-    /// Made when something first falls from the sky.
+    /// Made with the first snow.
     map: Option<TargetTexture>,
-    /// `None` when nothing falls from the sky.
+    /// `None` without snow.
     placed: Option<PlacedMap>,
 }
 
 #[derive(Clone, Copy)]
 struct PlacedMap {
     center: WorldPosition,
-    fall: Vec3,
     /// Relative to the camera of this frame.
     view_projection: Mat4,
     age_frames: u32,
 }
 
 impl PlacedMap {
-    fn seen_from(center: WorldPosition, fall: Vec3, camera: WorldPosition) -> Mat4 {
+    fn seen_from(center: WorldPosition, camera: WorldPosition) -> Mat4 {
         let projection = orthographic(
             -HALF_WIDTH_M,
             HALF_WIDTH_M,
@@ -50,21 +48,8 @@ impl PlacedMap {
             BELOW_M,
         );
         let from_camera = center.offset_from(camera).as_vec3();
-        projection * look_to_mat4(from_camera, fall, Vec3::NEG_Z)
+        projection * look_to_mat4(from_camera, Vec3::NEG_Y, Vec3::NEG_Z)
     }
-}
-
-/// Of the rain or the snow, whichever there is more of.
-fn fall_direction(weather: &WeatherSettings) -> Vec3 {
-    const STEEPEST: f32 = 0.6;
-    let velocity = if weather.snow_mm_per_hour > weather.rain_mm_per_hour {
-        weather.snow_velocity_mps
-    } else {
-        weather.rain_velocity_mps
-    };
-    let slope = Vec2::new(velocity.x, velocity.z) * (1.0 / (-velocity.y).max(0.1));
-    let slope = slope * (STEEPEST / slope.length().max(STEEPEST));
-    Vec3::new(slope.x, -1.0, slope.y).normalize()
 }
 
 fn center_near(camera: WorldPosition) -> WorldPosition {
@@ -77,9 +62,8 @@ impl SkyCover {
         self.map.as_ref().map(|map| &map.read_view)
     }
 
-    pub fn place(&mut self, gpu: &Gpu, weather: &WeatherSettings, camera: WorldPosition) {
-        const SAME_DIRECTION_COSINE: f32 = 0.9999;
-        if !weather.stops_at_roofs() {
+    pub fn place(&mut self, gpu: &Gpu, has_snow: bool, camera: WorldPosition) {
+        if !has_snow {
             self.placed = None;
             return;
         }
@@ -87,12 +71,9 @@ impl SkyCover {
             let size = (TEXELS, TEXELS);
             gpu.target("sky cover", size, wgpu::TextureFormat::Depth32Float)
         });
-        let (center, fall) = (center_near(camera), fall_direction(weather));
-        let is_usable = |map: &PlacedMap| {
-            map.center == center
-                && map.fall.dot(fall) >= SAME_DIRECTION_COSINE
-                && map.age_frames + 1 < MAX_AGE_FRAMES
-        };
+        let center = center_near(camera);
+        let is_usable =
+            |map: &PlacedMap| map.center == center && map.age_frames + 1 < MAX_AGE_FRAMES;
         let mut map = match self.placed {
             Some(map) if is_usable(&map) => PlacedMap {
                 age_frames: map.age_frames + 1,
@@ -100,12 +81,11 @@ impl SkyCover {
             },
             _ => PlacedMap {
                 center,
-                fall,
                 view_projection: Mat4::IDENTITY,
                 age_frames: 0,
             },
         };
-        map.view_projection = PlacedMap::seen_from(map.center, map.fall, camera);
+        map.view_projection = PlacedMap::seen_from(map.center, camera);
         self.placed = Some(map);
     }
 
@@ -128,7 +108,7 @@ impl SkyCover {
 
     pub fn cull_views(&self) -> impl Iterator<Item = CullView> {
         self.drawn_from().into_iter().flat_map(|view_projection| {
-            // What stands higher than the map reaches still keeps the rain off.
+            // What stands higher than the map reaches still keeps the snow off.
             let frustum = Frustum::new(view_projection).without_near_side();
             CasterKind::ALL.map(|casters| CullView {
                 list: DrawList::SkyCover(casters),

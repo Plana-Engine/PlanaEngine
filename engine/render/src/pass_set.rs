@@ -21,7 +21,6 @@ use crate::passes::mix_cloth_folds::MixClothFolds;
 use crate::passes::occlusion_culling::OcclusionCulling;
 use crate::passes::particle_refraction::ParticleRefraction;
 use crate::passes::particles::Particles;
-use crate::passes::precipitation::Precipitation;
 use crate::passes::present::Present;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
@@ -89,7 +88,6 @@ pub struct WorldPasses {
     pub particles: Particles,
     pub particle_refraction: ParticleRefraction,
     pub light_glows: LightGlows,
-    pub precipitation: Precipitation,
     pub post_process: PostProcess,
     pub selection_outline: SelectionOutline,
     pub debug_lines: DebugLines,
@@ -119,7 +117,6 @@ impl WorldPasses {
             let particles = scope.spawn(move || Particles::new(gpu));
             let particle_refraction = scope.spawn(move || ParticleRefraction::new(gpu));
             let light_glows = scope.spawn(move || LightGlows::new(gpu));
-            let precipitation = scope.spawn(move || Precipitation::new(gpu));
             let post_process = scope.spawn(move || PostProcess::new(gpu));
             let selection_outline = scope.spawn(move || SelectionOutline::new(gpu));
             let debug_lines = scope.spawn(move || DebugLines::new(gpu));
@@ -146,7 +143,6 @@ impl WorldPasses {
                 particles: finish(particles)?,
                 particle_refraction: finish(particle_refraction)?,
                 light_glows: finish(light_glows)?,
-                precipitation: finish(precipitation)?,
                 post_process: finish(post_process)?,
                 selection_outline: finish(selection_outline)?,
                 debug_lines: finish(debug_lines)?,

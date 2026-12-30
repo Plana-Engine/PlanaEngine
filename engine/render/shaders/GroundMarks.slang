@@ -62,11 +62,10 @@ float MarksReach(GpuSceneGlobals Globals, float3 P) {
     return saturate(FromEdge * 12.0);
 }
 
-// Pressed (x, z) and heaped (y, w), after the snow that fell since then.
+// Pressed (x, z) and heaped (y, w).
 float4 LoadMarks(GpuSceneGlobals Globals, float2 Xz, float WidthTexels) {
     const float2 Texel = (Xz - Globals.GroundMarkCorner) / GroundMarkCellM;
     float4 Marks = SampleMarksSmoothly(Texel, WidthTexels);
-    Marks.xy = max(Marks.xy - Globals.FallenSnowM * step(1e-5, Marks.xy), 0.0);
     // A rim that somebody stepped on is gone.
     Marks.yw *= 1.0 - smoothstep(0.0, 0.02, Marks.xz);
     return Marks;

@@ -29,7 +29,6 @@ fn drawn_mark(mark: &GroundMark) -> soft_ground::GroundMark {
         half_width_m: mark.half_width_m,
         snow_depth_m: mark.snow_depth_m,
         mud_depth_m: mark.mud_depth_m,
-        fallen_snow_m: mark.fallen_snow_m,
         shape: match mark.shape {
             MarkShape::LeftFoot => soft_ground::MarkShape::LeftFoot,
             MarkShape::RightFoot => soft_ground::MarkShape::RightFoot,

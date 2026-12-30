@@ -6,11 +6,10 @@ use std::sync::Arc;
 
 use plana_asset::terrain::{GroundPoint, is_terrain};
 use plana_core::math::{FloatExt, Vec2, Vec3, Vec4, WorldPosition};
-use plana_world::components::GlobalTransform;
+use plana_world::components::{Environment, GlobalTransform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
-use plana_world::weather::WeatherRuntime;
 use plana_world::{Resource, SystemParam};
 
 use crate::components::PhysicsKey;
@@ -41,8 +40,6 @@ pub struct GroundMark {
     /// Below the surface of the snow.
     pub snow_depth_m: f32,
     pub mud_depth_m: f32,
-    /// `WeatherRuntime::fallen_snow_m` at the time: what fell since then fills the mark.
-    pub fallen_snow_m: f32,
     pub shape: MarkShape,
 }
 
@@ -223,7 +220,6 @@ impl GroundMarks {
                 half_width_m,
                 snow_depth_m: snow_depth_m.max(0.0),
                 mud_depth_m,
-                fallen_snow_m: ground.fallen_snow_m,
                 shape: MarkShape::Round,
             });
             let at = ground.position;
@@ -253,7 +249,6 @@ impl GroundMarks {
             half_width_m: HALF_WIDTH_M * scale,
             snow_depth_m,
             mud_depth_m: ground.mud_depth_m,
-            fallen_snow_m: ground.fallen_snow_m,
             shape: if is_left {
                 MarkShape::LeftFoot
             } else {
@@ -456,18 +451,15 @@ pub struct GroundUnder {
     pub position: WorldPosition,
     pub surface: SurfaceType,
     pub snow_depth_m: f32,
-    pub fallen_snow_m: f32,
     /// How deep a foot sinks into the mud here.
     pub mud_depth_m: f32,
-    /// From 0 to 1.
-    pub wetness: f32,
 }
 
-/// The ground below a place with what the weather made of it.
+/// The ground below a place with the snow on it.
 #[derive(SystemParam)]
 pub struct Grounds<'w> {
     physics: Physics<'w>,
-    weathers: Query<'w, &'static WeatherRuntime>,
+    environments: Query<'w, &'static Environment>,
     places: Query<'w, &'static GlobalTransform>,
     covers: Query<'w, (&'static GroundCover, &'static GlobalTransform)>,
 }
@@ -475,9 +467,13 @@ pub struct Grounds<'w> {
 impl Grounds<'_> {
     /// Else nothing leaves marks in this scene.
     pub fn can_be_soft(&self) -> bool {
-        let is_snowy = |weather: &WeatherRuntime| weather.snow_depth_m() > 0.0;
-        self.weathers.first().is_some_and(is_snowy)
-            || !self.physics.world().simulation.muddy.is_empty()
+        self.lying_snow_m() > 0.0 || !self.physics.world().simulation.muddy.is_empty()
+    }
+
+    fn lying_snow_m(&self) -> f32 {
+        self.environments
+            .first()
+            .map_or(0.0, |sky| sky.snow_depth_m)
     }
 
     /// Nothing over a hole and over what moves.
@@ -504,17 +500,13 @@ impl Grounds<'_> {
             position: hit.position,
             surface: hit.surface,
             snow_depth_m: 0.0,
-            fallen_snow_m: 0.0,
             mud_depth_m: 0.0,
-            wetness: 0.0,
         };
         let ground_point = self.ground_at(hit.entity, hit.position);
         let (sinks_m, mud_share) =
             ground_point.map_or((0.0, 0.0), |point| (point.mud_depth_m, point.mud_share));
-        let weather = self.weathers.first();
-        if sinks_m <= 0.0 && weather.is_none() {
-            return Some(ground);
-        }
+        ground.mud_depth_m = sinks_m;
+        let lying_m = self.lying_snow_m();
         let is_open = || {
             let roof = Raycast {
                 origin: from,
@@ -524,14 +516,10 @@ impl Grounds<'_> {
             };
             self.physics.raycast_closest(&roof).is_none()
         };
-        if let Some(weather) = weather.filter(|_| is_open()) {
+        if lying_m > 0.0 && is_open() {
             let hold = hit.normal.y.smoothstep(0.5, 0.8) * (1.0 - mud_share.smoothstep(0.2, 0.6));
-            ground.snow_depth_m = weather.snow_depth_m() * hold;
-            ground.fallen_snow_m = weather.fallen_snow_m;
-            ground.wetness = weather.ground_wetness_ratio;
+            ground.snow_depth_m = lying_m * hold;
         }
-        const DRY_SHARE: f32 = 0.25;
-        ground.mud_depth_m = sinks_m * DRY_SHARE.lerp(1.0, ground.wetness);
         Some(ground)
     }
 

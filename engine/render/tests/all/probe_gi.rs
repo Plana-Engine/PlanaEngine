@@ -375,8 +375,6 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
     let expected = still.draw_all_frames(&other_view);
     assert!(mean_difference(&picture, &expected) < 0.002);
 
-    let mut lightning = scene.clone();
-    lightning.weather.lightning_illuminance = 0.5;
     let mut cloudy = scene.clone();
     cloudy.environment.sky_atmosphere = Some(SkyAtmosphereSettings::default());
     cloudy.environment.cloud_cover = 0.5;
@@ -397,7 +395,6 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
     glowing.material_overrides = Arc::new(BTreeMap::from([(WALL.to_owned(), glow)]));
     for (change, changed) in [
         ("a dimmed lamp", &dimmed),
-        ("a flash of lightning", &lightning),
         ("clouds that come up", &cloudy),
         ("a new object", &with_box),
         ("a moved object", &with_moved_box),
@@ -411,7 +408,7 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
         assert!(difference < 0.002, "{change}: {difference}");
     }
     still.draw(&cloudy);
-    cloudy.weather.cloud_travel_m = Vec3::new(30.0, 0.0, -20.0);
+    cloudy.cloud_travel_m = Vec3::new(30.0, 0.0, -20.0);
     assert!(still.draw(&cloudy).1 < frames_for_light);
 
     // A frame between two pictures, as in the running game.

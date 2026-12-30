@@ -1,7 +1,6 @@
-//! Plays the sounds that the game asks for, those of places, and those of the weather.
+//! Plays the sounds that the game asks for and those of places.
 
 mod player;
-mod weather;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -30,7 +29,6 @@ use plana_world::world::{Service, World};
 
 pub use self::player::SoundPlayer;
 use self::player::{SoundRandomState, play_footsteps, play_sounds};
-use self::weather::{ComingThunders, WeatherSounds, play_weather_sounds};
 use crate::sequences::SequenceService;
 
 /// The mixer, and the sound files that were read for it.
@@ -48,10 +46,6 @@ impl Service for Audio {
 }
 impl Service for SoundPlayer {
     const SERVICE_NAME: &'static str = "SoundPlayer";
-    type Key = RuntimeKey;
-}
-impl Service for WeatherSounds {
-    const SERVICE_NAME: &'static str = "WeatherSounds";
     type Key = RuntimeKey;
 }
 
@@ -113,14 +107,11 @@ pub(crate) fn release_sounds(world: &mut World, release: Release) {
     let voices = world
         .service_mut::<SoundPlayer>()
         .map(|player| player.release(release));
-    let weather = world
-        .service_mut::<WeatherSounds>()
-        .map(WeatherSounds::release);
     let sequences = world
         .service_mut::<SequenceService>()
         .map(SequenceService::release);
     if let Some(audio) = world.service_mut::<Audio>() {
-        let streams = voices.into_iter().chain(weather).chain(sequences);
+        let streams = voices.into_iter().chain(sequences);
         audio.close(streams.flatten());
         audio.sounds.clear();
     }
@@ -131,11 +122,6 @@ pub fn inspect_sounds(world: &World) -> Json {
     let mut state = audio.map_or_else(Json::object, |audio| audio.engine.inspect());
     if let Some(player) = world.service::<SoundPlayer>() {
         state.set("sound_voices", player.inspect());
-    }
-    if let Some(weather) = world.service::<WeatherSounds>() {
-        let coming = world.resource::<ComingThunders>();
-        let coming = coming.map_or(0, |coming| coming.0.len());
-        state.set("weather", weather.inspect(coming));
     }
     if let Some(clock) = world.resource::<AudioClock>() {
         let clock = json_object! {
@@ -209,7 +195,6 @@ pub(crate) fn add_sounds(
 ) {
     restart_sound_state(world);
     world.set_service(SoundPlayer::new(files.clone()));
-    world.set_service(WeatherSounds::default());
     world.set_service(Audio::new(files, assets));
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Input, mix_sounds)
@@ -218,14 +203,9 @@ pub(crate) fn add_sounds(
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Animation, play_sounds)
         .in_pause(WhilePaused::RunsInAnyPause);
-    systems
-        .add_with(&RUNTIME_WRITE, SystemStage::Animation, play_weather_sounds)
-        .after(play_sounds)
-        .in_pause(WhilePaused::RunsInAnyPause);
 }
 
-/// The random numbers of the sounds start over with each scene, and no thunder comes from the one before.
+/// The random numbers of the sounds start over with each scene.
 pub(crate) fn restart_sound_state(world: &mut World) {
     world.set_resource(SoundRandomState::default());
-    world.set_resource(ComingThunders::default());
 }

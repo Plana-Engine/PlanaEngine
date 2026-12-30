@@ -1,6 +1,6 @@
 // What render settings and shaders both name.
 
-// World patterns and what moves with the wind or the rain repeat after this many metres.
+// World patterns and what moves with the wind repeat after this many metres.
 static const u32 WorldPatternPeriodM = 1024u;
 // The pattern of the high clouds repeats after this distance.
 static const u32 CloudTileKm = 36u;

@@ -13,9 +13,6 @@ From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh,
   broken_statue: gothic_statue, cut into 81 pieces with new inner faces; its moss color was reduced
   ruined_nave and floor_slabs: shapes made for Plana Engine with the textures monastery_stone_floor, castle_wall_slates
   and stone_tiles_02
-  weather_showcase: bench (painted_wooden_bench), street_lamp (street_lamp_01), hydrant (fire_hydrant),
-  potted_plant (potted_plant_01) and planters built from planter_box_02, potted_plant_01, calathea_orbifolia_01,
-  periwinkle_plant and pachira_aquatica_01
   marsh_showcase: dead_tree_trunk_02, tree_stump_01, and ground from the textures withered_grass, brown_mud and
   brown_mud_leaves_01
 
@@ -25,7 +22,7 @@ Some textures were made smaller.
 
 Made for Plana Engine
   backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, star_chart_floor, lantern_flame, mage_cape,
-  weather_showcase/shelter_frame, weather_showcase/shelter_glass, light_bulb
+  light_bulb
   marsh_showcase/plants: scripts/content/generate_marsh.py
   sequence_showcase/film_still: a frame of the magic level
   oak_barrel: model_recipes/oak_barrel.py, with the Poly Haven textures fine_grained_wood and rust_coarse_01

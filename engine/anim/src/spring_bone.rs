@@ -92,35 +92,6 @@ pub struct SpringBoneTuning {
 }
 
 impl SpringBoneWind {
-    /// Turns a wind in the world into the force that swings hair and cloth, on top of this one.
-    #[must_use]
-    pub fn with_weather(&self, velocity_mps: Vec3) -> Self {
-        const FORCE_PER_MPS: f32 = 0.03;
-        const GUST_SHARE: f32 = 0.8;
-        let speed_mps = velocity_mps.length();
-        if speed_mps <= 0.0 {
-            return self.clone();
-        }
-        let direction_length = self.direction.length();
-        let steady = if direction_length > 0.0 {
-            self.direction * (self.strength / direction_length)
-        } else {
-            Vec3::ZERO
-        };
-        let sum = steady + velocity_mps * FORCE_PER_MPS;
-        let strength = sum.length();
-        Self {
-            direction: if strength > 0.0 {
-                sum / strength
-            } else {
-                self.direction
-            },
-            strength,
-            gust_strength: self.gust_strength + speed_mps * FORCE_PER_MPS * GUST_SHARE,
-            ..self.clone()
-        }
-    }
-
     pub fn force_at(&self, sim_time_sec: f64, position: WorldPosition) -> Vec3 {
         let length_squared = self.direction.dot(self.direction);
         if length_squared <= 1e-12 {

@@ -213,7 +213,7 @@ impl Frame<'_> {
         )?;
         world
             .sky_cover
-            .place(gpu, &scene.weather, view.camera.world_origin);
+            .place(gpu, scene.snow_depth_m > 0.0, view.camera.world_origin);
         world.fog.prepare(gpu, scene, &view, &content.lights.beams);
         let camera = view.camera.world_origin;
         world

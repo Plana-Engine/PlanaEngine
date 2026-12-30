@@ -10,7 +10,6 @@ use crate::frustum::Frustum;
 use crate::instances::{InstanceSource, Instances, Sight, SingleDraw};
 use crate::local_lights::LocalLights;
 use crate::passes::particles::{ParticleSource, transparent_items};
-use crate::passes::precipitation::{Drops, falling_drops};
 use crate::passes::probe_gi::{ProbeGi, ProbesFirst};
 use crate::passes::rect_light_visibility::RectLightVisibility;
 use crate::passes::screen_occlusion::ScreenOcclusion;
@@ -42,8 +41,6 @@ pub struct FrameContent {
     pub decals: Decals,
     pub instances: Instances,
     pub transparent_runs: Vec<TransparentRun>,
-    /// Rain, snow and lightning.
-    pub drops: Vec<Drops>,
     pub waits_for_surface_code: bool,
     /// Where the vertices of the sea go among all vertices, and among the moved ones of the frame.
     pub sea_vertices: Option<(u32, u32)>,
@@ -111,9 +108,7 @@ impl FrameContent {
 
     /// Something that temporal anti-aliasing must not smear lies over the surfaces.
     pub fn has_reactive_pixels(&self) -> bool {
-        self.toon_passes.eyes_through_hair
-            || !self.transparent_runs.is_empty()
-            || !self.drops.is_empty()
+        self.toon_passes.eyes_through_hair || !self.transparent_runs.is_empty()
     }
 
     pub fn count(&self) -> FrameCounts {
@@ -277,11 +272,6 @@ impl Frame<'_> {
             waits_for_surface_code: !has_surface_code,
             sea_vertices,
             snow_vertices,
-            drops: if view.shows_air {
-                falling_drops(&scene.weather)
-            } else {
-                Vec::new()
-            },
             cascades,
             lights,
             decals,

@@ -19,7 +19,7 @@ use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody};
-use plana_render_extract::{Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
+use plana_render_extract::{Clouds, Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
     AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GlobalTransform, Mesh,
@@ -28,7 +28,6 @@ use plana_world::components::{
 use plana_world::entity::EntityId;
 use plana_world::links::{parse_link, visit_links};
 use plana_world::pool::Component;
-use plana_world::weather::Weather;
 use plana_world::world::{ParkedEntities, Resource, World};
 use plana_world::world_systems::ActiveCamera;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -600,7 +599,7 @@ impl Divider {
             AmbientSound);
         let mut everywhere = FxHashSet::default();
         mark!(everywhere: Player, PlayerStart, Camera, SequencePlayer, NavigationSurface,
-            River, Sea, SeaShore, StillWater, Weather, Environment, DirectionalLight, SkyAtmosphere, SkyColors, Fog,
+            River, Sea, SeaShore, StillWater, Environment, DirectionalLight, SkyAtmosphere, SkyColors, Clouds, Fog,
             PostProcess, PostProcessVolume, ReflectionProbe);
         local.retain(|&root| {
             !everywhere.contains(&root)
