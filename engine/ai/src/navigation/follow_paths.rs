@@ -26,6 +26,9 @@ const CORNER_REACHED_M: f32 = 0.3;
 /// A destination this close to the last one is the same target, which walks.
 const SAME_TARGET_M: f64 = 1.0;
 
+/// So many agents look for a new way in one tick because the mesh followed its area; the others go on for now.
+const NEW_WAYS_IN_A_TICK: u32 = 4;
+
 /// Farther below or above a corner it is on another floor.
 const MAX_HEIGHT_OFF_PATH_M: f64 = 1.5;
 
@@ -88,14 +91,23 @@ pub(crate) fn follow_paths(
         }
     }
 
-    let waits_for_first_build = !surfaces.is_empty() && !navigation.is_built();
+    let waits_for_mesh = !surfaces.is_empty() && (!navigation.is_built() || navigation.has_area());
+    let mut new_ways_left = NEW_WAYS_IN_A_TICK;
     for (entity, settings, agent, place, input, character) in &mut agents {
         if steering.is_elsewhere(entity) {
             continue;
         }
-        if agent.status == NavigationAgentStatus::Unreachable
-            && agent.planned_mesh_version != Some(navigation.mesh_version())
-        {
+        let is_under_way = matches!(
+            agent.status,
+            NavigationAgentStatus::Moving | NavigationAgentStatus::Unreachable
+        );
+        let is_way_old = agent.planned_mesh_version != Some(navigation.mesh_version());
+        let can_wait = agent
+            .planned_mesh_version
+            .is_some_and(|version| navigation.is_still_good(version));
+        let finds_new_way = is_under_way && is_way_old && (!can_wait || new_ways_left > 0);
+        new_ways_left -= u32::from(finds_new_way && can_wait);
+        if agent.status == NavigationAgentStatus::Unreachable && finds_new_way {
             agent.status = NavigationAgentStatus::Moving;
             agent.start_anew();
         }
@@ -103,7 +115,7 @@ pub(crate) fn follow_paths(
             continue;
         }
         let Some(mesh) = navigation.mesh() else {
-            let status = if waits_for_first_build {
+            let status = if waits_for_mesh {
                 NavigationAgentStatus::Moving
             } else {
                 NavigationAgentStatus::Unreachable
@@ -118,6 +130,7 @@ pub(crate) fn follow_paths(
             walks: character.is_none_or(walks_by_itself),
             is_in_the_air: character.is_some_and(is_in_the_air),
             delta_sec: time.delta_sec,
+            finds_new_way,
         };
         steer(agent, input, &navigation, mesh, &step);
     }
@@ -130,6 +143,7 @@ struct Step {
     walks: bool,
     is_in_the_air: bool,
     delta_sec: f32,
+    finds_new_way: bool,
 }
 
 fn stop(
@@ -192,7 +206,7 @@ fn steer(
     }
     let mut is_new_corner = false;
     let mut gained_m = None;
-    if agent.planned_mesh_version != Some(navigation.mesh_version()) {
+    if step.finds_new_way || agent.planned_mesh_version.is_none() {
         agent.planned_mesh_version = Some(navigation.mesh_version());
         gained_m = agent
             .corners
@@ -200,7 +214,17 @@ fn steer(
             .map(|&corner| agent.progress_from_m - ground_offset(step.position, corner).length());
         let origin = navigation.origin();
         let on_mesh = |position: WorldPosition| position.offset_from(origin).as_vec3();
-        let path = mesh.find_path(on_mesh(step.position), on_mesh(agent.destination));
+        let (from, to) = (on_mesh(step.position), on_mesh(agent.destination));
+        if navigation.has_area() && !mesh.has_ground_at(from) {
+            agent.start_anew();
+            return stop(agent, input, NavigationAgentStatus::Moving);
+        }
+        agent.ends_early = navigation.has_area() && !mesh.has_ground_at(to);
+        let path = if agent.ends_early {
+            mesh.find_path_toward(from, to)
+        } else {
+            mesh.find_path(from, to)
+        };
         agent.corners = path
             .iter()
             .map(|&corner| origin.translated(corner))
@@ -214,7 +238,13 @@ fn steer(
     let offset = loop {
         let next = agent.next_corner as usize;
         let Some(&corner) = agent.corners.get(next) else {
-            return stop(agent, input, NavigationAgentStatus::Arrived);
+            // The mesh comes with the player, and with it the rest of the way.
+            let status = if agent.ends_early {
+                NavigationAgentStatus::Moving
+            } else {
+                NavigationAgentStatus::Arrived
+            };
+            return stop(agent, input, status);
         };
         let is_last = next + 1 == agent.corners.len();
         let reached_m = if is_last {

@@ -5,13 +5,16 @@ use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use plana_ai::navigation::components::{
+    NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
+};
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::asset_path::{PrefabPath, SCENE_SUFFIX};
 use plana_core::files::Files;
 use plana_core::input::InputFrame;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::Vec2;
+use plana_core::math::{Vec2, Vec3, WorldPosition};
 use plana_core::scene_files::write_scene;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
@@ -19,6 +22,7 @@ use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::{Player, PlayerInputs, Players};
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_physics::character::CharacterMoveInput;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::RuntimeConfig;
@@ -29,8 +33,8 @@ use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::system::SystemStage::{Gameplay, Input};
 use plana_world::time::FixedTime;
-use plana_world::world::Commands;
-use plana_world::world::params::{Res, ResMut, TickRandom};
+use plana_world::world::params::{Res, ResMut, Sender, TickRandom};
+use plana_world::world::{Commands, Entities};
 use plana_world::{Component, InputAxes, NamedEnum, Reflect, Resource};
 use tempfile::TempDir;
 
@@ -43,6 +47,13 @@ pub const TICK_SEC: f64 = 1.0 / 60.0;
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Hero {
     pub steps: u32,
+}
+
+/// Test character that walks to a place by the navigation mesh
+#[derive(Clone, Debug, Reflect, Component)]
+pub struct Courier {
+    pub to_m: Vec3,
+    pub speed_mps: f32,
 }
 
 /// How test characters walk
@@ -124,6 +135,27 @@ fn walk(
     }
 }
 
+fn send_couriers(
+    entities: &Entities,
+    mut couriers: Query<(
+        EntityId,
+        &Courier,
+        &NavigationAgentRuntime,
+        &mut CharacterMoveInput,
+    )>,
+    mut moves: Sender<NavigationMoveRequest>,
+) {
+    for (entity, courier, agent, input) in &mut couriers {
+        input.move_speed_mps = courier.speed_mps;
+        if agent.status == NavigationAgentStatus::Idle {
+            moves.send(NavigationMoveRequest {
+                agent: entities.make_ref(entity),
+                destination: WorldPosition::default().translated(courier.to_m),
+            });
+        }
+    }
+}
+
 #[derive(Clone, Copy, InputAxes)]
 enum InputAxis {
     Move,
@@ -144,6 +176,7 @@ impl Game for ArenaGame {
     fn register_types(&self, types: &mut GameTypes) {
         types.input_axes::<InputAxis>();
         types.component::<Hero>();
+        types.component::<Courier>();
         types.tuning::<HeroParams>();
         types.interaction_action("open");
         types.resource::<Score>();
@@ -154,6 +187,7 @@ impl Game for ArenaGame {
         systems.on_player_joined(give_heroes);
         systems.add(Input, look_around);
         systems.add(Gameplay, walk);
+        systems.add(Gameplay, send_couriers);
     }
 }
 
