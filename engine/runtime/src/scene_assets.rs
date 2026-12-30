@@ -16,7 +16,7 @@ use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::texture::Texture;
-use plana_core::asset_path::{PARTICLE_EFFECT_SUFFIX, SCENE_SUFFIX};
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
@@ -25,6 +25,8 @@ use plana_platform::file_system::FileSystem;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 use rustc_hash::FxHashSet;
+
+use crate::runtime::particle_edits::EFFECT_SUFFIX;
 
 pub(crate) fn collect_paths(value: &Json, paths: &mut BTreeSet<String>) {
     if let Some(text) = value.as_str()
@@ -216,7 +218,7 @@ impl SceneAssets {
             self.add_model(&model);
         } else if names_assets_of_this_scene(path) {
             let names = self.read_names_in(path);
-            if path.ends_with(PARTICLE_EFFECT_SUFFIX) {
+            if path.ends_with(EFFECT_SUFFIX) {
                 self.note_effect(&names);
             }
             self.add_files(&*names);

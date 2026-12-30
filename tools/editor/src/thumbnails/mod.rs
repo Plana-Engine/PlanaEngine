@@ -13,7 +13,7 @@ use log::warn;
 use plana_agent::own_program::content_arguments;
 use plana_asset::format::content_hash;
 use plana_asset::texture::Texture;
-use plana_core::asset_path::{PARTICLE_EFFECT_SUFFIX, PREFAB_SUFFIX};
+use plana_core::asset_path::PREFAB_SUFFIX;
 use plana_core::error::Result;
 use plana_core::files::Files as _;
 use plana_core::hash::hash_string64;
@@ -28,6 +28,7 @@ use plana_runtime::runtime::Runtime;
 
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
+use crate::names::PARTICLE_EFFECT_SUFFIX;
 use crate::shell::Shell;
 
 pub use seen_content::SeenContent;

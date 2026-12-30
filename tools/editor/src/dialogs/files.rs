@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use plana_agent::unsaved::WorkLostBy;
-use plana_core::asset_path::{AssetPath, PARTICLE_EFFECT_SUFFIX, PREFAB_SUFFIX, SCENE_SUFFIX};
+use plana_core::asset_path::PREFAB_SUFFIX;
+use plana_core::asset_path::{AssetPath, SCENE_SUFFIX};
 use plana_core::files::Files as _;
 use plana_core::json_object;
 use plana_core::names::file_name;
@@ -14,6 +15,7 @@ use plana_platform::file_system::FileSystem;
 use super::rename::{describe_target, show_only_target};
 use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{ChoiceList, Dialog, DialogState, EditorDialog, Next};
+use crate::names::PARTICLE_EFFECT_SUFFIX;
 use crate::scenes::is_in_scene_folder;
 
 /// Where a file goes, and what kind it is, when a person types only its name.

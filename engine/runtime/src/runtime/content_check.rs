@@ -12,8 +12,7 @@ use plana_asset::named_assets::{
 };
 use plana_audio::SoundCue;
 use plana_core::asset_path::{
-    PARTICLE_EFFECT_SUFFIX, PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX,
-    VECTOR_IMAGE_SUFFIX, write_in_code,
+    PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX, VECTOR_IMAGE_SUFFIX, write_in_code,
 };
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
@@ -42,6 +41,7 @@ use plana_world::tuning_file::{check_tuning_file, find_tuning_by_file_path, tuni
 use plana_world::world::World;
 
 use super::Runtime;
+use super::particle_edits::EFFECT_SUFFIX;
 use crate::config::GAME_MANIFEST;
 use crate::game_build::has_own_code;
 use crate::sequences::format::SequenceDescription;
@@ -375,7 +375,7 @@ impl Runtime {
             check_format::<AnimationGraph>(path, root)?;
         } else if ends_with(".behavior.json") {
             check_format::<BehaviorDescription>(path, root)?;
-        } else if ends_with(PARTICLE_EFFECT_SUFFIX) {
+        } else if ends_with(EFFECT_SUFFIX) {
             check_format::<Effect>(path, root)?;
         } else if ends_with(".sequence.json") {
             check_format::<SequenceDescription>(path, root)?;

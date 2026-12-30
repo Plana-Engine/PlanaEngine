@@ -1,7 +1,7 @@
 //! Puts files of the Content Browser into the scene.
 
 use plana_agent::asset_import::model_components;
-use plana_core::asset_path::{PARTICLE_EFFECT_SUFFIX, PREFAB_SUFFIX};
+use plana_core::asset_path::PREFAB_SUFFIX;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
@@ -11,6 +11,7 @@ use super::is_pointer_on_viewport;
 use super::moving::position_to_json;
 use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::EditorContext;
+use crate::names::PARTICLE_EFFECT_SUFFIX;
 use crate::panels::Panels;
 
 /// The command that spawns the file there, and its parameters.

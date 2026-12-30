@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use plana_core::asset_path::PARTICLE_EFFECT_SUFFIX;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::files::Files;
@@ -15,6 +14,8 @@ use plana_render_extract::{ParticleEngine, ParticleInstances};
 
 use super::Runtime;
 use crate::preview_stage::update_particle_stage;
+
+pub(crate) const EFFECT_SUFFIX: &str = ".particle.json";
 
 /// A particle effect file as it plays now, with the changes that are not saved yet.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +50,7 @@ impl OpenEffect {
 pub(super) struct ParticleEdits(BTreeMap<String, OpenEffect>);
 
 pub(super) fn is_effect_file(path: &str) -> bool {
-    path.ends_with(PARTICLE_EFFECT_SUFFIX)
+    path.ends_with(EFFECT_SUFFIX)
 }
 /// The content of a file that holds an effect which can be played.
 pub(super) fn parse_effect(path: &str, text: &[u8]) -> Result<Json> {
@@ -87,7 +88,7 @@ impl Runtime {
     fn open_effect(&mut self, path: &str) -> Result<&mut OpenEffect> {
         if !self.particle_edits.0.contains_key(path) {
             if !is_effect_file(path) {
-                bail!("'{path}' is not a particle effect: they end in {PARTICLE_EFFECT_SUFFIX}");
+                bail!("'{path}' is not a particle effect: they end in {EFFECT_SUFFIX}");
             }
             let (file_text, root) = self.read_effect_file(path)?;
             // The first read is what makes hot reload watch the file.
@@ -193,14 +194,14 @@ impl Runtime {
     pub fn list_effects(&self) -> Vec<String> {
         let folders = ["game://particles", "engine://particles"].into_iter();
         folders
-            .flat_map(|folder| self.files.list_files(folder, PARTICLE_EFFECT_SUFFIX, true))
+            .flat_map(|folder| self.files.list_files(folder, EFFECT_SUFFIX, true))
             .collect()
     }
 
     /// Writes a new effect file that starts as a copy of a finished one.
     pub fn create_effect(&mut self, path: &str, copy_of: &str) -> Result<()> {
         if !is_effect_file(path) {
-            bail!("a particle effect's file ends in {PARTICLE_EFFECT_SUFFIX}");
+            bail!("a particle effect's file ends in {EFFECT_SUFFIX}");
         }
         if self.files.exists(path) {
             let message = format!("'{path}' already exists; pick another name");
@@ -219,7 +220,7 @@ impl Runtime {
         self.open_effect(path)?;
         let open = &self.particle_edits.0[path];
         if !is_effect_file(target) {
-            bail!("an effect is saved to a file ending in {PARTICLE_EFFECT_SUFFIX}");
+            bail!("an effect is saved to a file ending in {EFFECT_SUFFIX}");
         }
         let is_own_file = target == path;
         let on_disk = self.files.read(path);

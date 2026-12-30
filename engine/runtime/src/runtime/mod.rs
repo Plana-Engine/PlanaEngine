@@ -9,7 +9,7 @@ mod inspect;
 mod level_streaming;
 mod material_edits;
 mod multiplayer;
-mod particle_edits;
+pub(crate) mod particle_edits;
 mod player_files;
 mod replay;
 mod restart;

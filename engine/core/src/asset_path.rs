@@ -72,7 +72,6 @@ pub type TexturePath = AssetPath<Texture>;
 
 pub const PREFAB_SUFFIX: &str = ".prefab.json";
 pub const SCENE_SUFFIX: &str = ".scene.json";
-pub const PARTICLE_EFFECT_SUFFIX: &str = ".particle.json";
 
 pub enum Prefab {}
 impl PathKind for Prefab {
