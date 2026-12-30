@@ -8,6 +8,7 @@ use plana_asset::builtin_primitives::CHECKER_MATERIAL_PATH;
 use plana_asset::fracture::{Fracture, fracture_key};
 use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::math::{Mat4, Vec3};
+use plana_core::srgb;
 use plana_core::string_id::StringId;
 use plana_physics::breakable::Breakable;
 use plana_physics::physics_world::{DrawnPiece, PhysicsWorld};
@@ -299,9 +300,10 @@ pub(crate) fn extract_debug_meshes(debug: &DebugDraw, make: &mut ObjectMaker) {
             scale: Vec3::splat(mesh.scale),
         };
         let shape = ObjectShape::Cooked(StringId::new(mesh.model));
+        let linear = Vec3::from_array(mesh.color.truncate().to_array().map(srgb::to_linear));
         let object = SceneObject {
             cast_shadows: false,
-            tint_color: mesh.color,
+            tint_color: linear.extend(mesh.color.w),
             ..SceneObject::new(mesh.entity.to_bits(), shape, placement)
         };
         let parts = named_parts(make.assets, mesh.model);

@@ -267,8 +267,8 @@ fn draw_player_starts(
             entity,
             position: tail.translated(up * ABOVE_FLOOR_M),
             rotation: Quat::from_mat3(&Mat3::from_cols(right, up, right.cross(up))),
-            scale: 0.65,
-            color: style.color,
+            scale: 1.2,
+            color: Vec4::new(0.1, 0.35, 1.0, 1.0),
         });
     }
 }

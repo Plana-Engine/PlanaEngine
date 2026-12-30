@@ -74,9 +74,8 @@ fn the_arrow_of_a_player_start_lies_on_the_floor_also_on_a_slope_or_a_little_off
             ..Collider::default()
         };
         session.world.insert(floor, collider);
-        (session.systems)
-            .run_stage(SystemStage::Physics, &mut session.world)
-            .unwrap();
+        session.paused_by_tools = true;
+        session.tick();
         show(&mut session);
         let (_, arrow) = drawn_from(&mut session, WorldPosition::new(9.0, 9.0, 9.0));
         let arrow = arrow.unwrap();
