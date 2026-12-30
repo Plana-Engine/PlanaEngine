@@ -640,9 +640,10 @@ fn add_skirts(levels: &mut [Level], streams: &mut Streams, longest_side_m: f32) 
 /// As few triangles as leave the surface, its colors and its texture no further than `allowed_m` from where they are.
 /// One unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish. `colors` is empty or has
 /// one for each vertex. What is flat within the error becomes flat, also where its sides have other normals or another
-/// texture, like the hole of a window.
+/// texture, like the hole of a window. `indices` are a level of the `finest`, whose picture they show.
 pub fn simplify_to_error(
     indices: &[u32],
+    finest: &[u32],
     vertices: &[RawVertex],
     colors: &[Vec4],
     allowed_m: f32,
@@ -659,8 +660,9 @@ pub fn simplify_to_error(
         [u, v, r, g, b, a]
     });
     let attributes: Vec<f32> = attributes.collect();
-    let before = BeforeSimplified::new(indices, vertices);
+    let before = BeforeSimplified::new(finest, vertices, uv_size_m);
     let mut left = indices.to_vec();
+    before.continue_picture(&mut left);
     // A pass stops at edges that only the next one can collapse. Each keeps the error to what the one before left.
     loop {
         let mut simplified = vec![0; left.len()];

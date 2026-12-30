@@ -9,7 +9,6 @@ use std::path::Path;
 use plana_asset::builtin_primitives::{PrimitiveVertex, build_builtin_mesh};
 use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
 use plana_asset::mesh::Mesh;
-use plana_asset::uv_stretch::meters_per_uv;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::read_file;
@@ -139,6 +138,34 @@ fn is_lit_by_faces(mesh: &Mesh, submesh: &SubmeshRecord) -> bool {
     10 * fits.count() >= 9 * triangles.len()
 }
 
+/// How much of a surface one unit of the texture coordinates covers, on most of it. 0 without a texture.
+fn usual_uv_size_m(indices: &[u32], vertices: &[RawVertex]) -> f32 {
+    let of_triangle = |corners: &[u32; 3]| {
+        let [a, b, c] = corners.map(|index| &vertices[index as usize]);
+        let area = {
+            let [a, b, c] = [a, b, c].map(|corner| Vec3::from(corner.position));
+            (b - a).cross(c - a).length()
+        };
+        let [a, b, c] = [a, b, c].map(|corner| Vec2::from(corner.uv0));
+        let uv_area = (b - a).perp_dot(c - a).abs();
+        // The sides of a hole often have no picture of their own.
+        (area > 0.0 && uv_area > 1e-6 * area).then(|| ((area / uv_area).sqrt(), area))
+    };
+    let mut sizes: Vec<_> = indices
+        .as_chunks()
+        .0
+        .iter()
+        .filter_map(of_triangle)
+        .collect();
+    sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut left = 0.5 * sizes.iter().map(|(_, area)| area).sum::<f32>();
+    let middle = sizes.iter().find(|(_, area)| {
+        left -= area;
+        left <= 0.0
+    });
+    middle.map_or(0.0, |(size, _)| *size)
+}
+
 /// The triangles of a part of a mesh, as few as `allowed_m` allows, for each thing alone: together a thin layer in front
 /// of a wall would sink into it. Both lengths are in units of the mesh.
 fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<u32>> {
@@ -148,8 +175,10 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
         return Ok(Vec::new());
     }
     let level = choose_level(submesh, 0.5 * allowed_m);
-    let first = level.first_index as usize;
-    let indices = &mesh.indices[first..first + level.index_count as usize];
+    let [indices, finest] = [level, submesh.lods[0]].map(|level| {
+        let first = level.first_index as usize;
+        &mesh.indices[first..first + level.index_count as usize]
+    });
     if level.index_count < LEAST_INDICES_TO_SIMPLIFY {
         return Ok(indices.to_vec());
     }
@@ -168,13 +197,8 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
     let as_it_is = Placer::new(Mat4::IDENTITY);
     let vertices = vertices.iter().map(|it| as_it_is.vertex(it, Vec2::ONE));
     let vertices: Vec<_> = vertices.collect();
-    let corner = |index: u32| {
-        let vertex = &vertices[index as usize];
-        (vertex.position.into(), vertex.uv0.into())
-    };
-    let triangles = indices.as_chunks::<3>().0.iter();
-    let uv_size_m = meters_per_uv(triangles.map(|corners| corners.map(corner))).unwrap_or(0.0);
-    let fewer = simplify_to_error(indices, &vertices, &colors, left_m, uv_size_m)?;
+    let uv_size_m = usual_uv_size_m(finest, &vertices);
+    let fewer = simplify_to_error(indices, finest, &vertices, &colors, left_m, uv_size_m)?;
     // Many loose pieces, like leaves, either stay or vanish all together. Then only the rough shape is kept.
     let most = usize::max(12, (0.5 * size_m / allowed_m).powi(2) as usize);
     if fewer.is_empty() || fewer.len() > 3 * most {

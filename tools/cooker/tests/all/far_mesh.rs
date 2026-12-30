@@ -319,7 +319,7 @@ fn house(bays: u32, floors: u32) -> RawMesh {
 #[test]
 fn a_far_wall_keeps_its_windows_where_other_sides_share_its_corners() {
     let house = house(6, 8);
-    for allowed_error_m in [0.4, 0.8, 1.6] {
+    for allowed_error_m in [0.27, 0.54, 1.08, 2.15] {
         let mesh = cook_alone(&house, allowed_error_m);
         for corners in triangles(&mesh, 0) {
             let corners = corners.map(|corner| &mesh.vertices[corner]);

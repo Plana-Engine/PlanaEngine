@@ -24,11 +24,12 @@ pub(crate) struct BeforeSimplified<'a> {
     vertices: &'a [RawVertex],
     triangles: &'a [[u32; 3]],
     tree: Bvh,
+    uv_size_m: f32,
     at_place: HashMap<[u32; 3], Vec<u32>>,
 }
 
 impl<'a> BeforeSimplified<'a> {
-    pub(crate) fn new(indices: &'a [u32], vertices: &'a [RawVertex]) -> Self {
+    pub(crate) fn new(indices: &'a [u32], vertices: &'a [RawVertex], uv_size_m: f32) -> Self {
         let mut at_place: HashMap<_, Vec<u32>> = HashMap::new();
         for (index, vertex) in vertices.iter().enumerate() {
             let place = vertex.position.map(f32::to_bits);
@@ -44,6 +45,7 @@ impl<'a> BeforeSimplified<'a> {
             vertices,
             triangles,
             tree,
+            uv_size_m,
             at_place,
         }
     }
@@ -70,8 +72,7 @@ impl<'a> BeforeSimplified<'a> {
                 choices.iter().any(|&other| self.uv(other) != first)
             };
             let uvs = if choices.into_iter().any(is_open) {
-                let middle = corners.iter().sum::<Vec3>() / 3.0;
-                let Some(there) = self.nearest(middle, face) else {
+                let Some(there) = self.find_there(corners, face, choices) else {
                     continue;
                 };
                 corners.map(|corner| self.uv_at(there, corner))
@@ -93,20 +94,32 @@ impl<'a> BeforeSimplified<'a> {
         }
     }
 
-    /// Of the triangles that face about the same way.
-    fn nearest(&self, point: Vec3, face: Vec3) -> Option<[u32; 3]> {
+    /// The triangle that was in the middle of the corners and faces about the same way. Where two lie on each other, the
+    /// one whose picture goes on at the corners.
+    fn find_there(&self, corners: [Vec3; 3], face: Vec3, choices: [&[u32]; 3]) -> Option<[u32; 3]> {
         const COS_60_DEG: f32 = 0.5;
-        let point = point.as_dvec3();
-        let nearest = self.tree.find_best(
+        let middle = (corners.iter().sum::<Vec3>() / 3.0).as_dvec3();
+        let misfit_m = |triangle: [u32; 3]| {
+            let off = corners.iter().zip(choices).map(|(&corner, choices)| {
+                let uv = self.uv_at(triangle, corner);
+                let off = choices.iter().map(|&choice| uv.distance(self.uv(choice)));
+                off.fold(f32::MAX, f32::min)
+            });
+            f64::from(self.uv_size_m * off.sum::<f32>())
+        };
+        let best = self.tree.find_best(
             f64::MAX,
-            |node, _| node.aabb().distance_to_local_point(point, true),
+            |node, _| node.aabb().distance_to_local_point(middle, true),
             |index, _| {
-                let corners = self.corners(self.triangles[index as usize]);
-                let is_alike = face_of(corners).dot(face) > COS_60_DEG;
-                is_alike.then(|| shape_of(corners).distance_to_local_point(point, true))
+                let triangle = self.triangles[index as usize];
+                let there = self.corners(triangle);
+                let is_alike = face_of(there).dot(face) > COS_60_DEG;
+                is_alike.then(|| {
+                    shape_of(there).distance_to_local_point(middle, true) + misfit_m(triangle)
+                })
             },
         );
-        nearest.map(|(index, _)| self.triangles[index as usize])
+        best.map(|(index, _)| self.triangles[index as usize])
     }
 
     /// As if the triangle went on to there.
