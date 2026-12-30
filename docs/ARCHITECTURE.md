@@ -583,7 +583,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   창이 없으면 `sim_step`은 마지막 여덟 프레임만 그립니다: 앞에서 그리지 않은 틱의 파티클과 물결은 다음 그림에서 한꺼번에 계산합니다.
 - **엔티티 참조의 표기**: 엔진은 이름이 바뀌거나 겹쳐도 되도록 참조를 uuid로 잡고, 사람과 에이전트에게는 이름을 함께 보입니다.
   명령은 이름을 받아 uuid로 바꾸며, 이름이 하나로 정해지지 않으면 고르지 않고 거부합니다.
-- **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
+- **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`, 화면 속 물건마다의 그리는 값은 `perf_costs`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
   응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `show_components`·`schemas`, `engine_state`의 부분 이름).
 - **배치 알림** (`plana_runtime::placement`): 에이전트가 `entity_spawn`·`prefab_spawn`·`entity_patch`로 무언가를 놓거나 옮기면, 떠 있는 높이와 겹친 상대, 빠져나올 최단 이동을 같은 응답에 싣습니다.
@@ -869,6 +869,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 비싼 라이트, 이펙트, 메시, 머티리얼 찾기 (멈춘 한 순간을 하나씩 빼고 다시 그려 비교) | 에이전트의 `perf_costs` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |

@@ -127,7 +127,7 @@ impl Runtime {
     }
 
     /// Poses follow what tools have changed since the last tick.
-    fn prepare_capture(&mut self, wait_for_assets: bool) -> Result<()> {
+    pub(super) fn prepare_capture(&mut self, wait_for_assets: bool) -> Result<()> {
         self.require_graphics()?;
         if self.is_minimized() {
             let message = "the window is minimized, so nothing is drawn";
@@ -188,7 +188,11 @@ impl Runtime {
     }
 
     /// The scene of the last tick.
-    fn extract_now(&mut self, wait_for_assets: bool, history: HistoryUse) -> Result<RenderScene> {
+    pub(super) fn extract_now(
+        &mut self,
+        wait_for_assets: bool,
+        history: HistoryUse,
+    ) -> Result<RenderScene> {
         self.world.sync_transforms();
         self.world.update_active_camera();
         let shown = self

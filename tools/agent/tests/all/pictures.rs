@@ -140,6 +140,7 @@ fn an_engine_without_a_renderer_refuses_pictures() {
         ("render_capture", json_object! {}),
         ("render_turnaround", json_object! { "path": path }),
         ("render_record", json_object! { "path": path }),
+        ("perf_costs", json_object! {}),
         (
             "prefab_thumbnail",
             json_object! { "prefab": CRATE, "path": path },
@@ -149,6 +150,33 @@ fn an_engine_without_a_renderer_refuses_pictures() {
         let error = engine.call(command, params).unwrap_err();
         assert_eq!(error.code, ErrorCode::Unsupported, "{command}");
         assert!(error.message.contains("--render"), "{error}");
+    }
+}
+
+#[test]
+fn what_things_cost_is_measured_while_the_game_stands_still() {
+    let Some(mut studio) = Studio::open("game://scenes/glow.scene.json", (192, 128)) else {
+        return;
+    };
+    studio.frames(30);
+    let before = (studio.entities(), studio.0.commands.runtime().tick());
+    let costs = studio.run("perf_costs", json_object! { "most": 2, "max_sec": 1 });
+    let after = (studio.entities(), studio.0.commands.runtime().tick());
+    assert_eq!(after, before);
+
+    assert!(costs["frame"]["gpu_ms"].as_f64() > Some(0.0));
+    let kinds = costs["kinds"].elements().iter();
+    let kinds: Vec<_> = kinds
+        .map(|kind| (kind.str_or("kind", ""), kind["things"].as_u64()))
+        .collect();
+    assert_eq!(kinds, [("Effect", Some(1)), ("Mesh", Some(1))]);
+    for thing in costs["things"].elements() {
+        assert!(thing["gpu_ms"].as_f64().is_some());
+        let entity = &thing["entities"].elements()[0];
+        match thing.str_or("kind", "") {
+            "Effect" => assert_eq!(entity.str_or("name", ""), "Glow"),
+            _ => assert_eq!(thing.str_or("name", ""), "engine://primitives/sphere"),
+        }
     }
 }
 

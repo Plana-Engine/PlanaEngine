@@ -21,7 +21,7 @@ use crate::instances::{InstanceLists, pack_mesh_copy};
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
 use crate::passes::sky_light::SkyTextures;
-use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
+use crate::scene::{MeshCopies, Poses, RenderScene, SkinnedBones};
 use crate::settings::EnvironmentSettings;
 use crate::textures::{TextureDetail, TextureTable, mip_choices, try_create_texture, upload};
 use crate::uploads::{UploadBudget, UploadPace, Uploads, Urgency};
@@ -86,7 +86,7 @@ impl GpuAssets {
     pub fn begin_frame(
         &mut self,
         gpu: &Gpu,
-        overrides: &Arc<MaterialOverrides>,
+        scene: &RenderScene,
         pace: UploadPace,
     ) -> Vec<Range<u32>> {
         self.frame += 1;
@@ -106,7 +106,7 @@ impl GpuAssets {
         {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
-        self.materials.begin_frame(self.frame, overrides);
+        self.materials.begin_frame(self.frame, scene);
         self.textures.begin_frame();
         freed_indices
     }
