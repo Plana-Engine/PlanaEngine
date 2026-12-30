@@ -1,4 +1,4 @@
-//! The stage of the workbench: the camera moves to the chosen part, and the light grows with the parts that are built.
+//! The Model of the bench's stage: the camera moves to the selected part, and the light grows with the parts that are built.
 
 use plana_core::angle::Radians;
 use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};
@@ -14,8 +14,10 @@ use plana_world::{Component, Reflect};
 
 use super::scan::update_scan;
 use super::ui_pages::UiPages;
-use super::workbench::Workbench;
-use super::workbench_view_model::{BenchWork, PAGE};
+use super::workbench::{BenchWork, Workbench};
+
+/// The page whose camera films the bench.
+pub(super) const PAGE: &str = "workbench";
 
 /// UI showcase: a light that grows with the parts that are built
 #[derive(Clone, Debug, Reflect, Component)]

@@ -56,6 +56,7 @@ impl Game for Showcase {
         level_variants::register_types(types);
         level_variants_view_model::register_types(types);
         aged_units::register_types(types);
+        aged_units_stage::register_types(types);
         aged_units_view_model::register_types(types);
         toon_looks::register_types(types);
         toon_looks_view_model::register_types(types);

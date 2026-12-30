@@ -13,8 +13,7 @@ use plana_world::time::FixedTime;
 use plana_world::world::Commands;
 use plana_world::world::params::Res;
 
-use crate::toon_showcase::toon_looks::ToonLooks;
-use crate::toon_showcase::toon_looks_view_model::ToonChoice;
+use crate::toon_showcase::toon_looks::{ToonChoice, ToonLooks};
 use crate::toon_showcase::toon_stage::film_toon_stage;
 
 pub(super) fn cast_toon_character(

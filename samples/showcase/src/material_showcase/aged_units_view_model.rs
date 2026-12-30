@@ -1,5 +1,5 @@
-//! The ViewModel of the units: which one is chosen, what the buttons and sliders do, and the values that are shown. The
-//! Model is `aged_units`.
+//! The ViewModel of the units: what the buttons and sliders do, and the values that are shown. The Model is `aged_units`,
+//! and `aged_units_stage` for the one that the camera films.
 
 use plana_core::math::WorldPosition;
 use plana_core::ui_control::UiRowPlace;
@@ -9,23 +9,12 @@ use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, ResMut};
-use plana_world::{Reflect, Resource, ViewModel};
+use plana_world::{Reflect, ViewModel};
 
 use crate::material_showcase::aged_units::{AgedUnit, age_units};
+use crate::material_showcase::aged_units_stage::AgedUnitChoice;
 use crate::view_camera::{ViewCamera, film_view};
 use crate::view_camera_view_model::{CameraViewAction, choose_view};
-
-/// Material showcase: the chosen unit
-#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-pub struct AgedUnitChoice {
-    /// Its place in the row, from 0
-    #[field(transient, read_only)]
-    pub unit: u32,
-    /// How often a unit or a view was picked
-    #[field(transient, read_only)]
-    pub changes: u32,
-}
 
 /// What the player does with the units. The sliders go from 0 to 100.
 #[derive(Clone, Debug, UiActions)]
@@ -154,7 +143,6 @@ fn aged_unit_view_model(
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.resource::<AgedUnitChoice>();
     types.ui_actions::<AgedUnitAction>();
     types.view_model(aged_units_view_model);
     types.view_model(aged_unit_view_model);

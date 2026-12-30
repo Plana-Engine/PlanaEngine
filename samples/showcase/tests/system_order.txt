@@ -47,7 +47,7 @@ Gameplay gameplay.step_interactions
     <- showcase.offer_next_sound (before in showcase.offer_next_sound)
 Gameplay showcase.act_hero
     <- showcase.film_bench (after in showcase.act_hero)
-    <- showcase.use_hero_buttons (after in showcase.act_hero)
+    <- showcase.use_hero_buttons (reads Hero, HeroStage)
 Gameplay showcase.age_units
     <- showcase.choose_unit (before in showcase.choose_unit)
 Gameplay showcase.aim_at_unit
@@ -80,7 +80,7 @@ Gameplay showcase.film_toon_stage
 Gameplay showcase.film_view
     <- showcase.aim_at_unit (before in showcase.aim_at_unit)
 Gameplay showcase.greet_hero
-    <- showcase.use_hero_buttons (reads Hero, HeroSelection)
+    <- showcase.use_hero_buttons (reads Hero, HeroStage)
 Gameplay showcase.light_bench
     <- showcase.use_workbench (reads Workbench)
 Gameplay showcase.light_toon_stage

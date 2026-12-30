@@ -16,10 +16,10 @@ use plana_world::world::params::{Res, ResMut};
 use plana_world::{Reflect, Resource, SystemParam, ViewModel};
 
 use super::hero::{Hero, HeroGear, HeroLine, HeroParty, HeroSkill, HeroTraining, MOST_STARS};
+use super::hero_stage::{HeroStage, PAGE};
 use super::ui_pages::{UiPages, turn_page};
 use crate::choice_item::{ChoiceItem, choice_items};
 
-pub(super) const PAGE: &str = "character";
 /// How fast the bar follows the experience, in levels
 const BAR_FILL_PER_SEC: f32 = 1.5;
 
@@ -33,12 +33,22 @@ pub enum HeroTab {
     Record,
 }
 
-/// UI showcase: what the player chose in the character window
+impl HeroTab {
+    /// Its text is the key hero_tab.<name>, and the `HeroCameraView` that goes with it has the same name.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Stats => "stats",
+            Self::Gear => "gear",
+            Self::Skills => "skills",
+            Self::Record => "record",
+        }
+    }
+}
+
+/// UI showcase: what the player chose in the character window. The hero itself is chosen on the `HeroStage`
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
 pub struct HeroSelection {
-    #[field(transient, read_only)]
-    pub hero: u32,
     #[field(transient, read_only)]
     pub tab: HeroTab,
     #[field(transient, read_only)]
@@ -47,12 +57,7 @@ pub struct HeroSelection {
     pub gear: u32,
     #[field(transient, read_only)]
     pub line: u32,
-    /// Of the hero on the stage
-    #[field(transient, read_only)]
-    pub turn: Degrees,
 
-    #[field(transient, read_only)]
-    pub hero_changes: u32,
     #[field(transient, read_only)]
     pub tab_changes: u32,
     #[field(transient, read_only)]
@@ -94,18 +99,17 @@ pub enum HeroAction {
 impl HeroSelection {
     fn show_hero(
         &mut self,
+        stage: &mut HeroStage,
         animation: &mut HeroWindowAnimation,
         found: &HeroParty<&mut Hero>,
         index: u32,
     ) {
         let hero = &found.heroes[index as usize];
         let held = found.gears.iter().position(|gear| gear.kind == hero.gear);
-        self.hero = index;
+        stage.show(index);
         self.skill = 0;
         self.line = 0;
-        self.turn = Degrees(0.0);
         self.gear = held.unwrap_or(0) as u32;
-        self.hero_changes += 1;
         *animation = HeroWindowAnimation {
             level: hero.level,
             experience: hero.experience,
@@ -114,28 +118,29 @@ impl HeroSelection {
     }
 
     /// A prefab that changed while the game runs may have left fewer things to choose from.
-    fn keep_choices(&mut self, found: &HeroParty<&mut Hero>) {
+    fn keep_choices(&mut self, stage: &mut HeroStage, found: &HeroParty<&mut Hero>) {
         let last = |count: usize| count.saturating_sub(1) as u32;
-        self.hero = self.hero.min(last(found.heroes.len()));
+        stage.hero = stage.hero.min(last(found.heroes.len()));
         self.gear = self.gear.min(last(found.gears.len()));
-        let hero = &found.heroes[self.hero as usize];
+        let hero = &found.heroes[stage.hero as usize];
         self.skill = self.skill.min(last(hero.skills.len()));
         self.line = self.line.min(last(hero.lines.len()));
     }
 
     fn apply(
         &mut self,
+        stage: &mut HeroStage,
         animation: &mut HeroWindowAnimation,
         found: &mut HeroParty<&mut Hero>,
         training: &mut HeroTraining,
         action: &HeroAction,
     ) {
         let hero_count = found.heroes.len();
-        let hero = &mut *found.heroes[self.hero as usize];
+        let hero = &mut *found.heroes[stage.hero as usize];
         let is_in = |row: &UiRowPlace, count: usize| (row.item as usize) < count;
         match action {
-            HeroAction::SelectHero(row) if is_in(row, hero_count) && row.item != self.hero => {
-                self.show_hero(animation, found, row.item);
+            HeroAction::SelectHero(row) if is_in(row, hero_count) && row.item != stage.hero => {
+                self.show_hero(stage, animation, found, row.item);
             }
             HeroAction::SelectTab(row) => {
                 if let Some(&(_, tab)) = HeroTab::ALL.get(row.item as usize)
@@ -159,12 +164,12 @@ impl HeroSelection {
             HeroAction::EquipGear => {
                 let kind = found.gears[self.gear as usize].kind;
                 if hero.gear != kind {
-                    found.equip(self.hero as usize, kind);
+                    found.equip(stage.hero as usize, kind);
                     self.gear_changes += 1;
                 }
             }
             HeroAction::LearnSkill => hero.learn(self.skill as usize),
-            HeroAction::TurnHero(turn) => self.turn = Degrees(*turn),
+            HeroAction::TurnHero(turn) => stage.turn = Degrees(*turn),
             _ => {}
         }
     }
@@ -194,6 +199,7 @@ pub(super) fn use_hero_buttons(
     mut trainings: Query<&mut HeroTraining>,
     mut heroes: Query<&mut Hero>,
     gears: Query<&HeroGear>,
+    mut stage: ResMut<HeroStage>,
     mut selection: ResMut<HeroSelection>,
     mut animation: ResMut<HeroWindowAnimation>,
 ) {
@@ -203,17 +209,21 @@ pub(super) fn use_hero_buttons(
     ) else {
         return;
     };
-    if selection.hero_changes == 0 {
-        selection.show_hero(&mut animation, &found, 0);
+    if stage.hero_changes == 0 {
+        selection.show_hero(&mut stage, &mut animation, &found, 0);
     }
-    selection.keep_choices(&found);
+    selection.keep_choices(&mut stage, &found);
     for action in actions.iter() {
-        selection.apply(&mut animation, &mut found, training, &action);
+        selection.apply(&mut stage, &mut animation, &mut found, training, &action);
     }
 
-    let hero = &*found.heroes[selection.hero as usize];
+    let is_record_open = selection.tab == HeroTab::Record;
+    stage.view = StringId::new(selection.tab.name());
+    stage.line = is_record_open.then_some(selection.line);
+
+    let hero = &*found.heroes[stage.hero as usize];
     animation.follow_experience(hero, BAR_FILL_PER_SEC * time.delta_sec);
-    animation.line_sec = if pages.shows(PAGE) && selection.tab == HeroTab::Record {
+    animation.line_sec = if pages.shows(PAGE) && is_record_open {
         animation.line_sec + time.delta_sec
     } else {
         0.0
@@ -433,6 +443,7 @@ fn link_between(from: Vec2, to: Vec2, lit: bool) -> HeroLinkItem {
 
 /// What the window reads: all that the choices name is there.
 struct Chosen<'a> {
+    stage: &'a HeroStage,
     selection: &'a HeroSelection,
     animation: &'a HeroWindowAnimation,
     training: &'a HeroTraining,
@@ -445,13 +456,15 @@ struct Chosen<'a> {
 
 impl<'a> Chosen<'a> {
     fn find(
+        stage: &'a HeroStage,
         selection: &'a HeroSelection,
         animation: &'a HeroWindowAnimation,
         training: &'a HeroTraining,
         found: HeroParty<'a, &'a Hero>,
     ) -> Option<Self> {
-        let hero = *found.heroes.get(selection.hero as usize)?;
+        let hero = *found.heroes.get(stage.hero as usize)?;
         Some(Self {
+            stage,
             selection,
             animation,
             training,
@@ -468,21 +481,15 @@ impl<'a> Chosen<'a> {
         let items = heroes.map(|(index, hero)| HeroItem {
             portrait: picture_of("heroes", hero.name, ".png"),
             name_key: format!("hero.{}", hero.name),
-            selected: index == self.selection.hero,
-            resting: index != self.selection.hero,
+            selected: index == self.stage.hero,
+            resting: index != self.stage.hero,
         });
         items.collect()
     }
 
     fn tab_items(&self) -> Vec<HeroTabItem> {
         let items = HeroTab::ALL.iter().map(|&(_, tab)| HeroTabItem {
-            name_key: match tab {
-                HeroTab::Stats => "hero_tab.stats",
-                HeroTab::Gear => "hero_tab.gear",
-                HeroTab::Skills => "hero_tab.skills",
-                HeroTab::Record => "hero_tab.record",
-            }
-            .into(),
+            name_key: format!("hero_tab.{}", tab.name()),
             selected: tab == self.selection.tab,
             resting: tab != self.selection.tab,
         });
@@ -558,6 +565,7 @@ struct ShownHeroes<'w> {
     trainings: Query<'w, &'static HeroTraining>,
     heroes: Query<'w, &'static Hero>,
     gears: Query<'w, &'static HeroGear>,
+    stage: Res<'w, HeroStage>,
     selection: Res<'w, HeroSelection>,
     animation: Res<'w, HeroWindowAnimation>,
 }
@@ -566,6 +574,7 @@ impl ShownHeroes<'_> {
     fn find_chosen(&self) -> Option<Chosen<'_>> {
         let found = HeroParty::collect(self.heroes.iter(), self.gears.iter())?;
         Chosen::find(
+            &self.stage,
             &self.selection,
             &self.animation,
             self.trainings.first()?,
@@ -580,7 +589,7 @@ fn hero_list_view_model(window: ShownHeroes) -> HeroListViewModel {
     };
     HeroListViewModel {
         heroes: chosen.hero_items(),
-        changes: window.selection.hero_changes,
+        changes: window.stage.hero_changes,
     }
 }
 
@@ -612,7 +621,7 @@ fn hero_view_model(window: ShownHeroes) -> HeroViewModel {
         element_key: format!("element.{}", hero.element),
         element_seal: picture_of("seals", hero.element, ".png"),
         stars: star_items(hero.stars),
-        turn: window.selection.turn,
+        turn: window.stage.turn,
     }
 }
 
@@ -655,7 +664,7 @@ fn hero_gear_view_model(window: ShownHeroes) -> HeroGearViewModel {
         return HeroGearViewModel::default();
     };
     let holder = found.holder_of(gear.kind);
-    let equipped = holder == Some(window.selection.hero as usize);
+    let equipped = holder == Some(window.stage.hero as usize);
     HeroGearViewModel {
         name_key: format!("hero_gear.{}", gear.kind),
         note_key: format!("hero_gear.{}.note", gear.kind),
