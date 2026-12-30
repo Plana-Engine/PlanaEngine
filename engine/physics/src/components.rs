@@ -31,8 +31,8 @@ pub enum ColliderShapeKind {
     Box,
     Sphere,
     Capsule,
-    ConvexHull,
-    StaticTriangleMesh,
+    /// That of the model, which the cooker makes: a few convex hulls, or the triangles of a landscape.
+    Mesh,
 }
 
 /// Body of the Collider that physics moves, that pushes others, or that stands still
@@ -129,7 +129,7 @@ pub struct Collider {
     /// Explicit restitution [0..1] or -1.0 to inherit from the surface_materials tuning
     #[field(default = -1.0, range(-1.0, 1.0), step = 0.01)]
     pub override_restitution: f32,
-    /// Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key, a terrain such as
+    /// Model or mesh of the Mesh shape: cooked key, a terrain such as
     /// game://terrains/hills.terrain.json, or built-in engine://primitives/<shape>
     pub mesh_asset_path: Option<MeshPath>,
     /// Enable collision shape

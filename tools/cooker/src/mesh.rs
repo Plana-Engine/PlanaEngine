@@ -3,12 +3,14 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::format::{
-    self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MAX_MORPH_TARGETS,
-    MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, OctahedralNormal, OctahedralTangent,
-    SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash, vertex_flag,
+    self, AssetKind, Chunk, CollisionHeader, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS,
+    MAX_MORPH_TARGETS, MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, OctahedralNormal,
+    OctahedralTangent, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash,
+    vertex_flag,
 };
 use bytemuck::{Pod, Zeroable};
 use meshoptimizer::{SIMPLIFY_ERROR_ABSOLUTE, SIMPLIFY_PRUNE, SIMPLIFY_VERTEX_LOCK, Stream};
+use plana_asset::mesh::MeshCollision;
 use plana_asset::mesh_codec::PackedList;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
@@ -72,6 +74,8 @@ pub struct RawMesh {
     pub submeshes: Vec<Submesh>,
     pub material_paths: Vec<String>,
     pub emission: MeshEmission,
+    /// Only of a model.
+    pub collision: Option<MeshCollision>,
     /// It is never seen from much further or closer, so it gets no simplified levels.
     pub is_for_one_distance: bool,
     /// It goes on in other meshes beside it, which may show another level: below the rim of each simplified level hangs
@@ -975,6 +979,26 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid) -> Result<Cooked> {
             chunk::MESH_EMISSION,
             bytemuck::bytes_of(&mesh.emission),
         ));
+    }
+    let (header, counts, corners);
+    if let Some(collision) = &mesh.collision {
+        let hulls = collision.hulls.iter();
+        counts = hulls
+            .clone()
+            .map(|hull| hull.len() as u32)
+            .collect::<Vec<_>>();
+        corners = hulls.flatten().map(Vec3::to_array).collect::<Vec<_>>();
+        header = CollisionHeader {
+            hull_count: counts.len() as u32,
+            corner_count: corners.len() as u32,
+            needs_triangles: collision.needs_triangles.into(),
+        };
+        let of = |id, bytes| Chunk::new(id, bytes);
+        chunks.extend([
+            of(chunk::COLLISION_HEADER, bytemuck::bytes_of(&header)),
+            of(chunk::COLLISION_HULLS, bytemuck::cast_slice(&counts)),
+            of(chunk::COLLISION_CORNERS, bytemuck::cast_slice(&corners)),
+        ]);
     }
     if !materials.is_empty() {
         chunks.push(Chunk::new(chunk::MATERIAL_REF_TABLE, materials.as_bytes()));

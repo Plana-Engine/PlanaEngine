@@ -10,8 +10,8 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use crate::compression_cache::CompressionCache;
 use crate::content::{self, ContentCook};
+use crate::cooking_cache::CookingCache;
 use crate::files::{self, CookedFile};
 use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
@@ -664,9 +664,7 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let done = run_options(&options);
-    if options.compress_textures
-        && let Some(cache) = CompressionCache::of_this_person()
-    {
+    if let Some(cache) = CookingCache::of_this_person() {
         cache.remove_oldest();
     }
     match done {

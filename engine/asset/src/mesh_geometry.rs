@@ -1,11 +1,21 @@
 //! The triangles of a mesh, a whole model or a builtin shape, for physics and navigation.
 
+use std::ops::Range;
+
 use plana_core::math::{Mat4, Vec3};
 
 use crate::asset_manager::AssetManager;
 use crate::builtin_primitives::build_builtin_mesh;
 use crate::lease::Lease;
-use crate::mesh::Mesh;
+use crate::mesh::{Mesh, MeshCollision};
+
+/// What one mesh of a model gives.
+#[derive(Debug)]
+pub struct GeometryPart {
+    /// Of `MeshGeometry::indices`.
+    pub indices: Range<usize>,
+    pub collision: MeshCollision,
+}
 
 /// The triangles of the finest level.
 #[derive(Debug, Default)]
@@ -14,6 +24,7 @@ pub struct MeshGeometry {
     /// Empty when the mesh could not be loaded.
     pub positions: Vec<Vec3>,
     pub indices: Vec<u32>,
+    pub parts: Vec<GeometryPart>,
 }
 
 impl MeshGeometry {
@@ -27,6 +38,14 @@ impl MeshGeometry {
                 .iter()
                 .map(|vertex| vertex.position)
                 .collect();
+            geometry.parts.push(GeometryPart {
+                indices: 0..builtin.indices.len(),
+                collision: MeshCollision {
+                    // All of them are convex.
+                    hulls: vec![geometry.positions.clone()],
+                    needs_triangles: false,
+                },
+            });
             geometry.indices = builtin.indices;
             return geometry;
         }
@@ -55,6 +74,7 @@ impl MeshGeometry {
             let positions = mesh.vertices.iter().map(|vertex| vertex.position.into());
             self.positions
                 .extend(positions.map(|position| to_model.transform_point3(position)));
+            let first_index = self.indices.len();
             let is_mirrored = to_model.determinant() < 0.0;
             for submesh in &mesh.submeshes {
                 let finest = &submesh.lods[0];
@@ -69,6 +89,17 @@ impl MeshGeometry {
                     self.indices.extend(corners);
                 }
             }
+            let mut collision = mesh.collision.clone().unwrap_or_else(|| MeshCollision {
+                hulls: Vec::new(),
+                needs_triangles: true,
+            });
+            for corner in collision.hulls.iter_mut().flatten() {
+                *corner = to_model.transform_point3(*corner);
+            }
+            self.parts.push(GeometryPart {
+                indices: first_index..self.indices.len(),
+                collision,
+            });
         }
         self.leases.push(lease);
     }

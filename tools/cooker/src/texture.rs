@@ -13,7 +13,7 @@ use rustbcx::bc7decomp::ColorRgba;
 use rustbcx::bc7e::{Bc7e, CompressBlockParams};
 use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
 
-use crate::compression_cache::CompressionCache;
+use crate::cooking_cache::{CookingCache, locked_version};
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, chunk};
 use crate::ies;
@@ -382,8 +382,7 @@ pub(crate) fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Ve
 fn hash_compression_input(mips: &[EncodedMip], format: PixelFormat) -> Uuid {
     /// The version of the compressor, and what this build makes of a small picture, which other settings change.
     static COMPRESSOR: LazyLock<String> = LazyLock::new(|| {
-        let mut packages = include_str!("../../../Cargo.lock").split("[[package]]");
-        let version = packages.find(|package| package.contains("name = \"rustbcx\""));
+        let version = locked_version("rustbcx");
         let size = Size {
             width: 64,
             height: 64,
@@ -416,7 +415,7 @@ fn hash_compression_input(mips: &[EncodedMip], format: PixelFormat) -> Uuid {
 pub fn compress_mips(
     mips: &[EncodedMip],
     format: PixelFormat,
-    cache: Option<&CompressionCache>,
+    cache: Option<&CookingCache>,
 ) -> Vec<EncodedMip> {
     let input = hash_compression_input(mips, format);
     let known = cache.and_then(|cache| cache.find(input));
@@ -578,7 +577,7 @@ fn encode_rgba8_mips(
         size = next;
     }
     Ok(if is_block_format(format) {
-        compress_mips(&mips, format, CompressionCache::of_this_person())
+        compress_mips(&mips, format, CookingCache::of_this_person())
     } else {
         mips
     })

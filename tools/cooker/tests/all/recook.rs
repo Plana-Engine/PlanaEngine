@@ -192,7 +192,7 @@ impl Session {
         world.insert(
             floor,
             Collider {
-                shape: ColliderShapeKind::StaticTriangleMesh,
+                shape: ColliderShapeKind::Mesh,
                 mesh_asset_path: Some(MeshPath::from_text(FLOOR)),
                 ..Collider::default()
             },

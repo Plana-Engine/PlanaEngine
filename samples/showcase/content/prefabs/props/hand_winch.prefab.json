@@ -8,7 +8,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/hand_winch/hand_winch.glb/mesh_hand_winch",
-          "shape": "ConvexHull"
+          "shape": "Mesh"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/hand_winch/hand_winch.glb/mesh_hand_winch"
