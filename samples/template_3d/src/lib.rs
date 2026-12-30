@@ -1,5 +1,8 @@
 //! The start of a new game: ground, sun and sky, one crate and a character to walk with in first person.
 
+mod pause;
+
+use plana_core::NamedEnum;
 use plana_core::asset_path::PrefabPath;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player_character_input::PlayerCharacters;
@@ -19,12 +22,22 @@ impl Game for Template3d {
     fn register_types(&self, types: &mut GameTypes) {
         types.input_actions::<InputAction>();
         types.input_axes::<InputAxis>();
+        types.states(PlayState::Playing);
+        pause::register_types(types);
     }
 
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.on_player_joined(spawn_players);
         systems.add(SystemStage::Input, control_characters);
+        pause::add_systems(systems);
     }
+}
+
+/// Where the game is. Each state can have a screen, which the engine opens and closes with it (`types.screen`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+pub enum PlayState {
+    #[default]
+    Playing,
 }
 
 /// What the player can do by a button; the keys are in input_bindings.
@@ -32,6 +45,7 @@ impl Game for Template3d {
 pub enum InputAction {
     Crouch,
     Jump,
+    Menu,
     Sprint,
 }
 

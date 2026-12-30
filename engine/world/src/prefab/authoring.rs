@@ -819,6 +819,7 @@ pub fn apply_instance_edits(target: &mut World, instance_edits: &SceneEditSet) -
     Ok(())
 }
 
+#[derive(Debug, Default)]
 pub struct EditedScene {
     pub scene: Json,
     pub instance_edits: SceneEditSet,

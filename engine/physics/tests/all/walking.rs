@@ -143,6 +143,28 @@ fn a_character_climbs_stairs_and_not_a_wall_higher_than_its_step() {
 }
 
 #[test]
+fn a_character_climbs_a_step_evenly_and_no_faster_than_it_walks() {
+    for (x, y) in [(0.0, 1.0), (0.5, 0.87), (0.97, 0.26)] {
+        for speed_mps in [0.4_f32, 1.6, 3.7] {
+            let mut walk = Walk::new();
+            walk.stage.spawn([0.0, 0.2, -2.0], box_of([20.0, 0.2, 1.0]));
+            walk.stage.place_character(walk.walker, [0.0, 0.0, -0.6]);
+            walk.walk(x, y, speed_mps);
+            let mut before = walk.stage.position(walk.walker);
+            while before.z > -1.3 {
+                walk.step(1);
+                let at = walk.stage.position(walk.walker);
+                let moved_m = (at.x - before.x).hypot(at.z - before.z);
+                assert!(moved_m < f64::from(speed_mps) / 60.0 + 1e-3, "{moved_m} m");
+                assert!(at.y > before.y - 0.01, "{} m, then {} m", before.y, at.y);
+                before = at;
+            }
+            assert_near(before.y, 0.4, 0.01);
+        }
+    }
+}
+
+#[test]
 fn a_standing_character_that_sways_against_a_step_does_not_climb_it() {
     let mut walk = Walk::new();
     walk.stage.spawn([0.0, 0.2, -2.4], box_of([2.0, 0.2, 2.0]));
@@ -723,4 +745,41 @@ fn a_collider_on_a_character_is_told_once() {
     let ((), logs) = capture(|| walk.step(30));
     let told = logs.iter().filter(|(_, text)| text.contains("own capsule"));
     assert_eq!(told.count(), 1);
+}
+
+#[test]
+fn a_character_never_sinks_into_a_flat_floor() {
+    let mut stage = Stage::new();
+    stage.spawn([0.0, -0.5, 0.0], box_of([4.2, 0.5, 4.2]));
+    // On the diagonal of the box, where the edges of the shapes line up.
+    let walkers: Vec<EntityId> = (0..40)
+        .map(|index| {
+            let along = f64::from(index) * 0.17 - 3.4;
+            let walker = stage.spawn_character([along, 0.0, -along]);
+            let movement = stage.world.get_mut::<CharacterMovement>(walker).unwrap();
+            movement.collides_with_characters = false;
+            walker
+        })
+        .collect();
+    for tick in 0..3200 {
+        let forth = if tick % 200 < 100 { 1.0 } else { -1.0 };
+        if tick % 100 == 0 {
+            for &walker in &walkers {
+                let target = stage.world.entities().make_ref(walker);
+                stage.world.send_request(CharacterJumpRequest { target });
+            }
+        }
+        for (index, &walker) in walkers.iter().enumerate() {
+            let at = stage.position(walker);
+            let input = stage.world.get_mut::<CharacterMoveInput>(walker).unwrap();
+            let to_middle = Vec2::new(-at.x as f32, at.z as f32);
+            input.move_input = to_middle.clamp_length_max(1.0) * forth;
+            input.move_speed_mps = 0.5 + index as f32 * 0.02;
+        }
+        stage.step(1);
+        for &walker in &walkers {
+            let at = stage.position(walker);
+            assert!(at.y > -0.0005, "tick {tick}: at {at:?}");
+        }
+    }
 }

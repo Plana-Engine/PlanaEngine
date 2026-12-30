@@ -703,7 +703,7 @@ fn a_cutscene_goes_on_after_a_game_swap() {
 
 #[test]
 fn a_cutscene_goes_on_after_a_fast_restart() {
-    let play = play_to_the_middle();
+    let mut play = play_to_the_middle();
     let file = play.disk.folder.path().join("fast_restart.json");
     let file = file.to_str().unwrap();
     play.write_fast_restart(file).unwrap();

@@ -12,7 +12,6 @@ use plana_gameplay::player::Player;
 use plana_playtest::{Held, Playtest};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::sounds::Audio;
-use plana_ui::components::{NodeRuntime, TextRuntime};
 use plana_world::components::{GlobalTransform, SequencePlayerRuntime};
 use plana_world::entity::EntityId;
 use plana_world::world::Resource;
@@ -75,16 +74,6 @@ impl OnFoot {
     }
     pub fn view<T: ViewModel>(&self) -> T {
         self.world.view().expect("the showcase registered it")
-    }
-    fn ui_node<T: Component>(&self, name: &str) -> &T {
-        let ui = self.ui().world();
-        ui.expect(ui.find_by_name(name).unwrap())
-    }
-    pub fn shown_text(&self, name: &str) -> &str {
-        &self.ui_node::<TextRuntime>(name).string
-    }
-    pub fn is_ui_shown(&self, name: &str) -> bool {
-        self.ui_node::<NodeRuntime>(name).shown
     }
 
     pub fn is_in(&self, state: PlayState) -> bool {

@@ -14,7 +14,16 @@ use crate::game::{GameFolder, TEMPLATE};
 
 const TEMPLATE_STRUCT: &str = "Template3d";
 const TEMPLATE_DISPLAY_NAME: &str = "빈 게임";
-const TEMPLATE_CODE: &str = include_str!("../../../samples/template_3d/src/lib.rs");
+const TEMPLATE_CODE: [(&str, &str); 2] = [
+    (
+        "src/lib.rs",
+        include_str!("../../../samples/template_3d/src/lib.rs"),
+    ),
+    (
+        "src/pause.rs",
+        include_str!("../../../samples/template_3d/src/pause.rs"),
+    ),
+];
 const MANIFEST: &str = include_str!("new_game/Cargo.toml.template");
 const AGENTS: &str = include_str!("new_game/AGENTS.md");
 const QUALITY: &str = include_str!("new_game/QUALITY.md");
@@ -172,7 +181,9 @@ pub fn add_code(game: &GameFolder) -> Result<()> {
         let message = format!("{} is there without a Cargo.toml", path_text(&code));
         return Err(Error::refused(message));
     }
-    write(&code, &renamed(TEMPLATE_CODE, name))?;
+    for (file, text) in TEMPLATE_CODE {
+        write(&folder.join(file), &renamed(text, name))?;
+    }
     write(
         &folder.join("Cargo.toml"),
         &MANIFEST.replace("{name}", name),

@@ -84,6 +84,17 @@ fn a_window_and_a_multiplayer_game_run_until_they_quit() {
 }
 
 #[test]
+fn a_server_runs_without_a_window_and_a_player_until_it_is_stopped() {
+    let options = parse("--server 7777");
+    assert!(options.runs_on_its_own());
+    assert_eq!(options.frame_count(Headless), None);
+    let config = options.runtime_config(Some(&project()), Headless).unwrap();
+    assert!(config.is_server);
+    assert_eq!(config.random_seed, None);
+    assert!(!window_config("--host 7777").is_server);
+}
+
+#[test]
 fn a_window_opens_maximized_unless_it_was_given_a_size_or_asked_for() {
     assert!(window_config("").platform.window.maximized);
     assert!(!window_config("--width 640").platform.window.maximized);
@@ -142,6 +153,8 @@ fn a_wrong_option_fails_with_a_message() {
         ("--seed 0x", "empty"),
         ("--host 70000", "70000"),
         ("--host 7777 --join localhost", "cannot be used with"),
+        ("--server 7777 --host 7777", "cannot be used with"),
+        ("--server 7777 --window", "cannot be used with"),
         ("--log-level loud", "'loud'"),
     ] {
         let message = try_parse(arguments).unwrap_err();

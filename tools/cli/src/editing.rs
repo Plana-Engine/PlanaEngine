@@ -25,7 +25,7 @@ use crate::game::{GameFolder, find_samples_folder};
 #[derive(Args, Clone, Debug, Default)]
 pub struct EditOptions {
     /// Edit the scene in a window
-    #[arg(long, help_heading = WINDOW)]
+    #[arg(long, conflicts_with = "server", help_heading = WINDOW)]
     pub editor: bool,
 
     // The Editor passes the rest to the next one that it starts.

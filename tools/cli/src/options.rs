@@ -99,7 +99,7 @@ pub struct ProjectTask {
     /// The name that people see [default: that of the folder]
     #[arg(long, value_name = "NAME", requires = "new_game", help_heading = PROJECT)]
     pub display_name: Option<String>,
-    /// Only give the game Rust code of its own: Cargo.toml and src/lib.rs, which do what the template does
+    /// Only give the game Rust code of its own: Cargo.toml and src/, which do what the template does
     #[arg(long, requires = "game", help_heading = PROJECT)]
     pub add_code: bool,
     /// Only make the game's package in this new folder: its program and its data, to copy to any PC

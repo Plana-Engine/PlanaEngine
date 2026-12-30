@@ -8,6 +8,7 @@ mod components;
 mod hit_characters;
 mod queries;
 mod ragdolls;
+mod random_rooms;
 mod sensors;
 mod snapshots;
 mod terrain;

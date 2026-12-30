@@ -22,6 +22,7 @@ pub mod pacing;
 pub mod particle_playback;
 pub mod person_id;
 pub mod random;
+pub mod random_plays;
 pub mod reader;
 pub mod reflect;
 pub mod scene_files;

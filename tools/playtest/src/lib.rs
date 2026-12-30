@@ -32,6 +32,7 @@ use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
+use plana_ui::components::{NodeRuntime, TextRuntime};
 use plana_ui::{UiWorld, UiWorldConfig};
 use plana_world::Component;
 use plana_world::components::Transform;
@@ -288,6 +289,17 @@ impl Playtest {
             ui.check_screen(path, &file, Some(&self.world))?;
         }
         Ok(())
+    }
+
+    fn ui_node<T: Component>(&self, name: &str) -> &T {
+        let ui = self.ui().world();
+        ui.expect(ui.find_by_name(name).unwrap())
+    }
+    pub fn shown_text(&self, name: &str) -> &str {
+        &self.ui_node::<TextRuntime>(name).string
+    }
+    pub fn is_ui_shown(&self, name: &str) -> bool {
+        self.ui_node::<NodeRuntime>(name).shown
     }
 
     pub fn find(&self, name: &str) -> Option<EntityId> {

@@ -432,6 +432,15 @@ pub trait AnyPool: Any {
     fn restore_from(&mut self, saved: &dyn AnyPool);
     fn remove(&mut self, entity: EntityId);
     fn clear(&mut self);
+    /// Whether some values make the engine move their entity.
+    fn can_move(&self) -> bool;
+    /// Whether the engine moves the entity because of its value.
+    fn moves(&self, entity: EntityId) -> bool;
+    /// Removes the values of these entities and returns them with who has each; `None` when they have none.
+    fn take_out(&mut self, entities: &[EntityId]) -> Option<Box<dyn Any>>;
+    /// Inserts copies of what `take_out` returned.
+    fn put_back(&mut self, taken: &dyn Any);
+    fn taken_to_json(&self, taken: &dyn Any, filter: FieldFilter) -> Vec<(EntityId, Json)>;
 
     /// Whether some values of the component make their entity one that all machines of a multiplayer game share.
     fn can_share(&self) -> bool;
@@ -454,6 +463,12 @@ pub trait AnyPool: Any {
     fn is_editable(&self) -> bool {
         !self.is_owned() && !self.info().fixed_at_spawn
     }
+}
+
+pub(crate) fn taken_values<T: Component>(taken: &dyn Any) -> &[(EntityId, T)] {
+    taken
+        .downcast_ref::<Vec<(EntityId, T)>>()
+        .expect("values that a pool of the same component gave out")
 }
 
 impl<T: Component> AnyPool for Pool<T> {
@@ -544,5 +559,31 @@ impl<T: Component> AnyPool for Pool<T> {
     fn clear(&mut self) {
         self.members.clear();
         self.values.clear();
+    }
+    fn can_move(&self) -> bool {
+        T::MOVES_ENTITY.is_some()
+    }
+    fn moves(&self, entity: EntityId) -> bool {
+        T::MOVES_ENTITY.is_some_and(|is_moving| self.get(entity).is_some_and(is_moving))
+    }
+    fn take_out(&mut self, entities: &[EntityId]) -> Option<Box<dyn Any>> {
+        let mut taken = Vec::new();
+        for &entity in entities {
+            if let Some((block, place)) = self.members.remove(entity) {
+                taken.push((entity, self.values[block].remove(place)));
+            }
+        }
+        (!taken.is_empty()).then(|| Box::new(taken) as Box<dyn Any>)
+    }
+    fn put_back(&mut self, taken: &dyn Any) {
+        for (entity, value) in taken_values::<T>(taken) {
+            self.insert(*entity, value.clone());
+        }
+    }
+    fn taken_to_json(&self, taken: &dyn Any, filter: FieldFilter) -> Vec<(EntityId, Json)> {
+        let values = taken_values::<T>(taken).iter();
+        values
+            .map(|(entity, value)| (*entity, value.to_json(filter)))
+            .collect()
     }
 }

@@ -209,7 +209,7 @@ fn take_field(
         item.track
             .add(part, known.rule.precision, value, *packet_number, *tick);
     }
-    let tick = received.tick;
+    let (packet_number, tick) = (received.packet_number, received.tick);
     match item.fields.entry(field) {
         Entry::Vacant(place) => {
             place.insert(received);
@@ -222,7 +222,7 @@ fn take_field(
         }
     }
     if known.names_parent {
-        item.track.note_new_parent(tick);
+        item.track.note_new_parent(packet_number, tick);
     }
 }
 

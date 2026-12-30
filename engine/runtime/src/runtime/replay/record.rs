@@ -1,5 +1,7 @@
 //! Writing down what comes into a play.
 
+use std::rc::Rc;
+
 use log::{error, warn};
 use plana_anim::shown_pose::ShownPoses;
 use plana_core::error::{Error, Result};
@@ -42,11 +44,14 @@ impl Runtime {
         let mut state: Vec<u8> = Vec::new();
         let mut entities = Json::object();
         let poses = ShownPoses::of(&self.world);
-        for entity in self.world.entities().all() {
-            if self.world.has::<FreeFlyCamera>(entity) {
-                continue;
-            }
-            let mut json = self.world.entity_to_json(entity, FieldFilter::All);
+        let in_world = self.world.entities().all().into_iter();
+        let in_world = in_world.filter(|&entity| !self.world.has::<FreeFlyCamera>(entity));
+        let in_world = in_world.map(|entity| {
+            let json = self.world.entity_to_json(entity, FieldFilter::All);
+            (Some(entity), json)
+        });
+        let parked = self.list_parked_entities().into_iter();
+        for (entity, mut json) in in_world.chain(parked.map(|json| (None, json))) {
             let components = &mut json["components"];
             drawn
                 .iter()
@@ -57,8 +62,8 @@ impl Runtime {
             }
             state.extend(json.to_compact_text().as_bytes());
             let joints_start = state.len();
-            let joints = poses.model_matrices(entity).iter();
-            for number in joints.flat_map(Mat4::to_cols_array) {
+            let joints = entity.map(|entity| poses.model_matrices(entity));
+            for number in joints.into_iter().flatten().flat_map(Mat4::to_cols_array) {
                 state.extend(&number.to_le_bytes());
             }
             if state.len() > joints_start {
@@ -106,9 +111,9 @@ impl Runtime {
 
     fn begin_recording(&self) -> Recording {
         let tick_sec = self.config.tick_sec();
-        let start = match self.replay.running() {
-            Some(running) => running.recorded.start.clone(),
-            None => self.capture_recorded_start(),
+        let (start, start_scene_revision) = match self.replay.running() {
+            Some(running) => (running.recorded.start.clone(), None),
+            None => (self.capture_recorded_start(), Some(self.scene_revision())),
         };
         let waiting = self.world.waiting_requests_to_json();
         let to_change = |request: &Json| AtTick {
@@ -130,7 +135,10 @@ impl Runtime {
             end_state_hash: None,
             end_state: None,
         };
-        Recording::new(play, self.scene.edits.record_count())
+        Recording {
+            start_scene_revision,
+            ..Recording::new(play, self.scene.edits.record_count())
+        }
     }
 
     fn capture_recorded_start(&self) -> RecordedStart {
@@ -159,8 +167,7 @@ impl Runtime {
             game_sec: played.game_sec,
             scene_ticks: played.scene_ticks,
             scene_path: self.scene.path.clone(),
-            scene: edited.scene,
-            instance_edits: edited.instance_edits,
+            scene: Rc::new(edited),
             save: self.loaded_save.clone(),
             ui_screens: self.ui.copy_open_screens(),
             tuning: all_tunings_in_play(&self.world),

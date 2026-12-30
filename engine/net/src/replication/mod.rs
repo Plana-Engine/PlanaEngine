@@ -130,8 +130,12 @@ impl WorldReplication {
             "peer {} cannot talk to peer {peer}",
             self.local_peer
         );
+        let mut sender = Sender::new(self.types.clone(), peer, self.scene_serial);
+        for (&net_id, item) in &self.items {
+            sender.add(net_id, item.announcement.entity);
+        }
         let link = PeerLink {
-            sender: Sender::new(self.types.clone(), peer, self.scene_serial),
+            sender,
             receiver: Receiver::new(self.types.clone(), self.scene_serial),
             messages: VecDeque::new(),
         };
@@ -139,6 +143,30 @@ impl WorldReplication {
     }
     pub fn remove_peer(&mut self, peer: u32) {
         self.peers.remove(&peer);
+    }
+
+    /// What a machine that joined took out of its world, as nobody there is near it, and what is back in it.
+    pub fn note_level_of(&mut self, peer: u32, parked: &[Uuid], back: &[Uuid]) {
+        let Some(to) = self.peers.get_mut(&peer) else {
+            return;
+        };
+        let net_id_of = |&id: &Uuid| self.net_ids.get(&Some(id)).copied();
+        for id in parked {
+            to.sender.note_parked(*id, net_id_of(id));
+        }
+        for id in back {
+            to.sender.note_back(*id, net_id_of(id));
+        }
+    }
+    /// On a machine that joined: the host had despawned the entity while it was parked here.
+    pub fn forget_received(&mut self, entity: Uuid) {
+        for from in self.peers.values_mut() {
+            let items = &mut from.receiver.items;
+            items.retain(|_, item| {
+                let known = item.announcement.as_ref();
+                known.is_none_or(|known| known.entity != Some(entity))
+            });
+        }
     }
 
     /// At any time, also while no tick runs. `None` means the peer does not speak the same protocol.
@@ -182,6 +210,10 @@ impl WorldReplication {
             .filter_map(|item| item.announcement.entity)
             .collect();
         for id in unseen {
+            // It goes on when somebody comes near it. Until then nothing changes it.
+            if world.entities().is_parked(id) {
+                continue;
+            }
             if find_replicated(world, id).is_none() {
                 self.end_item(id);
                 self.handed_over.remove(&id);
@@ -205,6 +237,9 @@ impl WorldReplication {
 
     fn add_item(&mut self, announcement: ItemAnnouncement) -> SharedItem {
         self.net_ids.insert(announcement.entity, self.next_net_id);
+        for to in self.peers.values_mut() {
+            to.sender.add(self.next_net_id, announcement.entity);
+        }
         self.next_net_id += 1;
         SharedItem {
             announcement,
@@ -512,13 +547,15 @@ impl WorldReplication {
             };
             take_lacking(world, &self.types, entity, item);
             self.apply_owner(world, entity, id, item);
-            if let Some(place) = world.get::<Transform>(entity) {
-                item.track.advance(playback_tick, place);
-            }
             if owner_of(world, entity) == self.local_peer {
+                // A place that came later says that another machine steers again; that news can come after it.
+                let handed_over_by = item.owner.as_ref().map(|owner| owner.packet_number);
+                item.track.clear_until(handed_over_by.unwrap_or(u32::MAX));
                 self.apply_fields(world, entity, item, OwnerFields::Skip);
-                item.track.clear();
             } else {
+                if let Some(place) = world.get::<Transform>(entity) {
+                    item.track.advance(playback_tick, place);
+                }
                 self.apply_fields(world, entity, item, OwnerFields::Include);
                 apply_track(world, entity, playback_tick, item);
             }
@@ -809,7 +846,9 @@ pub fn find_missing(world: &World, entities: &[Uuid]) -> Vec<Uuid> {
     entities
         .iter()
         .copied()
-        .filter(|&id| world.entities().find_by_uuid(id).is_none())
+        .filter(|&id| {
+            world.entities().find_by_uuid(id).is_none() && !world.entities().is_parked(id)
+        })
         .collect()
 }
 
@@ -901,6 +940,9 @@ fn find_or_make(
 ) -> Option<EntityId> {
     let ItemAnnouncement { entity, origin, .. } = item.announcement.as_ref()?;
     let id = (*entity)?;
+    if world.entities().is_parked(id) {
+        return None;
+    }
     let is_missing = world.entities().find_by_uuid(id).is_none();
     if is_missing
         && !item.was_in_world
