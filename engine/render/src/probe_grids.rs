@@ -239,13 +239,4 @@ impl ProbeSchedule {
         }
         self.frame += 1;
     }
-
-    /// What the probes hold counts for nothing from this frame on, but they stay where they found room.
-    pub fn gather_anew(&mut self) {
-        self.updates.fill(0);
-        for due in &mut self.due {
-            due.updates_before = 0;
-            self.updates[due.probe as usize] = 1;
-        }
-    }
 }

@@ -287,16 +287,6 @@ impl ProbeGi {
         self.updates.write(gpu, &updates);
     }
 
-    /// What the probes hold counts for nothing from this frame on.
-    pub fn gather_anew(&mut self, gpu: &Gpu, scene: &RenderScene) {
-        if let Some(probes) = &mut self.probes {
-            probes.frame = 0;
-            probes.schedule.gather_anew();
-            probes.constants = constants_of(scene, &probes.schedule);
-        }
-        self.write_updates(gpu, scene);
-    }
-
     /// Of the group with the scene.
     pub fn grids(&self) -> (&'static str, BindResource<'_>) {
         ("GiGrids", (&self.gpu_grids.buffer).into())

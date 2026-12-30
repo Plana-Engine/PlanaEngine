@@ -133,7 +133,10 @@ impl Frame<'_> {
             && self.settled_light.frames == 0
             && let Some(rays) = &mut self.world.rays
         {
-            rays.probe_gi.gather_anew(self.gpu, self.scene);
+            // The picture must not depend on where the probes were before, nor on what they saw there.
+            rays.probe_gi.forget();
+            rays.probe_gi
+                .place(self.gpu, &mut self.encoder, self.scene, None);
         }
         let mut shared = self.share(&content)?;
         self.lap("sky light");
