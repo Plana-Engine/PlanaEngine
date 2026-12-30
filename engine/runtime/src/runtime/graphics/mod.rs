@@ -1,6 +1,7 @@
 //! Draws the world: into the window every frame, and into pictures that tools ask for.
 
 mod captures;
+mod drawing_costs;
 mod render_thread;
 mod ui_textures;
 
@@ -33,6 +34,7 @@ use crate::config::{GraphicsMode, RuntimeConfig};
 
 pub(super) use self::captures::RunningRecording;
 pub use self::captures::{FrameRecording, PictureSink};
+pub use self::drawing_costs::{DrawingCost, DrawingCosts, DrawnKind, DrawnThing, GroupCost};
 pub(super) use self::ui_textures::{LETTERS, UiTextures};
 pub use self::ui_textures::{TOOL_LETTERS, UiImages};
 

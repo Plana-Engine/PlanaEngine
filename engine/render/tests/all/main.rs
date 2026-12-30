@@ -9,6 +9,7 @@ mod growth;
 mod light_clusters;
 mod lighting;
 mod local_shadows;
+mod measuring;
 mod memory;
 mod mesh_copies;
 mod meshes;

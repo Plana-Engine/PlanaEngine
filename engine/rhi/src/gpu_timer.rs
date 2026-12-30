@@ -155,6 +155,12 @@ impl GpuTimer {
         }
     }
 
+    /// Of the last frame, once the graphics card has finished it.
+    pub fn read_latest(&mut self) -> &GpuTimes {
+        self.read_finished();
+        &self.latest
+    }
+
     pub fn latest(&self) -> &GpuTimes {
         &self.latest
     }

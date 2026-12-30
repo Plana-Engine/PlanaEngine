@@ -318,6 +318,13 @@ impl Gpu {
         self.check()
     }
 
+    /// In place of `end_frame`: waits until the graphics card has nothing left to do.
+    pub fn finish_frame(&self, last_commands: Option<wgpu::SubmissionIndex>) -> Result<()> {
+        self.end_frame(last_commands)?;
+        self.poll(wgpu::PollType::wait_indefinitely())?;
+        self.check()
+    }
+
     /// Lets wgpu notice what the graphics card has finished. It panics on a lost device.
     pub(crate) fn poll(&self, poll: wgpu::PollType) -> Result<()> {
         let polled = catch_panic(|| self.device.poll(poll)).and_then(|polled| {

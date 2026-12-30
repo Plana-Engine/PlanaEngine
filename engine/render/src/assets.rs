@@ -107,8 +107,7 @@ impl GpuAssets {
         {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
-        self.materials
-            .begin_frame(self.frame, &scene.material_overrides);
+        self.materials.begin_frame(self.frame, scene);
         self.textures.begin_frame();
         freed_indices
     }
