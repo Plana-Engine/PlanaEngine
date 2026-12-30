@@ -26,6 +26,30 @@ pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
     low: 0x8E61_D3A4_F05B_2C97,
 });
 
+/// A scene that is kept for as long as the play goes on: the text of a large one takes a fraction of the memory.
+#[derive(Clone, Debug)]
+pub struct KeptScene {
+    pub text: String,
+    pub instance_edits: SceneEditSet,
+}
+
+impl From<EditedScene> for KeptScene {
+    fn from(edited: EditedScene) -> Self {
+        let mut text = edited.scene.to_canonical_text();
+        text.shrink_to_fit();
+        Self {
+            text,
+            instance_edits: edited.instance_edits,
+        }
+    }
+}
+
+impl KeptScene {
+    pub fn read(&self) -> Json {
+        Json::parse(self.text.as_bytes()).expect("it was written from JSON")
+    }
+}
+
 /// What the world was made from when the recording began.
 #[derive(Clone, Debug)]
 pub struct RecordedStart {
@@ -36,7 +60,7 @@ pub struct RecordedStart {
     /// `None` for a scene made empty.
     pub scene_path: Option<String>,
     /// With the edits that the world had.
-    pub scene: Rc<EditedScene>,
+    pub scene: Rc<KeptScene>,
     /// The save game or Fast Restart that was loaded into the scene.
     pub save: Option<Json>,
     pub ui_screens: Vec<String>,
@@ -172,11 +196,10 @@ impl RecordedStart {
             game_sec: reader.get_or_default("start_game_sec")?,
             scene_ticks: reader.get_or_default("start_scene_ticks")?,
             scene_path: Some(scene_path).filter(|path| !path.is_empty()),
-            scene: Rc::new(EditedScene {
-                scene: object(reader, "start_scene")?,
+            scene: Rc::new(KeptScene {
+                text: object(reader, "start_scene")?.to_canonical_text(),
                 instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
                     .map_err(|error| reader.error("start_instance_edits", error))?,
-                skipped: Vec::new(),
             }),
             save: reader
                 .find("start_save")
@@ -206,7 +229,7 @@ impl PlayRecording {
         let mut root = json_object! {
             "schema_version": SCHEMA_VERSION,
             "scene_path": start.scene_path.as_deref().unwrap_or_default(),
-            "start_scene": start.scene.scene.clone(),
+            "start_scene": start.scene.read(),
             "start_instance_edits": start.scene.instance_edits.to_json(),
             "start_save": start.save.clone().unwrap_or(Json::Null),
             "start_ui_screens": start.ui_screens.clone(),

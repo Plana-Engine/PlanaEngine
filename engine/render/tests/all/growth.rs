@@ -162,6 +162,26 @@ fn a_mesh_larger_than_all_room_for_meshes_arrives_whole_and_leaves_the_others_al
 }
 
 #[test]
+fn a_drawn_frame_frees_the_meshes_that_its_scene_calls_gone() {
+    const NEAR: &str = "engine://test/near_square";
+    const PASSED: &str = "engine://test/passed_square";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let _in_use = [NEAR, PASSED].map(|mesh| assets.add_made(mesh, square(2)));
+    let mut scene = empty_scene();
+    scene.coming_meshes = [NEAR, PASSED].map(StringId::new).into();
+    draw(&mut renderer, &assets, &scene);
+    let before = renderer.asset_counts().meshes;
+
+    scene.coming_meshes = [StringId::new(NEAR)].into();
+    scene.gone_meshes = vec![StringId::new(PASSED)];
+    draw(&mut renderer, &assets, &scene);
+    assert_eq!(renderer.asset_counts().meshes, before - 1);
+}
+
+#[test]
 fn a_texture_that_finds_no_room_is_reported_once_and_comes_when_others_go() {
     // More than the 4096 places of the table.
     const MANY: u32 = 4200;

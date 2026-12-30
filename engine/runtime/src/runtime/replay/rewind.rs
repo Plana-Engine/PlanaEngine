@@ -9,7 +9,7 @@ use plana_core::json_object;
 use plana_core::sections;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_render_extract::ParticleInstances;
-use plana_world::prefab::authoring::{EditedScene, apply_instance_edits};
+use plana_world::prefab::authoring::apply_instance_edits;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::{apply_world_difference, load_scene_with};
 use plana_world::time::FixedTime;
@@ -20,7 +20,7 @@ use super::{
     RewindTimeline, RunningReplay, StartedRewind,
 };
 use crate::config::InputRecording;
-use crate::recording::{OutsideChange, PlayRecording};
+use crate::recording::{KeptScene, OutsideChange, PlayRecording};
 use crate::runtime::Runtime;
 use crate::sounds::{Release, release_sounds};
 
@@ -81,6 +81,7 @@ impl Runtime {
             Some(scene) => scene.clone(),
             None => Rc::new(sections::time("replay.copy_scene", || {
                 self.scene_with_edits(&self.scene.edits)
+                    .map(KeptScene::from)
             })?),
         };
         Ok(Keyframe {
@@ -254,7 +255,7 @@ impl Runtime {
         Some(from)
     }
 
-    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, edited: &EditedScene) -> Json {
+    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, from: &KeptScene) -> Json {
         if let (Some(rewind), Some(recording)) = (&self.rewind, &mut self.recorder.recording) {
             let mut keyframes = rewind.keyframes.clone();
             keyframes
@@ -263,7 +264,7 @@ impl Runtime {
             recording.keyframes = keyframes;
         }
         self.go_back_to_live_tunings();
-        if let Err(error) = self.put_later_edits_into_world(&edited.scene, &edited.instance_edits) {
+        if let Err(error) = self.put_later_edits_into_world(from) {
             let problem = error.message;
             warn!(
                 "The rewound world lacks the edits made after the time it started from: {problem}"
@@ -274,21 +275,19 @@ impl Runtime {
         json_object! { "end_tick": self.simulation.tick }
     }
 
-    /// A rewind goes back to a world without the edits made after `scene`, but the open scene keeps them.
-    fn put_later_edits_into_world(
-        &mut self,
-        scene: &Json,
-        instance_edits: &SceneEditSet,
-    ) -> Result<()> {
+    /// A rewind goes back to a world without the edits made after `from`, but the open scene keeps them.
+    fn put_later_edits_into_world(&mut self, from: &KeptScene) -> Result<()> {
         let now = self.scene_with_edits(&self.scene.edits)?;
-        if now.scene == *scene && now.instance_edits.to_json() == instance_edits.to_json() {
+        if now.scene.to_canonical_text() == from.text
+            && now.instance_edits.to_json() == from.instance_edits.to_json()
+        {
             return Ok(());
         }
         // Replaying from the start does not make these edits.
         if let Some(recording) = &mut self.recorder.recording {
             recording.note_unreplayable("scene_edit");
         }
-        let before = self.make_scratch_world(scene, instance_edits)?;
+        let before = self.make_scratch_world(&from.read(), &from.instance_edits)?;
         let after = self.make_scratch_world(&now.scene, &now.instance_edits)?;
         self.with_whole_level(|runtime| {
             let world = &mut runtime.world;
