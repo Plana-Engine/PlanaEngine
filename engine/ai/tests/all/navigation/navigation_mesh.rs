@@ -40,6 +40,9 @@ impl CookedFiles {
     fn all(&self) -> BTreeMap<String, Vec<u8>> {
         self.0.lock().unwrap().clone()
     }
+    fn has(&self, files: &BTreeMap<String, Vec<u8>>) -> bool {
+        self.all() == *files
+    }
     fn tiles(self: &Arc<Self>) -> CookedTiles {
         CookedTiles::new(self.clone(), "level/".to_owned())
     }
@@ -321,7 +324,7 @@ fn obstacles_cover_many_tiles_and_leave_the_original_mesh_when_they_go() {
     assert_eq!(loaded.rebuilt_tile_count(), 0);
     assert_eq!(loaded.find_path(from, to), straight);
     files.cook(&level, &everywhere());
-    assert!(files.all() == cooked);
+    assert!(files.has(&cooked));
     assert_eq!(loaded.with_obstacles(everywhere()).unwrap().tile_count(), 0);
 
     let wall = blocked

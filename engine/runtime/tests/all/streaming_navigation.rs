@@ -129,3 +129,24 @@ fn a_town_that_was_baked_ahead_is_only_read_and_plays_the_same() {
         assert_eq!(count_baked(&play), 0);
     }
 }
+
+#[test]
+fn a_package_has_the_navigation_of_its_levels_and_none_of_levels_that_are_gone() {
+    let surface = json_object! { "NavigationSurface": Json::object() };
+    let ways = vec![entity(uuid(OTHER, 2), "Ways", surface)];
+    let disk = Disk::new();
+    write_town(&disk, 4, ways);
+    let play = Play::on(disk, |_| {});
+    let cooked = play.disk.folder.path().join("package");
+    let folder = cooked.join("navigation");
+    std::fs::create_dir_all(folder.join("0123456789abcdef")).unwrap();
+    // A level that stays whole has no far view, so nothing asks for the cooker.
+    let first = play.cook_levels("no cooker".as_ref(), &cooked).unwrap();
+    assert_eq!(first.far_meshes, 0);
+    assert!(first.navigation.baked > 100, "{first:?}");
+    let levels = || std::fs::read_dir(&folder).unwrap().count();
+    assert_eq!(levels(), 1);
+    let again = play.cook_levels("no cooker".as_ref(), &cooked).unwrap();
+    assert_eq!(again.navigation.baked, 0);
+    assert_eq!(again.navigation.tiles, first.navigation.tiles);
+}

@@ -163,7 +163,10 @@ fn names_in(folder: &Path) -> BTreeSet<String> {
 #[test]
 fn a_game_package_holds_the_executable_and_a_data_folder_with_one_pak_and_one_file_of_licenses() {
     let folder = shipping_build();
+    let ways = "cooked/navigation/0123456789abcdef/-1_0.navmesh";
+    folder.write(&format!("bin/samples/demo/content/{ways}"), "tiles");
     let files = packed_files(&folder);
+    assert!(files.contains_key(&format!("game://{ways}")));
     assert_eq!(run_package(&folder, "cli_package"), 0);
     let cli_data = folder.path("cli_package").join(PACKAGE_DATA_FOLDER_NAME);
     assert!(cli_data.join("demo.pak").exists());

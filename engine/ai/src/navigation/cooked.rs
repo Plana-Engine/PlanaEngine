@@ -286,10 +286,10 @@ fn write_tiles(config: &NavigationMeshConfig, tiles: &Tiles) -> Vec<u8> {
             }
         }
     }
-    let mut file = hash_bytes64(&out).to_le_bytes().to_vec();
-    let packed = DeflateEncoder::new(&out[..], COMPRESSION).read_to_end(&mut file);
-    packed.expect("memory can be read");
-    file
+    let mut packed = Vec::new();
+    let done = DeflateEncoder::new(&out[..], COMPRESSION).read_to_end(&mut packed);
+    done.expect("memory can be read");
+    [&hash_bytes64(&packed).to_le_bytes()[..], &packed].concat()
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -309,20 +309,17 @@ fn restore(bytes: &[u8], config: &NavigationMeshConfig, wanted: &Wanted) -> Tile
     let mut file = Reader(bytes);
     let checksum = file.pod::<u64>();
     let mut content = Vec::new();
-    // What is damaged ends early, and the checksum tells.
-    let _ = DeflateDecoder::new(file.0).read_to_end(&mut content);
+    let mut unpack = |packed| DeflateDecoder::new(packed).read_to_end(&mut content);
+    let is_whole = checksum == Some(hash_bytes64(file.0)) && unpack(file.0).is_ok();
     let mut reader = Reader(&content);
-    let is_usable = reader.pod() == Some(Header::new(config));
-    if !is_usable {
+    if is_whole && reader.pod() != Some(Header::new(config)) {
         log::debug!(
             "The cooked navigation mesh is of another version or for other agent settings; baking it again"
         );
         return Tiles::new();
     }
-    let read = (checksum == Some(hash_bytes64(&content)))
-        .then(|| read_tiles(reader, config, wanted))
-        .flatten();
-    read.unwrap_or_else(|| {
+    let read = is_whole.then(|| read_tiles(reader, config, wanted));
+    read.flatten().unwrap_or_else(|| {
         log::warn!("The cooked navigation mesh is damaged; baking it again");
         Tiles::new()
     })
