@@ -107,7 +107,7 @@ class MigrateScenesTest(unittest.TestCase):
             [entity["components"]["Collider"] for entity in entities],
             [
                 {"shape": "Capsule", "radius_m": 0.1, "cylinder_half_height_m": 0.3, "surface": "Wood"},
-                {"shape": "ConvexHull", "surface": "Wood", "mesh_asset_path": mesh["MeshAssetPath"]},
+                {"shape": "Mesh", "surface": "Wood", "mesh_asset_path": mesh["MeshAssetPath"]},
                 {"half_extents_m": [0.3, 0.4, 0.3], "surface": "Wood"},
             ],
         )

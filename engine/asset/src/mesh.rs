@@ -3,8 +3,9 @@
 use std::sync::OnceLock;
 
 use crate::format::{
-    AssetKind, Container, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MeshHeader, MorphDelta,
-    MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, vertex_flag,
+    AssetKind, CollisionHeader, Container, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission,
+    MeshHeader, MorphDelta, MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk,
+    vertex_flag,
 };
 use crate::mesh_codec::{read_triangles, read_vertices};
 use crate::metadata::{all_finite, name_at, read_string_list};
@@ -12,7 +13,43 @@ use crate::terrain::GroundIndex;
 use crate::uv_stretch::meters_per_uv;
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::math::Vec3;
 use plana_core::uuid::Uuid;
+
+/// The simple shape that physics uses instead of the triangles.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MeshCollision {
+    /// The corners of each convex hull.
+    pub hulls: Vec<Vec<Vec3>>,
+    /// A landscape, or a building to walk through: few hulls would close what is open, so what stands still collides
+    /// with the triangles. The hull is for what moves.
+    pub needs_triangles: bool,
+}
+
+impl MeshCollision {
+    fn read(container: &Container) -> Result<Self> {
+        let header: CollisionHeader = container.record(chunk::COLLISION_HEADER)?;
+        let counts: Vec<u32> = container.array(chunk::COLLISION_HULLS, header.hull_count.into())?;
+        let corners: Vec<[f32; 3]> =
+            container.array(chunk::COLLISION_CORNERS, header.corner_count.into())?;
+        let mut corners = corners.as_slice();
+        let mut hulls = Vec::with_capacity(counts.len());
+        for count in counts {
+            let Some((hull, others)) = corners.split_at_checked(count as usize) else {
+                bail!("a collision hull has more corners than there are");
+            };
+            if !hull.iter().all(|corner| all_finite(corner)) {
+                bail!("a corner of a collision hull is not finite");
+            }
+            hulls.push(hull.iter().copied().map(Vec3::from).collect());
+            corners = others;
+        }
+        Ok(Self {
+            hulls,
+            needs_triangles: header.needs_triangles != 0,
+        })
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
@@ -36,6 +73,8 @@ pub struct Mesh {
     pub meters_per_uv: Vec<Option<f32>>,
     /// None when nothing glows.
     pub emission: Option<MeshEmission>,
+    /// None for what is no model, such as a terrain: it collides with its triangles.
+    pub collision: Option<MeshCollision>,
     /// Made when somebody first asks what is where on this ground.
     pub ground: OnceLock<GroundIndex>,
 }
@@ -67,6 +106,9 @@ impl Mesh {
         }
         if container.chunk(chunk::MESH_EMISSION).is_some() {
             mesh.emission = Some(container.record(chunk::MESH_EMISSION)?);
+        }
+        if container.chunk(chunk::COLLISION_HEADER).is_some() {
+            mesh.collision = Some(MeshCollision::read(&container)?);
         }
         if !all_finite(&header.bounding_sphere) {
             bail!("the mesh bounds are not finite");

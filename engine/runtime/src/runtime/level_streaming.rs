@@ -14,7 +14,7 @@ use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::scene_files::read_scene;
 use plana_core::string_id::StringId;
-use plana_physics::physics_world::{PhysicsWorld, TriangleShape};
+use plana_physics::physics_world::{MeshShape, PhysicsWorld};
 use plana_platform::disk::path_text;
 use plana_render_extract::FrameRequest;
 use plana_world::draw_pose::DrawnCamera;
@@ -38,7 +38,7 @@ pub(super) struct UnitAssets(Vec<Option<LoadedUnit>>);
 struct LoadedUnit {
     assets: SceneAssets,
     /// Made once the assets are there.
-    shapes: Option<Vec<Arc<TriangleShape>>>,
+    shapes: Option<Vec<Arc<MeshShape>>>,
 }
 
 impl UnitAssets {
@@ -65,12 +65,13 @@ fn make_shapes(
     world: &World,
     assets: &Arc<AssetManager>,
     needs: &UnitNeeds,
-) -> Vec<Arc<TriangleShape>> {
+) -> Vec<Arc<MeshShape>> {
     let Some(physics) = world.resource::<PhysicsWorld>() else {
         return Vec::new();
     };
-    let meshes = needs.triangle_meshes.iter();
-    let shapes = meshes.flat_map(|(collider, scale)| physics.triangle_shapes(collider, *scale));
+    let meshes = needs.collider_meshes.iter();
+    let shapes =
+        meshes.flat_map(|(collider, motion, scale)| physics.mesh_shapes(collider, *motion, *scale));
     let shapes: Vec<_> = shapes.collect();
     for shape in &shapes {
         let (shape, assets) = (shape.clone(), assets.clone());

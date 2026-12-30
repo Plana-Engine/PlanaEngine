@@ -144,7 +144,7 @@ impl<'a> ThingMeasure<'a> {
                 let half_height_m = radius_m + f64::from(collider.cylinder_half_height_m);
                 DVec3::new(radius_m, half_height_m, radius_m)
             }
-            _ => return self.mesh(collider.mesh_asset_path.as_deref()?),
+            ColliderShapeKind::Mesh => return self.mesh(collider.mesh_asset_path.as_deref()?),
         };
         // The offset may turn the shape any way.
         let center = collider.local_offset_m.as_dvec3();

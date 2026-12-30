@@ -462,28 +462,22 @@ fn a_kinematic_body_marked_as_teleported_pushes_nothing() {
 
 #[test]
 fn a_flat_mesh_moves_as_a_kinematic_or_dynamic_body() {
-    let shapes = [
-        ColliderShapeKind::ConvexHull,
-        ColliderShapeKind::StaticTriangleMesh,
-    ];
     for motion_kind in [BodyMotionKind::Kinematic, BodyMotionKind::Dynamic] {
-        for shape in shapes {
-            let mut stage = Stage::new();
-            let plane = Collider {
-                shape,
-                mesh_asset_path: Some(MeshPath::from_text("engine://primitives/plane")),
-                ..Collider::default()
-            };
-            let plane = stage.spawn_body([0.0; 3], plane, moving(motion_kind));
-            for mass_kg in [25.0, 3.0] {
-                stage.world.get_mut::<RigidBody>(plane).unwrap().mass_kg = mass_kg;
-                stage.step(30);
-                assert!(stage.world.expect::<RigidBodyRuntime>(plane).had_body);
-                assert!(stage.position(plane).y.is_finite());
-            }
-            let falls = motion_kind == BodyMotionKind::Dynamic;
-            assert_eq!(stage.position(plane).y < -1.0, falls);
+        let mut stage = Stage::new();
+        let plane = Collider {
+            shape: ColliderShapeKind::Mesh,
+            mesh_asset_path: Some(MeshPath::from_text("engine://primitives/plane")),
+            ..Collider::default()
+        };
+        let plane = stage.spawn_body([0.0; 3], plane, moving(motion_kind));
+        for mass_kg in [25.0, 3.0] {
+            stage.world.get_mut::<RigidBody>(plane).unwrap().mass_kg = mass_kg;
+            stage.step(30);
+            assert!(stage.world.expect::<RigidBodyRuntime>(plane).had_body);
+            assert!(stage.position(plane).y.is_finite());
         }
+        let falls = motion_kind == BodyMotionKind::Dynamic;
+        assert_eq!(stage.position(plane).y < -1.0, falls);
     }
 }
 
@@ -493,7 +487,7 @@ fn an_enormous_body_is_still_made_and_pushed() {
         ColliderShapeKind::Box,
         ColliderShapeKind::Sphere,
         ColliderShapeKind::Capsule,
-        ColliderShapeKind::ConvexHull,
+        ColliderShapeKind::Mesh,
     ];
     for shape in shapes {
         for scale in [1.0e7, 1.0e8, 1.0e12] {

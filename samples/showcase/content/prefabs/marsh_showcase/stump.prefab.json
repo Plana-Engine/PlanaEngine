@@ -9,7 +9,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/marsh_showcase/tree_stump_01/tree_stump_01.gltf",
-          "shape": "StaticTriangleMesh",
+          "shape": "Mesh",
           "surface": "Wood"
         },
         "Mesh": {

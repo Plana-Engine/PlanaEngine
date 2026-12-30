@@ -10,7 +10,7 @@ use plana_core::math::{Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;
-pub const SCHEMA_VERSION: u32 = 16;
+pub const SCHEMA_VERSION: u32 = 17;
 pub const MANIFEST_SCHEMA_VERSION: u32 = 3;
 pub const MAX_MESH_LODS: usize = 4;
 pub const MAX_CONTAINER_CHUNKS: usize = 4096;
@@ -25,6 +25,7 @@ pub mod chunk {
         MESH_HEADER = b"MSHD"; SUBMESH_TABLE = b"SUBM"; MATERIAL_REF_TABLE = b"MREF"; VERTEX_BASE = b"VTX0";
         VERTEX_EXTRA = b"VTX1"; VERTEX_SKIN = b"SKN0"; MORPH_TARGET_TABLE = b"MRHD"; MORPH_TARGET_NAMES = b"MRNM";
         VERTEX_MORPH = b"MRP0"; INDICES = b"IDX0"; MESH_EMISSION = b"EMIT";
+        COLLISION_HEADER = b"CLHD"; COLLISION_HULLS = b"CLHL"; COLLISION_CORNERS = b"CLCR";
         TEXTURE_HEADER = b"TXHD"; TEXTURE_MIP = b"MIPS";
         MATERIAL_HEADER = b"MTHD"; JSON_METADATA = b"META";
         SKELETON_HEADER = b"SKHD"; SKELETON_JOINTS = b"SKJT"; SKELETON_NAMES = b"SKNM"; SKELETON_MMD_RIG = b"SKMR";
@@ -425,6 +426,16 @@ pub struct MeshHeader {
     pub bounding_sphere: [f32; 4],
 }
 const _: () = assert!(size_of::<MeshHeader>() == 80);
+
+/// Before the number of corners of each hull and the corners themselves.
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[repr(C)]
+pub struct CollisionHeader {
+    pub hull_count: u32,
+    pub corner_count: u32,
+    /// 0 or 1.
+    pub needs_triangles: u32,
+}
 
 #[derive(Clone, Copy, Debug, NoUninit, CheckedBitPattern)]
 #[repr(C)]

@@ -9,7 +9,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/destruction_showcase/glass_frame.gltf/mesh_glass_frame",
-          "shape": "StaticTriangleMesh",
+          "shape": "Mesh",
           "surface": "Metal"
         },
         "Mesh": {

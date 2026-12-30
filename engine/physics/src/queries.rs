@@ -1,5 +1,7 @@
 //! What other modules ask the bodies: rays, shapes swept or held against them, the closest point, the ground to walk on.
 
+use std::collections::BTreeSet;
+
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
@@ -193,6 +195,12 @@ struct Found {
     is_sensor: bool,
 }
 
+/// A body of several shapes is met once.
+fn keep_first_of_each<T>(hits: &mut Vec<T>, entity_of: impl Fn(&T) -> EntityId) {
+    let mut seen = BTreeSet::new();
+    hits.retain(|hit| seen.insert(entity_of(hit)));
+}
+
 impl<'w> Physics<'w> {
     /// Outside systems. `None` for a world without physics.
     pub fn of(world: &'w World) -> Option<Self> {
@@ -264,9 +272,10 @@ impl<'w> Physics<'w> {
     pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
         // What a sensor on a character looks for is around it, not the character itself.
         let itself = [sensor];
-        let Some(sensor) = self.physics.sensor_of(sensor) else {
+        let sensors: Vec<_> = self.physics.sensors_of(sensor).collect();
+        if sensors.is_empty() {
             return Vec::new();
-        };
+        }
         let filter = PhysicsQueryFilter {
             layers,
             motions: MotionMask::KINEMATIC_AND_DYNAMIC,
@@ -275,7 +284,8 @@ impl<'w> Physics<'w> {
         };
         let finds = |collider: &Collider| self.finds(&filter, collider);
         let mut inside: Vec<_> = self.with_colliders(&finds, |bodies| {
-            (bodies.intersect_shape(*sensor.position(), sensor.shape()))
+            (sensors.iter())
+                .flat_map(|sensor| bodies.intersect_shape(*sensor.position(), sensor.shape()))
                 .map(|(_, collider)| Tag::of(collider).entity)
                 .collect()
         });
@@ -322,6 +332,7 @@ impl<'w> Physics<'w> {
                 .collect()
         });
         hits.sort_by(|a, b| (a.distance_m.total_cmp(&b.distance_m)).then(a.entity.cmp(&b.entity)));
+        keep_first_of_each(&mut hits, |hit| hit.entity);
         hits
     }
 
@@ -395,6 +406,7 @@ impl<'w> Physics<'w> {
                 .total_cmp(&b.fraction)
                 .then(a.entity.cmp(&b.entity))
         });
+        keep_first_of_each(&mut hits, |hit| hit.entity);
         hits
     }
 

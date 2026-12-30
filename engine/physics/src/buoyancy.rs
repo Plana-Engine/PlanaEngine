@@ -1,6 +1,7 @@
 //! Floating. Rapier has none, so the lift and the drag of the water are forces that act for one step.
 
 use plana_world::entity::EntityId;
+use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{
     Collider, ColliderSet, Pose, Real, RigidBody, RigidBodyHandle, Vector,
 };
@@ -77,28 +78,36 @@ struct Submersion {
     center: Vector,
 }
 
-fn submersion_of(collider: &Collider, surface: Vector, up: Vector) -> Option<Submersion> {
-    let (corners, triangles) = triangles_of(collider.shape())?;
-    let place = collider.position();
-    let corners: Vec<Vector> = (corners.iter())
-        .map(|corner| place.transform_point(*corner))
-        .collect();
-    let whole = part_below(&corners, &triangles, place.translation, |_| -1.0);
-    let height = |corner: Vector| (corner - surface).dot(up);
-    let apex = place.translation - up * height(place.translation);
-    let under = part_below(&corners, &triangles, apex, height);
-    let is_wet = whole.volume_m3 > 1e-9 && under.volume_m3 > 0.0;
+fn submersion_of(colliders: &[&Collider], surface: Vector, up: Vector) -> Option<Submersion> {
+    let (mut volume_m3, mut under_m3, mut moment) = (0.0, 0.0, Vector::ZERO);
+    for collider in colliders {
+        let (corners, triangles) = triangles_of(collider.shape())?;
+        let place = collider.position();
+        let corners: Vec<Vector> = (corners.iter())
+            .map(|corner| place.transform_point(*corner))
+            .collect();
+        volume_m3 += part_below(&corners, &triangles, place.translation, |_| -1.0).volume_m3;
+        let height = |corner: Vector| (corner - surface).dot(up);
+        let apex = place.translation - up * height(place.translation);
+        let under = part_below(&corners, &triangles, apex, height);
+        under_m3 += under.volume_m3;
+        moment += under.center * under.volume_m3;
+    }
+    let is_wet = volume_m3 > 1e-9 && under_m3 > 0.0;
     is_wet.then(|| Submersion {
-        volume_m3: whole.volume_m3,
-        fraction: (under.volume_m3 / whole.volume_m3).min(1.0),
-        center: under.center,
+        volume_m3,
+        fraction: (under_m3 / volume_m3).min(1.0),
+        center: moment / under_m3,
     })
 }
 
 /// The area that a body turns to what flows along `direction`.
-fn area_against(collider: &Collider, direction: Vector) -> Real {
-    let size = collider.shape().compute_local_aabb().half_extents() * 2.0;
-    let place: &Pose = collider.position();
+fn area_against(colliders: &[&Collider], direction: Vector) -> Real {
+    let place: &Pose = colliders[0].position();
+    let bounds = (colliders.iter())
+        .map(|part| part.shape().compute_aabb(&place.inv_mul(part.position())))
+        .reduce(|all, part| all.merged(&part));
+    let size = bounds.map_or(Vector::ZERO, |bounds| bounds.extents());
     let direction = (place.rotation.inverse() * direction).abs();
     direction.dot(Vector::new(
         size.y * size.z,
@@ -118,17 +127,15 @@ fn float(
         return false;
     }
     let up = vector(water.water_normal).normalize_or(Vector::Y);
-    let Some(collider) = body.colliders().first().map(|it| &colliders[*it]) else {
-        return false;
-    };
+    let colliders: Vec<_> = body.colliders().iter().map(|it| &colliders[*it]).collect();
     let flow = vector(water.water_velocity_mps);
     // As deep as it is in the middle of the tick, or the late lift would throw a light body higher each time.
     let rise = up * ((body.linvel() - flow).dot(up) * delta_sec * 0.5);
-    let Some(under) = submersion_of(collider, point(water.water_surface) - rise, up) else {
+    let Some(under) = submersion_of(&colliders, point(water.water_surface) - rise, up) else {
         return false;
     };
     // That of the body itself lacks this step's water only after the next one.
-    let mass = collider.mass();
+    let mass: Real = colliders.iter().map(|collider| collider.mass()).sum();
     let density = density.unwrap_or(mass / under.volume_m3);
     let water_per_body = WATER_KG_PER_M3 / density;
     // On its way up a body can hang almost still for a moment, which Rapier takes for rest.
@@ -144,7 +151,7 @@ fn float(
     let moved_mass = mass + water_mass;
     let against = flow - body.velocity_at_point(under.center);
     let speed = against.length();
-    let area = area_against(collider, against.normalize_or_zero());
+    let area = area_against(&colliders, against.normalize_or_zero());
     let drag = 0.5 * WATER_KG_PER_M3 * DRAG * area * speed * under.fraction;
     let bobbing = WAVE_DAMPING_PER_SEC * displaced * mass;
     // Together they may not turn the movement round within the tick.

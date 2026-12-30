@@ -17,7 +17,7 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterMovement;
-use plana_physics::components::{Collider, ColliderShapeKind};
+use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody};
 use plana_render_extract::{Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
@@ -84,14 +84,14 @@ struct Thing {
 pub(crate) struct UnitNeeds {
     /// The content files that its entities name.
     pub files: BTreeSet<String>,
-    /// The colliders of the triangles of a mesh, which take long to make, and the scales of their entities.
-    pub triangle_meshes: Vec<(Collider, Vec3)>,
+    /// The colliders of a mesh, which take long to make, how they move and the scales of their entities.
+    pub collider_meshes: Vec<(Collider, BodyMotionKind, Vec3)>,
 }
 
 impl UnitNeeds {
     fn join(&mut self, other: Self) {
         self.files.extend(other.files);
-        self.triangle_meshes.extend(other.triangle_meshes);
+        self.collider_meshes.extend(other.collider_meshes);
     }
 }
 
@@ -542,12 +542,14 @@ impl Divider {
                 let mut saved = world.entity_to_json(entity, FieldFilter::Saved);
                 collect_paths(&saved, &mut needs.files);
                 let collider = world.get::<Collider>(entity);
-                let triangles =
-                    collider.filter(|it| it.shape == ColliderShapeKind::StaticTriangleMesh);
-                if let Some(collider) = triangles
+                let collider = collider.filter(|it| it.shape == ColliderShapeKind::Mesh);
+                if let Some(collider) = collider
                     && let Some(place) = world.get::<GlobalTransform>(entity)
                 {
-                    needs.triangle_meshes.push((collider.clone(), place.scale));
+                    let body = world.get::<RigidBody>(entity);
+                    let motion = body.map_or(BodyMotionKind::Static, |body| body.motion_kind);
+                    let shape = (collider.clone(), motion, place.scale);
+                    needs.collider_meshes.push(shape);
                 }
                 visit_links(world, &mut saved["components"], |component, _, link| {
                     let uuid = link.as_str().and_then(parse_link);

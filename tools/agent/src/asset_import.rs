@@ -240,7 +240,7 @@ pub fn model_components(key: &str, model: &CookedModel) -> Json {
     let Some(skeleton) = &model.skeleton_path else {
         components.set(
             "Collider",
-            json_object! { "shape": "StaticTriangleMesh", "mesh_asset_path": key },
+            json_object! { "shape": "Mesh", "mesh_asset_path": key },
         );
         return components;
     };
