@@ -35,7 +35,8 @@ pub fn commands() -> Vec<EditorCommand> {
              and materials; the game stands still for about max_sec and does not change. 'things' has the most \
              expensive first: gpu_ms is on the graphics card and cpu_ms on the thread that draws, 'passes' is where \
              most of the GPU time is. An effect counts with all that play it and with its lights, a mesh with all of \
-             its copies, a material with what it costs more than a plain one. 'kinds' is everything of a kind left \
+             its copies, a material with what it costs more than a plain one; a FarMesh is a merged far part \
+             of the level. 'kinds' is everything of a kind left \
              out at once: a kind that costs much while 'things' has little of it is many small ones, so have fewer. \
              Costs overlap, so they do not add up to the frame. Differences below 'least' may be chance and are not \
              listed. 'unsplit' are groups that there was no time to split: raise max_sec. Not in here: the sun, \

@@ -17,6 +17,8 @@ pub enum DrawnKind {
     Effect,
     /// All with the same mesh.
     Mesh,
+    /// One of the meshes that far parts of the level were merged into. It belongs to no entity.
+    FarMesh,
     /// What the material costs more than a plain one, on all that have it.
     Material,
 }
@@ -43,12 +45,12 @@ struct Parts {
 }
 
 /// Things of the same kind and name become one.
-struct Things<'a> {
-    world: &'a World,
+#[derive(Default)]
+struct Things {
     of_name: BTreeMap<(DrawnKind, String), DrawnThing>,
 }
 
-impl Things<'_> {
+impl Things {
     fn add(&mut self, kind: DrawnKind, name: String, entity: Option<EntityId>) -> &mut Parts {
         let key = (kind, name.clone());
         let thing = self.of_name.entry(key).or_insert_with(|| DrawnThing {
@@ -58,7 +60,6 @@ impl Things<'_> {
             entities: BTreeSet::new(),
             parts: Parts::default(),
         });
-        let entity = entity.filter(|&entity| self.world.entities().is_alive(entity));
         // A model has several objects.
         if entity.is_none_or(|entity| thing.entities.insert(entity)) {
             thing.count += 1;
@@ -86,13 +87,15 @@ pub(super) fn list_things<'a>(
     scene: &RenderScene,
     materials: impl Iterator<Item = &'a str>,
 ) -> Vec<DrawnThing> {
-    let mut things = Things {
-        world,
-        of_name: BTreeMap::new(),
-    };
+    let mut things = Things::default();
     for (index, object) in scene.objects.iter().enumerate() {
         let entity = EntityId::from_bits(object.entity_id);
-        let parts = things.add(DrawnKind::Mesh, mesh_name(world, entity, object), entity);
+        let entity = entity.filter(|&entity| world.entities().is_alive(entity));
+        let kind = match object.shape {
+            ObjectShape::Cooked(_) if entity.is_none() => DrawnKind::FarMesh,
+            _ => DrawnKind::Mesh,
+        };
+        let parts = things.add(kind, mesh_name(world, entity, object), entity);
         parts.objects.insert(index);
     }
     let mut lights = Vec::new();
