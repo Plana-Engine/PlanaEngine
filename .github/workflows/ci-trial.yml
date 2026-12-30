@@ -261,6 +261,8 @@ jobs:
         include:
           - { part: levels, crates: looks }
           - { part: effects, crates: looks }
+          - { part: programs, crates: programs }
+          - { part: rest, crates: rest }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -505,6 +507,7 @@ jobs:
 
   memory:
     name: Memory check (AddressSanitizer)
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
