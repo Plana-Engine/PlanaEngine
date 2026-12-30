@@ -1,4 +1,4 @@
-//! The Model of the units' stage: which unit the camera films.
+//! The camera of the material level: which unit it films.
 
 use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::{GameSystems, GameTypes};

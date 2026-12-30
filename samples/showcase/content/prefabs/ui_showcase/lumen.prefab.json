@@ -128,12 +128,10 @@
             }
           ]
         },
-        "HeroFace": {
+        "HeroPose": {
+          "greeting": "Greeting",
           "smile": 0.3,
           "yaw": 170.0
-        },
-        "HeroGreeting": {
-          "state_name": "Greeting"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm"

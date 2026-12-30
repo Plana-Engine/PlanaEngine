@@ -1,5 +1,5 @@
 //! The ViewModel of the units: what the buttons and sliders do, and the values that are shown. The Model is `aged_units`,
-//! and `aged_units_stage` for the one that the camera films.
+//! and `aged_units_camera` for the one that the camera films.
 
 use plana_core::math::WorldPosition;
 use plana_core::ui_control::UiRowPlace;
@@ -12,7 +12,7 @@ use plana_world::world::params::{Res, ResMut};
 use plana_world::{Reflect, ViewModel};
 
 use crate::material_showcase::aged_units::{AgedUnit, age_units};
-use crate::material_showcase::aged_units_stage::AgedUnitChoice;
+use crate::material_showcase::aged_units_camera::AgedUnitChoice;
 use crate::view_camera::{ViewCamera, film_view};
 use crate::view_camera_view_model::{CameraViewAction, choose_view};
 

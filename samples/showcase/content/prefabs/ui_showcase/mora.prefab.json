@@ -128,12 +128,10 @@
             }
           ]
         },
-        "HeroFace": {
+        "HeroPose": {
+          "greeting": "Greeting",
           "smile": 0.2,
           "yaw": 172.0
-        },
-        "HeroGreeting": {
-          "state_name": "Greeting"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/avatar_mora/avatar_mora.vrm"

@@ -13,7 +13,7 @@ use plana_world::world::params::{Res, ResMut};
 use plana_world::{Reflect, ViewModel};
 
 use super::scan::{PAGE, Scan, ScanTarget, Scanner, update_scan};
-use super::scan_stage::ScanCamera;
+use super::scan_camera::ScanCamera;
 use super::ui_pages::UiPages;
 
 /// The compass tape in content/ui/ui_showcase/scan_hud.ui.json has this many pixels for each degree.

@@ -1,4 +1,4 @@
-//! The stage of the scanner: the player turns the camera to look around.
+//! The camera of the scanner: the player turns it to look around.
 
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{Quat, Vec3};
