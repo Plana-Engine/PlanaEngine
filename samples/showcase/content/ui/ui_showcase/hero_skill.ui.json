@@ -127,7 +127,7 @@
           "parent": "node"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/moonlight.png"
+          "image": "game://ui/ui_showcase/icons/moonlight.svg"
         },
         "Node": {
           "height": "48px",
@@ -189,7 +189,7 @@
     }
   ],
   "preview_item": {
-    "icon": "game://ui/ui_showcase/icons/moonlight.png",
+    "icon": "game://ui/ui_showcase/icons/moonlight.svg",
     "known": true,
     "left": "0px",
     "level": "1/3",

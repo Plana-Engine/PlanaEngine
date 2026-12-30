@@ -163,7 +163,7 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
 
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
     if (Globals.ClusterTilesX == 0u) {
-        return uint2(0u, Globals.LocalLightCount);
+        return uint2(Globals.FirstNearLight, Globals.LocalLightCount - Globals.FirstNearLight);
     }
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
     uint Cluster = ComputeLocalLightCluster(Globals, FragmentCoordinate, ViewDepth);

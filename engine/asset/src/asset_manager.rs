@@ -11,7 +11,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::animation::AnimationClip;
 use crate::cloth_folds::ClothFolds;
-use crate::format::{AssetKind, Container, MeshHeader, chunk};
+use crate::format::{AssetKind, Container, MeshEmission, MeshHeader, chunk};
 use crate::fracture::Fracture;
 use crate::humanoid::Avatar;
 use crate::lease::{Asset, Lease, LoadCounts, MovedAsset, SharedFiles, Table};
@@ -308,6 +308,16 @@ impl AssetManager {
                 .ok()
         });
         start.or_else(|| Some(self.load_now::<Mesh>(key).get()?.header))
+    }
+
+    /// What the mesh gives off, if it does, without its loading.
+    pub fn read_mesh_emission(&self, key: &str) -> Option<MeshEmission> {
+        if let Some(loaded) = Mesh::table(&self.state().tables).find_ready(key) {
+            return loaded.emission;
+        }
+        let bytes = self.files.read(&self.cooked_path(key)?).ok()?;
+        let container = Container::parse(&bytes).ok()?;
+        container.record(chunk::MESH_EMISSION).ok()
     }
 
     /// An asset made in memory, in place of what the key stood for so far.

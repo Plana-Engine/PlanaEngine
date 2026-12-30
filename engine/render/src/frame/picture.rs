@@ -210,6 +210,15 @@ impl Frame<'_> {
         let view_size = self.view.size;
         let all_targets = &mut *self.targets;
         let targets = &all_targets.surfaces;
+        self.world.light_glows.record(
+            gpu,
+            encoder,
+            of_view,
+            &scene.light_glows,
+            &self.view,
+            &targets.depth,
+            &targets.color,
+        );
         let depth = &targets.depth.read_view;
         let particles = &mut self.world.particles;
         particles.record_sprites(gpu, encoder, of_view, depth)?;

@@ -106,6 +106,10 @@ fn a_content_file_reads_its_paths_only_in_the_form_of_their_kind() {
             "effect.particle.json.texture",
         ),
         (
+            r#"{"texture": "engine://ui/icon.svg"}"#,
+            "only the UI draws .svg images",
+        ),
+        (
             r#"{"texture": "engine://a", "clips": ["engine://a", "b"]}"#,
             "is not an animation clip path",
         ),

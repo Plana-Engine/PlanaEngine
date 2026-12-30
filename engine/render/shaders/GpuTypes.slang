@@ -509,7 +509,9 @@ struct GpuSceneGlobals {
     u32 HasSunVisibility = 0;
     // Turns nits into the units of the lights and the HDR image.
     f32 CameraExposure = 1.0f;
-    // The local lights stand in this order: plain points and spots, points and spots with a source mesh, rectangles.
+    // The local lights stand in this order: far ones, which light only what the camera sees, plain points and spots,
+    // points and spots with a source mesh, rectangles.
+    u32 FirstNearLight = 0;
     u32 FirstLightWithSource = 0;
     u32 FirstRectLight = 0;
     // How much of the glow of a mesh shows when a light already shines from that mesh.

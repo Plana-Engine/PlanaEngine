@@ -17,7 +17,7 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
         !TraceBlocker(Globals, Origin, SunL, GiMissDistance, SceneRayMask).hasValue) {
         Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.DirectionToSunAndIntensity.w * SunNdotL);
     }
-    for (uint LightIndex = 0u; LightIndex < Globals.LocalLightCount; ++LightIndex) {
+    for (uint LightIndex = Globals.FirstNearLight; LightIndex < Globals.LocalLightCount; ++LightIndex) {
         GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
         float3 L;
         float3 Radiance;

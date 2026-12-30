@@ -56,16 +56,86 @@ pub(crate) struct LightSource {
 /// The meshes that the lights of the last frame shone from, kept loaded.
 pub(crate) type LightSourceMeshes = Vec<Lease<MeshAsset>>;
 
-/// A light without what makes its kind.
-struct Emitter<'a> {
-    entity: EntityId,
-    place: &'a GlobalTransform,
-    color: Vec3,
-    intensity_lm: f32,
-    range_m: f32,
-    source_mesh: Option<&'a EntityRef>,
+/// A light of any kind.
+pub(crate) struct Emitter<'a> {
+    pub place: &'a GlobalTransform,
+    pub shape: LocalLightShape,
+    pub color: Vec3,
+    pub intensity_lm: f32,
+    pub range_m: f32,
+    pub source_mesh: Option<&'a EntityRef>,
     cast_shadows: bool,
     volumetric_scale: f32,
+}
+
+/// Has the fields that all kinds of lights share.
+macro_rules! emitter {
+    ($place:expr, $light:expr, $shape:expr) => {
+        Self {
+            place: $place,
+            shape: $shape,
+            color: $light.color,
+            intensity_lm: $light.intensity_lm,
+            range_m: $light.range_m,
+            source_mesh: $light.source_mesh.as_ref(),
+            cast_shadows: $light.cast_shadows,
+            volumetric_scale: $light.volumetric_scale,
+        }
+    };
+}
+
+impl<'a> Emitter<'a> {
+    pub fn point(place: &'a GlobalTransform, light: &'a PointLight) -> Self {
+        emitter!(place, light, LocalLightShape::Point)
+    }
+
+    pub fn spot(place: &'a GlobalTransform, light: &'a SpotLight) -> Self {
+        let outer = Radians::from(Degrees(light.outer_cone_deg.0.clamp(0.5, 89.0))).0;
+        let inner = Radians::from(Degrees(light.inner_cone_deg.0.max(0.0))).0;
+        let shape = SpotShape {
+            inner_cone_radians: inner.min(outer),
+            outer_cone_radians: outer,
+            toon_key_light: light.toon_key_light,
+            cookie_texture: light.cookie_texture_path.clone(),
+            light_profile: light.ies_profile_path.clone(),
+        };
+        emitter!(place, light, LocalLightShape::Spot(shape))
+    }
+
+    pub fn rect(place: &'a GlobalTransform, light: &'a RectLight) -> Self {
+        let scale = place.scale.abs();
+        let shape = LocalLightShape::Rect {
+            half_size_m: light.size_m * Vec2::new(scale.x, scale.y) * 0.5,
+            two_sided: light.two_sided,
+        };
+        emitter!(place, light, shape)
+    }
+
+    pub fn is_on(&self) -> bool {
+        let shines = self.range_m > 0.0 && self.intensity_lm > 0.0;
+        shines && self.rect_area_m2().is_none_or(|area_m2| area_m2 > 0.0)
+    }
+
+    /// The shining area of a rectangle.
+    pub fn rect_area_m2(&self) -> Option<f32> {
+        let LocalLightShape::Rect {
+            half_size_m,
+            two_sided,
+        } = self.shape
+        else {
+            return None;
+        };
+        let sides = if two_sided { 2.0 } else { 1.0 };
+        Some(4.0 * half_size_m.x * half_size_m.y * sides)
+    }
+
+    /// Candelas, or nits for a rectangle.
+    fn intensity(&self, lumens: f32) -> f32 {
+        self.rect_area_m2().map_or_else(
+            || candela_from_lumens(lumens),
+            |area_m2| nits_from_lumens(lumens, area_m2),
+        )
+    }
 }
 
 /// The mesh of an emitter.
@@ -119,64 +189,13 @@ impl Lights<'_> {
             lit: HashSet::new(),
         };
         for (entity, place, light) in each_visible!(self.points) {
-            let emitter = Emitter {
-                entity,
-                place,
-                color: light.color,
-                intensity_lm: light.intensity_lm,
-                range_m: light.range_m,
-                source_mesh: light.source_mesh.as_ref(),
-                cast_shadows: light.cast_shadows,
-                volumetric_scale: light.volumetric_scale,
-            };
-            out.add(&emitter, LocalLightShape::Point, candela_from_lumens);
+            out.add(entity, Emitter::point(place, light));
         }
         for (entity, place, light) in each_visible!(self.spots) {
-            let emitter = Emitter {
-                entity,
-                place,
-                color: light.color,
-                intensity_lm: light.intensity_lm,
-                range_m: light.range_m,
-                source_mesh: light.source_mesh.as_ref(),
-                cast_shadows: light.cast_shadows,
-                volumetric_scale: light.volumetric_scale,
-            };
-            let outer = Radians::from(Degrees(light.outer_cone_deg.0.clamp(0.5, 89.0))).0;
-            let inner = Radians::from(Degrees(light.inner_cone_deg.0.max(0.0))).0;
-            let shape = SpotShape {
-                inner_cone_radians: inner.min(outer),
-                outer_cone_radians: outer,
-                toon_key_light: light.toon_key_light,
-                cookie_texture: light.cookie_texture_path.clone(),
-                light_profile: light.ies_profile_path.clone(),
-            };
-            out.add(&emitter, LocalLightShape::Spot(shape), candela_from_lumens);
+            out.add(entity, Emitter::spot(place, light));
         }
         for (entity, place, light) in each_visible!(self.rects) {
-            let emitter = Emitter {
-                entity,
-                place,
-                color: light.color,
-                intensity_lm: light.intensity_lm,
-                range_m: light.range_m,
-                source_mesh: light.source_mesh.as_ref(),
-                cast_shadows: light.cast_shadows,
-                volumetric_scale: light.volumetric_scale,
-            };
-            let scale = place.scale.abs();
-            let half_size_m = light.size_m * Vec2::new(scale.x, scale.y) * 0.5;
-            let sides = if light.two_sided { 2.0 } else { 1.0 };
-            let lit_area_m2 = 4.0 * half_size_m.x * half_size_m.y * sides;
-            if lit_area_m2 > 0.0 {
-                let shape = LocalLightShape::Rect {
-                    half_size_m,
-                    two_sided: light.two_sided,
-                };
-                out.add(&emitter, shape, |lumens| {
-                    nits_from_lumens(lumens, lit_area_m2)
-                });
-            }
+            out.add(entity, Emitter::rect(place, light));
         }
         let points = self.points.iter();
         let points = points.map(|(entity, _, _, light)| (entity, &light.source_mesh));
@@ -264,46 +283,44 @@ struct LocalLights<'a, 'l, 'f> {
 }
 
 impl LocalLights<'_, '_, '_> {
-    fn add(&mut self, light: &Emitter, shape: LocalLightShape, to_intensity: impl Fn(f32) -> f32) {
-        if !(light.range_m > 0.0 && light.intensity_lm > 0.0) {
+    fn add(&mut self, entity: EntityId, light: Emitter) {
+        if !light.is_on() {
             return;
         }
-        let place = self.frame.drawn_at(light.entity, light.place);
-        let flicker = self.lights.flicker_of(light.entity, self.scene.elapsed_sec);
+        let place = self.frame.drawn_at(entity, light.place);
+        let flicker = self.lights.flicker_of(entity, self.scene.elapsed_sec);
         let intensity_lm = light.intensity_lm * flicker.scale;
-        let glow = self.link_source(light, intensity_lm);
+        let glow = self.link_source(entity, &light, intensity_lm);
         self.scene.local_lights.push(LocalLight {
-            shape,
             position: place.position.translated(flicker.offset_m),
             direction: place.forward(),
             right: place.right(),
             color: light.color * glow.color,
-            intensity: to_intensity(intensity_lm) * self.exposure,
+            intensity: light.intensity(intensity_lm) * self.exposure,
             range_m: light.range_m,
             cast_shadows: light.cast_shadows,
             volumetric_scale: light.volumetric_scale,
             source_area_m2: glow.area_m2,
-            entity_id: light.entity.to_bits(),
+            entity_id: entity.to_bits(),
+            shape: light.shape,
         });
     }
 
     /// Ties a light to the mesh it shines from, whose emission is scaled to the light's lumens. No glow without a
     /// source, while the mesh is loading and after an error in the scene.
-    fn link_source(&mut self, light: &Emitter, intensity_lm: f32) -> Glow {
+    fn link_source(&mut self, entity: EntityId, light: &Emitter, intensity_lm: f32) -> Glow {
         let Some(source_mesh) = light.source_mesh else {
             return NO_GLOW;
         };
-        self.lit.insert(light.entity);
+        self.lit.insert(entity);
         match self.read_source(source_mesh) {
             Ok(None) => NO_GLOW,
             Ok(Some((source, _, _))) if self.sources.contains_key(&source.to_bits()) => {
-                self.report(light.entity, "another light already has this source");
+                self.report(entity, "another light already has this source");
                 NO_GLOW
             }
             Ok(Some((source, emission, scale))) => {
-                const LUMINANCE: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
-                let nits_m2 = Vec3::from(emission.nits_m2);
-                let luminance_m2 = nits_m2.dot(LUMINANCE);
+                let (color, luminance_m2) = color_of(&emission);
                 let per_nit = nits_from_lumens(intensity_lm, luminance_m2 * scale * scale);
                 let linked = LightSource {
                     emission_scale: light.color * per_nit,
@@ -311,12 +328,12 @@ impl LocalLights<'_, '_, '_> {
                 };
                 self.sources.insert(source.to_bits(), linked);
                 Glow {
-                    color: nits_m2 / luminance_m2,
+                    color,
                     area_m2: emission.area_m2 * scale * scale,
                 }
             }
             Err(error) => {
-                self.report(light.entity, &error.message);
+                self.report(entity, &error.message);
                 NO_GLOW
             }
         }
@@ -350,18 +367,8 @@ impl LocalLights<'_, '_, '_> {
         let Some((entity, (mesh, place, material))) = found else {
             bail!("the source has no Mesh");
         };
-        if material.is_some_and(|material| material.material_asset_path.is_some()) {
-            bail!("the source replaces its material, so its cooked emission is not what it shows");
-        }
-        let scale = place.scale.abs();
-        let largest = scale.x.max(scale.y).max(scale.z);
-        if largest > scale.x.min(scale.y).min(scale.z) * 1.001 {
-            bail!("the source is scaled differently along its axes");
-        }
-        let Some(path) = &mesh.mesh_asset_path else {
-            bail!("the source's Mesh names no mesh");
-        };
-        let lease: Lease<MeshAsset> = self.reader.assets.load(path.as_str());
+        let (path, scale) = find_glowing_mesh(mesh, place, material)?;
+        let lease: Lease<MeshAsset> = self.reader.assets.load(path);
         let is_loading = lease.state() == LoadState::Loading;
         let emission = lease.get().and_then(|mesh| mesh.emission);
         self.reader.loaded.push(lease);
@@ -373,6 +380,34 @@ impl LocalLights<'_, '_, '_> {
                 "the source mesh does not glow, or was cooked before meshes stored their emission"
             );
         };
-        Ok(Some((entity, emission, scale.x)))
+        Ok(Some((entity, emission, scale)))
     }
+}
+
+/// Its color at luminance 1, and its nits added up over its area in square meters.
+pub(crate) fn color_of(emission: &MeshEmission) -> (Vec3, f32) {
+    const LUMINANCE: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
+    let nits_m2 = Vec3::from(emission.nits_m2);
+    let luminance_m2 = nits_m2.dot(LUMINANCE);
+    (nits_m2 / luminance_m2, luminance_m2)
+}
+
+/// The mesh that a light may shine from, and its size. Its cooked emission is what it shows.
+pub(crate) fn find_glowing_mesh<'a>(
+    mesh: &'a Mesh,
+    place: &GlobalTransform,
+    material: Option<&MaterialOverride>,
+) -> Result<(&'a str, f32)> {
+    if material.is_some_and(|material| material.material_asset_path.is_some()) {
+        bail!("the source replaces its material, so its cooked emission is not what it shows");
+    }
+    let scale = place.scale.abs();
+    let largest = scale.x.max(scale.y).max(scale.z);
+    if largest > scale.x.min(scale.y).min(scale.z) * 1.001 {
+        bail!("the source is scaled differently along its axes");
+    }
+    let Some(path) = &mesh.mesh_asset_path else {
+        bail!("the source's Mesh names no mesh");
+    };
+    Ok((path.as_str(), scale.x))
 }

@@ -30,12 +30,14 @@ class Flame:
     flicker_per_sec: float  # How fast those gaps wander.
     gas_speed: float  # How fast the gas leaves the source.
     burning_sec: float  # Until the gas is out: with the lift this makes the height.
+    thin_gas_burns_faster: float  # How much sooner gas mixed with air goes out: more gives sharp tongues.
     lift: float  # Pull upwards on the hottest gas.
     swelling_per_sec: float
     stir_force: float
     stir_swells: tuple[float, float]  # How many swells of the stirring fit across the box, fewest and most.
     vorticity_boost: float
     thickness: float  # How much light a widths-deep flame gives: more is a fuller, less see-through body.
+    threads: float  # 0 glows all through; 1 glows only in the thin skin where gas meets air, which folds into threads.
     # Linear colors from the faintest wisp to the core.
     colors: tuple[tuple[float, float, float], ...] = (
         (0.55, 0.028, 0.001),
@@ -59,6 +61,10 @@ class Flame:
 
 COLOR_STOP_POWER = 1.6
 GLOW_CONTRAST = 1.75
+# The skin is gas this much burnt, 0 to 1; its gain keeps the flame about as bright as one that glows all through.
+SKIN_BURNING = 0.3
+SKIN_WIDTH = 0.17
+SKIN_GAIN = 1.5
 
 
 def smooth_step(value, start, end):
@@ -86,6 +92,7 @@ def simulate(flame, cells):
     calm = smooth_step(0.5 - np.maximum(np.abs(right), np.abs(depth)), 0.0, 0.08)
     calm = calm * smooth_step(height, 0.0, 0.06) * smooth_step(2.0 - height, 0.0, 0.25)
     layer = smooth_step(height, 0.04, 0.08) * smooth_step(height, 0.2, 0.13)
+    bowl = np.sqrt(np.clip((height - 0.03) / 0.12, 0.0, 1.0))  # A flat bottom would show as a straight edge.
 
     velocity = [np.zeros(box.shape, np.float32) for _ in range(3)]
     curl = np.zeros((3, *box.shape), np.float32)
@@ -96,14 +103,15 @@ def simulate(flame, cells):
         slid = index * step * flame.flicker_per_sec * cells / 6.0
         patches = np.take(gaps, [int(slid) % box.shape[1], (int(slid) + 1) % box.shape[1]], axis=1)
         patches = patches[:, :1] * (1.0 - slid % 1.0) + patches[:, 1:] * (slid % 1.0)
-        reach = flame.source_radius * (1.0 + 0.5 * flame.source_patchiness * patches)
+        reach = flame.source_radius * bowl * (1.0 + 0.5 * flame.source_patchiness * patches)
         source = layer * smooth_step(reach - from_middle, 0.0, 0.05)
         burning = np.maximum(burning, source)
 
         path = trace_paths(*velocity, np.float32(step * cells))
         burning = advect(burning, path)
         velocity = [advect(part, path) for part in velocity]
-        burning = calm * np.maximum(burning - np.float32(step / flame.burning_sec), 0.0)
+        loss = np.float32(step / flame.burning_sec) * (1.0 + flame.thin_gas_burns_faster * (1.0 - burning) ** 2)
+        burning = calm * np.maximum(burning - loss, 0.0)
         velocity[1] += np.float32(step * flame.lift) * burning
         velocity[1] += source * np.maximum(flame.gas_speed - velocity[1], 0.0)
         turned = int(index * step * cells * 0.7)
@@ -121,8 +129,9 @@ def bake_frames(flame, cells):
     # Fresh gas has not met air yet and stays dark, so the flame is a hollow sheet at the root and shows threads above.
     count = LOOP_SEARCH_FRAMES + FRAMES + CROSSFADE_FRAMES
     for index, burning in enumerate(simulate(flame, cells)):
-        light = (smooth_step(burning, 0.0, 0.6) * (1.0 - 0.9 * smooth_step(burning, 0.7, 0.95))).sum(0)
-        light = light * (flame.thickness / cells)
+        body = smooth_step(burning, 0.0, 0.6) * (1.0 - 0.9 * smooth_step(burning, 0.7, 0.95))
+        skin = np.exp(-(((burning - SKIN_BURNING) / SKIN_WIDTH) ** 2)) * smooth_step(burning, 0.0, 0.1)
+        light = (body + flame.threads * (SKIN_GAIN * skin - body)).sum(0) * (flame.thickness / cells)
         glow = Image.fromarray((1.0 - np.exp(-light))[::-1]).resize((FRAME_WIDTH, FRAME_HEIGHT), Image.BICUBIC)
         yield np.clip(np.asarray(glow), 0.0, 1.0)
         print(f"[make_effect_texture] frame {index + 1} of {count}", flush=True)

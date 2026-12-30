@@ -16,7 +16,7 @@ use crate::ui_world::UiPurpose;
 
 /// The letters' distance fields reach no further than this share of the text size.
 pub const MAX_OUTLINE_PER_SIZE: f32 = 1.0 / 7.0;
-pub(crate) const DEFAULT_FONT: &str = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
+pub const DEFAULT_FONT: &str = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiTextStyle {

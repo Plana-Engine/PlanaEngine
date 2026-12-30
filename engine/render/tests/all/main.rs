@@ -3,6 +3,7 @@ mod camera;
 mod character_deform;
 mod decals;
 mod exposure;
+mod far_lights;
 mod fog;
 mod growth;
 mod light_clusters;

@@ -22,7 +22,7 @@ use crate::components::{
 };
 use crate::controls::{ScrollBar, SliderTrack};
 use crate::focus::{UiDrag, UiScrollBarDrag};
-use crate::pictures::{Pictures, UiDrawing, UiShownVideo};
+use crate::pictures::{Pictures, UiDrawing, UiImageScale, UiShownVideo};
 use crate::resources::{NodeTree, UiDrawOutput, UiInput, UiScale, UiScreens, UiTime, UiViewport};
 use crate::style::{UiBackground, UiPanelImage, UiPanelStyle, UiStyles, UiTextInputStyle};
 use crate::text::TextService;
@@ -91,6 +91,10 @@ impl DrawPlace {
     }
     fn uniform_scale(&self) -> f32 {
         self.scale.x.min(self.scale.y)
+    }
+    /// In steps, so that an image is not drawn anew in each frame of an animation, and never below 1.
+    fn largest_scale(&self) -> f32 {
+        self.scale.abs().max_element().max(1.0).log2().ceil().exp2()
     }
     fn rect(&self, min: Vec2, box_size: Vec2, corner_radii: Vec4) -> UiRect {
         let size = box_size * self.scale;
@@ -352,7 +356,12 @@ impl Painter<'_, '_> {
     }
 
     fn add_panel_image(&mut self, image: &UiPanelImage, min: Vec2, size: Vec2) {
-        let Some(found) = self.pictures.image(&image.path) else {
+        let shown = if image.slice_pixels == Vec4::ZERO {
+            UiImageScale::FillsBox(size * self.place.largest_scale())
+        } else {
+            UiImageScale::PerPixel(self.params.scale.factor * self.place.largest_scale())
+        };
+        let Some(found) = self.pictures.image(&image.path, shown) else {
             return;
         };
         self.out.add_nine_slice(&UiNineSliceDraw {
@@ -532,9 +541,10 @@ impl Painter<'_, '_> {
             ..UiRectDraw::default()
         };
         params.sweep(entity, &mut picture.rect);
+        let shown = UiImageScale::FillsBox(node.size_pixels * self.place.largest_scale());
         if let Some(node) = params.images.get(entity)
             && !node.image.is_empty()
-            && let Some(image) = self.pictures.image(&node.image)
+            && let Some(image) = self.pictures.image(&node.image, shown)
         {
             let tint = (node.color).and_then(|color| params.styles.palette.get(&color));
             self.out.add_rect(&UiRectDraw {
