@@ -31,7 +31,7 @@ CONTENT = FOLDER / "content"
 MADE_FROM = FOLDER / "made_from.json"
 LEAST_STILL_THINGS = 100_000
 MOST_FRAME_MS = 1000 / 60
-MOST_GPU_MS = 6.0
+MOST_GPU_MS = 5.0
 MOST_GPU_MEMORY_MB = 6 * 1024
 # What the streets have at one end of the city and not at the other.
 MOST_GROWTH = 1.05
