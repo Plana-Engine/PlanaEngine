@@ -1,5 +1,5 @@
-//! Named sections of engine code and the time that they take on the thread that runs the frames. What the main thread
-//! only waits for is a section too, as what another thread does cannot be seen here.
+//! Named sections of engine code and the time that they take on the thread that runs the frames, or on the one that
+//! draws. What these only wait for is a section too, as what other threads do cannot be seen here.
 
 use std::cell::RefCell;
 use std::time::{Duration, Instant};

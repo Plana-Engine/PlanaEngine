@@ -1,6 +1,7 @@
 //! Draws the world: into the window every frame, and into pictures that tools ask for.
 
 mod captures;
+mod render_thread;
 mod ui_textures;
 
 use std::collections::BTreeSet;
@@ -12,7 +13,6 @@ use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
-use plana_core::sections;
 use plana_core::ui_draw::UiDrawList;
 use plana_platform::file_system::{FileSystem, user_data_folder};
 use plana_platform::platform::Platform;
@@ -26,6 +26,7 @@ use plana_rhi::{
 use plana_ui::UiWorld;
 use plana_world::entity::EntityId;
 
+use self::render_thread::{PictureOrder, RenderThread};
 use super::Runtime;
 use super::frame::FrameSpan;
 use crate::config::{GraphicsMode, RuntimeConfig};
@@ -37,13 +38,14 @@ pub use self::ui_textures::{TOOL_LETTERS, UiImages};
 
 /// The renderer, and the window it shows its pictures in.
 pub(super) struct Graphics {
-    renderer: Renderer,
+    thread: RenderThread,
+    /// The thread has it while it draws.
     window: Option<WindowSurface>,
     /// Since the graphics card was opened.
     pictures: u64,
     last_camera: Option<RenderCamera>,
     /// What the tools draw over the window in this frame, with the game in it.
-    tools: Option<UiDrawList>,
+    tools: Option<Arc<UiDrawList>>,
     outlined: BTreeSet<u64>,
     /// The `scene_generation` that the assets on the graphics card belong to.
     scene_generation: u64,
@@ -100,7 +102,7 @@ fn find_shaders(files: &Arc<FileSystem>, cache_folder: Option<&Path>) -> Result<
 impl Graphics {
     /// The next scene may stand where the last one stood.
     pub fn forget_light_of_last_scene(&mut self) {
-        self.renderer.forget_light_probes();
+        self.thread.renderer_mut().forget_light_probes();
     }
 
     fn open(config: &RuntimeConfig, files: &Arc<FileSystem>, platform: &Platform) -> Result<Self> {
@@ -124,7 +126,7 @@ impl Graphics {
             renderer.finish_passes(&**files)?;
         }
         Ok(Self {
-            renderer,
+            thread: RenderThread::start(renderer)?,
             window,
             pictures: 0,
             last_camera: None,
@@ -172,7 +174,7 @@ impl Runtime {
     /// `None` without a renderer.
     pub fn gpu_asset_counts(&self) -> Option<GpuAssetCounts> {
         let graphics = self.graphics.as_ref()?;
-        Some(graphics.renderer.asset_counts())
+        Some(graphics.thread.renderer().asset_counts())
     }
 
     /// Whether there is a last picture.
@@ -186,14 +188,14 @@ impl Runtime {
     pub fn is_picture_ready(&self) -> bool {
         self.graphics.as_ref().is_none_or(|graphics| {
             graphics.scene_generation == self.scene.generation
-                && !graphics.renderer.has_assets_left()
+                && !graphics.thread.renderer().has_assets_left()
         })
     }
 
     /// How long the graphics card worked on the newest frame it has finished, and on its parts. `None` without a
     /// renderer.
     pub fn gpu_times(&self) -> Option<&GpuTimes> {
-        Some(self.graphics.as_ref()?.renderer.gpu_times())
+        Some(self.graphics.as_ref()?.thread.renderer().gpu_times())
     }
 
     /// What the renderer had to do in the last frame. Null without one.
@@ -201,7 +203,7 @@ impl Runtime {
         let Some(graphics) = &self.graphics else {
             return Json::Null;
         };
-        let mut state = graphics.renderer.inspect();
+        let mut state = graphics.thread.renderer().inspect();
         let (width, height) = self.picture_size();
         state.set("width", width);
         state.set("height", height);
@@ -211,7 +213,7 @@ impl Runtime {
 
     /// `None` without a renderer.
     pub(super) fn gpu(&self) -> Option<&Gpu> {
-        Some(self.graphics.as_ref()?.renderer.gpu())
+        Some(self.graphics.as_ref()?.thread.renderer().gpu())
     }
 
     /// Width and height in pixels. Both are 0 while the window is minimized.
@@ -223,7 +225,7 @@ impl Runtime {
     /// For after an edit, which reflections do not notice themselves.
     pub fn recapture_reflections(&mut self) {
         if let Some(graphics) = &mut self.graphics {
-            graphics.renderer.recapture_reflection_probes();
+            graphics.thread.renderer_mut().recapture_reflection_probes();
         }
     }
 
@@ -241,8 +243,8 @@ impl Runtime {
             return Ok(());
         };
         let textures = &mut self.ui.textures;
-        textures.upload_for_tools(&mut graphics.renderer, tools)?;
-        graphics.tools = Some(list);
+        textures.upload_for_tools(graphics.thread.renderer_mut(), tools)?;
+        graphics.tools = Some(Arc::new(list));
         Ok(())
     }
 
@@ -259,8 +261,8 @@ impl Runtime {
         let Some(tools) = &graphics.tools else {
             return Ok(None);
         };
-        graphics.renderer.draw_window(tools, size)?;
-        graphics.renderer.read_window()
+        graphics.thread.renderer_mut().draw_window(tools, size)?;
+        graphics.thread.renderer().read_window()
     }
 
     /// What every scene of this moment is asked for with.
@@ -294,7 +296,9 @@ impl Runtime {
         }
     }
 
-    pub(super) fn draw_frame(&mut self) -> Result<()> {
+    /// Hands the scene that the stages made to the thread that draws. A frame whose length does not depend on the clock
+    /// waits for its picture, as whoever steps such frames looks at it.
+    pub(super) fn draw_frame(&mut self, span: FrameSpan) -> Result<()> {
         self.reopen_lost_graphics()?;
         if self.graphics.is_none() {
             return Ok(());
@@ -306,19 +310,36 @@ impl Runtime {
         let Some(scene) = scene else {
             return Ok(());
         };
+        if let Err(error) = self.finish_picture() {
+            return self.reopen_graphics(error);
+        }
+        let generation = self.scene.generation;
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
-        let generation = self.scene.generation;
         let is_first_of_scene = graphics.scene_generation != generation;
         if is_first_of_scene {
             graphics.scene_generation = generation;
-            graphics.renderer.mark_assets_unused();
+            graphics.thread.renderer_mut().mark_assets_unused();
         }
-        if let Err(error) = self
-            .draw(scene)
-            .and_then(|()| sections::time("render.show_picture", || self.show_picture()))
-        {
+        let Some(mut order) = self.order_picture(scene)? else {
+            return Ok(());
+        };
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        order.window = graphics.window.take();
+        let window = order.window.as_ref();
+        let waits_for_picture = span.deterministic
+            || is_first_of_scene
+            || self.frame_recording.is_some()
+            || window.is_some_and(|window| !window.fits(order.window_size));
+        if !waits_for_picture {
+            graphics.thread.draw(order);
+            return Ok(());
+        }
+        graphics.thread.draw_here(order);
+        if let Err(error) = self.finish_picture() {
             return self.reopen_graphics(error);
         }
         if is_first_of_scene {
@@ -333,7 +354,8 @@ impl Runtime {
         if self.graphics.is_none() || self.is_minimized() {
             return Ok(());
         }
-        self.draw_ui_into_picture()
+        self.finish_picture()
+            .and_then(|()| self.draw_ui_into_picture())
             .and_then(|()| self.show_picture())
             .or_else(|error| self.reopen_graphics(error))
     }
@@ -344,13 +366,11 @@ impl Runtime {
             return Ok(());
         };
         let ui = &mut self.ui;
+        let renderer = graphics.thread.renderer_mut();
         let videos = ui.videos.pictures();
-        ui.textures
-            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
+        ui.textures.upload(renderer, &mut ui.world, videos)?;
         graphics.pictures += 1;
-        graphics
-            .renderer
-            .draw_ui_alone(ui.world.draw_list_mut(), size)
+        renderer.draw_ui_alone(ui.world.draw_list_mut(), size)
     }
 
     fn show_picture(&mut self) -> Result<()> {
@@ -358,52 +378,73 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
+        let renderer = graphics.thread.renderer_mut();
         if let Some(tools) = &graphics.tools {
-            graphics.renderer.draw_window(tools, size)?;
+            renderer.draw_window(tools, size)?;
         }
         let window = graphics.window.as_mut().map(|window| (window, size));
-        graphics.renderer.end_frame(window)
+        renderer.end_frame(window)
     }
 
-    /// The scene with the UI over it, into the picture alone.
-    fn draw(&mut self, mut scene: RenderScene) -> Result<()> {
-        let size = self.picture_size();
-        let shows_game = !self.viewer_camera().enabled;
+    /// Before a frame reads its input.
+    pub(super) fn wait_for_screen(&mut self) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.thread.wait_before_input();
+        }
+    }
+
+    /// Waits for the picture that the thread is at, and takes back what it drew from.
+    fn finish_picture(&mut self) -> Result<()> {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
-        let ui = &mut self.ui;
-        let videos = ui.videos.pictures();
-        ui.textures
-            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
-        scene.selected_entity_ids.clone_from(&graphics.outlined);
-        if shows_game {
-            std::mem::swap(&mut scene.ui, ui.world.draw_list_mut());
-        }
-        graphics.pictures += 1;
-        graphics.last_camera = Some(scene.camera);
-        let drawn = sections::time("render.draw", || {
-            graphics.renderer.draw(&scene, &self.assets, size)
-        });
-        if shows_game {
-            // Shown again until the UI changes.
-            std::mem::swap(&mut scene.ui, ui.world.draw_list_mut());
-        }
-        let counts = graphics.renderer.live_particle_counts();
+        let Some((shown, sections)) = graphics.thread.take_shown() else {
+            return Ok(());
+        };
+        graphics.window = shown.window;
+        self.times.add_sections(sections);
+        let counts = graphics.thread.renderer().live_particle_counts();
         let effects = self.world.resource_mut::<ParticleInstances>();
         if let (Some(counts), Some(effects)) = (counts, effects) {
             effects.set_live_particle_counts(counts);
         }
         if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
-            extractor.give_back(scene);
+            extractor.give_back(shown.scene);
         }
-        drawn
+        shown.result
+    }
+
+    /// The scene with the UI over it. The thread that draws has nothing to do now.
+    fn order_picture(&mut self, mut scene: RenderScene) -> Result<Option<PictureOrder>> {
+        let size = self.picture_size();
+        let shows_game = !self.viewer_camera().enabled;
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(None);
+        };
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(graphics.thread.renderer_mut(), &mut ui.world, videos)?;
+        scene.selected_entity_ids.clone_from(&graphics.outlined);
+        if shows_game {
+            scene.ui.clone_from(ui.world.draw_list_mut());
+        }
+        graphics.pictures += 1;
+        graphics.last_camera = Some(scene.camera);
+        Ok(Some(PictureOrder {
+            scene,
+            assets: self.assets.clone(),
+            size,
+            tools: graphics.tools.clone(),
+            window: None,
+            window_size: (self.platform.window_width(), self.platform.window_height()),
+        }))
     }
 
     fn free_assets_of_last_scene(&mut self) {
         let named = crate::scene_assets::list_named_files(&self.world);
         if let Some(graphics) = &mut self.graphics {
-            graphics.renderer.free_unused_assets(&named);
+            graphics.thread.renderer_mut().free_unused_assets(&named);
         }
         self.assets.unload_unused();
     }
@@ -452,7 +493,8 @@ impl Runtime {
     fn read_picture(&self) -> Result<Picture> {
         let graphics = self.graphics.as_ref().ok_or_else(captures::no_renderer)?;
         graphics
-            .renderer
+            .thread
+            .renderer()
             .read_picture()
             .context("the picture was not read back")
     }
@@ -481,7 +523,7 @@ impl Runtime {
 
     pub(super) fn surface_code_paths(&self) -> Vec<String> {
         let graphics = self.graphics.iter();
-        let paths = graphics.flat_map(|graphics| graphics.renderer.surface_code_paths());
+        let paths = graphics.flat_map(|graphics| graphics.thread.renderer().surface_code_paths());
         paths.map(str::to_owned).collect()
     }
 
@@ -491,9 +533,9 @@ impl Runtime {
             return;
         };
         if path.starts_with(SHADER_FOLDER) {
-            graphics.renderer.reload_shaders();
+            graphics.thread.renderer_mut().reload_shaders();
         } else {
-            graphics.renderer.reload_surface_code(path);
+            graphics.thread.renderer_mut().reload_surface_code(path);
         }
     }
 
@@ -505,9 +547,9 @@ impl Runtime {
         // Without a window a test may write and look at the picture at once.
         if !self.config.has_window() {
             // The first passes are made by now, and later ones that fail are told of below.
-            let _ = graphics.renderer.finish_passes(&*self.files);
+            let _ = graphics.thread.renderer_mut().finish_passes(&*self.files);
         }
-        let Some(reloaded) = graphics.renderer.take_reloaded_shaders() else {
+        let Some(reloaded) = graphics.thread.renderer_mut().take_reloaded_shaders() else {
             return false;
         };
         self.content

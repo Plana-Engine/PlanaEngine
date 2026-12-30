@@ -137,7 +137,7 @@ impl Runtime {
             // An engine that only answers requests runs no frame between a saved file and its capture.
             self.take_in_changed_files();
             if let Some(graphics) = &mut self.graphics {
-                graphics.renderer.finish_passes(&*self.files)?;
+                graphics.thread.renderer_mut().finish_passes(&*self.files)?;
             }
         }
         let time = self
@@ -167,7 +167,7 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(true);
         };
-        let renderer = &mut graphics.renderer;
+        let renderer = graphics.thread.renderer_mut();
         let code = self.loading.scene_surface_code();
         let has_code = renderer.prepare_surface_code(code, &*self.files);
         Ok(renderer.prepare_assets(&scene, &self.assets)? && has_code)
@@ -206,11 +206,14 @@ impl Runtime {
     }
 
     fn draw_alone(&mut self, scene: RenderScene) -> Result<()> {
-        self.draw(scene)?;
-        match &mut self.graphics {
-            Some(graphics) => graphics.renderer.end_frame(None),
-            None => Ok(()),
+        self.finish_picture()?;
+        if let Some(order) = self.order_picture(scene)? {
+            let graphics = self.graphics.as_mut().ok_or_else(no_renderer)?;
+            let renderer = graphics.thread.renderer_mut();
+            renderer.draw(&order.scene, &order.assets, order.size)?;
+            renderer.end_frame(None)?;
         }
+        Ok(())
     }
 
     /// `still` is drawn until nothing changes any more, and then `shown` once.
@@ -230,14 +233,20 @@ impl Runtime {
         }
         let size = self.picture_size();
         let graphics = self.graphics.as_mut().ok_or_else(no_renderer)?;
-        graphics.renderer.settle(&still, &self.assets, size)?;
+        graphics
+            .thread
+            .renderer_mut()
+            .settle(&still, &self.assets, size)?;
         if with_ui {
             self.update_ui(0.0);
             self.draw_alone(shown)?;
         } else {
             graphics.last_camera = Some(shown.camera);
-            graphics.renderer.draw(&shown, &self.assets, size)?;
-            graphics.renderer.end_frame(None)?;
+            graphics
+                .thread
+                .renderer_mut()
+                .draw(&shown, &self.assets, size)?;
+            graphics.thread.renderer_mut().end_frame(None)?;
         }
         self.read_picture()
     }
