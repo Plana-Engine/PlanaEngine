@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Closed solids. Every function returns a new Blender object in the open scene."""
 
+import math
+
 import bmesh
 import bpy
 import numpy as np
@@ -91,6 +93,66 @@ def ellipsoid(center, radii, turn_around_up=0.0):
     placement = Matrix.Translation(center) @ Matrix.Rotation(turn_around_up, 4, "Z") @ Matrix.Diagonal((*radii, 1.0))
     bmesh.ops.create_uvsphere(builder, u_segments=32, v_segments=16, radius=1.0, matrix=placement)
     return object_from(builder)
+
+
+def extruded(outline, start, end, along="X"):
+    """A plate cut along `outline`, points that run around it once. They lie in (y, z) along X, else in (x, y)."""
+
+    def place(point, level):
+        return (level, *point) if along == "X" else (*point, level)
+
+    return solid_from_rings(lambda t: [place(point, start + t * (end - start)) for point in outline], 1)
+
+
+def circle(center, radius, corner_count=64):
+    angles = np.arange(corner_count) * 2.0 * math.pi / corner_count
+    return [(center[0] + radius * math.cos(angle), center[1] + radius * math.sin(angle)) for angle in angles]
+
+
+def turned(center, profile, corner_count=64):
+    """A solid of revolution around an axis along X: `profile` lists (x, radius) from one end to the other."""
+    rings = [[(x, *point) for point in circle(center, radius, corner_count)] for x, radius in profile]
+    return solid_from_rings(lambda t: rings[round(t * (len(rings) - 1))], len(rings) - 1)
+
+
+def rod(center, start, end, radius, bevel=0.001):
+    return turned(
+        center, ((start, radius - bevel), (start + bevel, radius), (end - bevel, radius), (end, radius - bevel))
+    )
+
+
+def tube(path, radius, corner_count=16):
+    """Round stock bent along `path`, a list of points; `radius` is one number or one per point."""
+    path = np.asarray(path, np.float64)
+    radii = np.broadcast_to(radius, len(path))
+    tangents = np.gradient(path, axis=0)
+    tangents /= np.linalg.norm(tangents, axis=1, keepdims=True)
+    side = np.cross(tangents[0], np.eye(3)[np.argmin(np.abs(tangents[0]))])
+    angles = np.arange(corner_count) * 2.0 * math.pi / corner_count
+    rings = []
+    for point, tangent, thickness in zip(path, tangents, radii, strict=True):
+        side = side - tangent * (side @ tangent)
+        side /= np.linalg.norm(side)
+        up = np.cross(tangent, side)
+        rings.append([tuple(point + thickness * (math.cos(a) * side + math.sin(a) * up)) for a in angles])
+    return solid_from_rings(lambda t: rings[round(t * (len(rings) - 1))], len(rings) - 1)
+
+
+def gear_outline(center, module, tooth_count, first_tooth_angle):
+    """The teeth of a spur gear; a module is the pitch diameter per tooth. Two of the same module mesh when their
+    centers are as far apart as both pitch radii."""
+    pitch_radius = module * tooth_count / 2.0
+    step = 2.0 * math.pi / tooth_count
+    # (distance from the pitch circle in modules, half the width of the tooth there as a share of the step)
+    flank = ((-1.25, 0.36), (-0.95, 0.315), (-0.4, 0.275), (0.0, 0.235), (0.5, 0.180), (0.9, 0.125), (1.0, 0.10))
+    outline = []
+    for tooth in range(tooth_count):
+        middle = first_tooth_angle + tooth * step
+        for side, corners in ((-1.0, flank), (1.0, flank[::-1])):
+            for height, half_width in corners:
+                angle, radius = middle + side * half_width * step, pitch_radius + height * module
+                outline.append((center[0] + radius * math.cos(angle), center[1] + radius * math.sin(angle)))
+    return outline
 
 
 def knock_off_chip(target, center, radius, random_generator, corner_count=15):

@@ -1,0 +1,28 @@
+{
+  "materials": [
+    {
+      "name": "Painted",
+      "detail": "rust_coarse_01_detail.jpg",
+      "detail_strength": 0.07,
+      "detail_uv_scale": 1.998
+    },
+    {
+      "name": "Rusty",
+      "detail": "rust_coarse_01_detail.jpg",
+      "detail_strength": 0.45,
+      "detail_uv_scale": 1.893
+    },
+    {
+      "name": "Wood",
+      "detail": "fine_grained_wood_detail.jpg",
+      "detail_strength": 0.9,
+      "detail_uv_scale": 3.649
+    },
+    {
+      "name": "Rope",
+      "detail": "fine_grained_wood_detail.jpg",
+      "detail_strength": 0.8,
+      "detail_uv_scale": 4.029
+    }
+  ]
+}

@@ -7,7 +7,7 @@
   surface.py   color, normal, roughness and metal of the dense mesh, from scans laid along each part
   bake.py      the mesh the game draws, with that surface baked into its textures
 
-Lengths are meters and +Z is up, as in Blender; the .glb export turns that into the engine's axes, and +Y becomes the
+Lengths are meters and +Z is up, as in Blender; the .glb export turns that into the engine's axes, and -Y becomes the
 front (local -Z).
 
 This package imports Blender (`bpy`), which is GPL, so it and the recipes are GPL too and no build, release or game

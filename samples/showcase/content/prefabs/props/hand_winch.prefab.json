@@ -1,0 +1,19 @@
+{
+  "schema_version": 5,
+  "scene_name": "hand_winch",
+  "entities": [
+    {
+      "name": "HandWinch",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "mesh_asset_path": "game://models/hand_winch/hand_winch.glb/mesh_hand_winch",
+          "shape": "ConvexHull"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/hand_winch/hand_winch.glb/mesh_hand_winch"
+        }
+      }
+    }
+  ]
+}

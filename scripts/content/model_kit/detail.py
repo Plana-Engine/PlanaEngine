@@ -59,11 +59,13 @@ def _detail_image(scan, grain_m):
 
 def save_details(materials, scans, uv_per_m, model_path):
     """Writes the images beside the model and names them in its cook sidecar, whose other entries stay."""
-    rules = []
+    rules, written = [], set()
     for index, material in enumerate(materials):
         scan = scans[material.scan]
         image = model_path.with_name(f"{scan.name}_detail.jpg")
-        _detail_image(scan, material.detail_grain_m).save(image, quality=JPEG_QUALITY, subsampling=0)
+        if image not in written:
+            _detail_image(scan, material.detail_grain_m).save(image, quality=JPEG_QUALITY, subsampling=0)
+            written.add(image)
         rules.append(
             {
                 "name": material.name,
