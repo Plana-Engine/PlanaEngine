@@ -40,6 +40,7 @@ use crate::soft_ground::{DrawnMarks, SoftGround};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
 use plana_core::asset_path::ColorLutPath;
+use plana_core::sections;
 
 /// What a picture knows of the one before it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -299,12 +300,15 @@ impl RenderExtractor {
             scene: &mut scene,
         };
         let (meshes, covers) = (&parts.ground_meshes, &parts.covers);
-        let on_ground = self.on_ground.follow(meshes, covers, &assets, make.scene);
+        let on_ground = sections::time("extract.ground", || {
+            self.on_ground.follow(meshes, covers, &assets, make.scene)
+        });
         let names = &mut self.named_meshes;
-        parts
-            .rigid_meshes
-            .extract(frame, &light_sources, on_ground, names, &mut make);
-        parts.rigid_meshes.extract_coming_pieces(&mut make);
+        let rigid = &parts.rigid_meshes;
+        sections::time("extract.meshes", || {
+            rigid.extract(frame, &light_sources, on_ground, names, &mut make);
+        });
+        rigid.extract_coming_pieces(&mut make);
         for object in &request.more_objects {
             make.scene.objects.push(SceneObject {
                 lod_distance_scale: make.detail.lod_distance_scale,
@@ -317,11 +321,11 @@ impl RenderExtractor {
         let face = parts.toon.get().face;
         parts.skinned_meshes.extract(frame, &face, &mut make);
         if shows_cameras && (!frame.time.scene_started || self.viewer_camera.enabled) {
-            parts.rigid_meshes.extract_camera_previews(frame, &mut make);
+            rigid.extract_camera_previews(frame, &mut make);
         }
         extract_debug_meshes(debug, &mut make);
         make.motion.commit();
-        keep_what_is_shown(&mut scene);
+        sections::time("extract.sort_out", || keep_what_is_shown(&mut scene));
         scene
     }
 

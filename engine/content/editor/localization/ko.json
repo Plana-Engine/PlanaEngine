@@ -492,6 +492,7 @@
   "editor.profiler.gpu_memory": "GPU 메모리 {used} MB (확보한 메모리 {reserved} MB)",
   "editor.profiler.longest_ms": "최대 ms",
   "editor.profiler.picked_frame": "고른 프레임 {frame}: {ms} ms, {ticks}틱",
+  "editor.profiler.sections": "이 프레임에서 시간이 걸린 엔진 구간:",
   "editor.profiler.sent": "다른 플레이어에게 보낸 양: 최근 1초에 {kb} KB",
   "editor.profiler.sent_component": "  {name} : {kb} KB, 값 {count}개",
   "editor.profiler.show_slowest": "가장 느린 프레임 보기",

@@ -6,6 +6,7 @@ use plana_asset::humanoid::BoneId;
 use plana_asset::manifest::CookedModel;
 use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat3, Mat4, Vec3};
+use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_physics::ground_marks::GroundMarks;
 use plana_physics::ragdoll::RagdollRuntime;
@@ -67,6 +68,10 @@ struct Part {
 
 impl SkinnedMeshes<'_> {
     pub fn extract(&self, frame: &Frame, face: &ToonFaceParams, make: &mut ObjectMaker) {
+        sections::time("extract.characters", || self.add_meshes(frame, face, make));
+    }
+
+    fn add_meshes(&self, frame: &Frame, face: &ToonFaceParams, make: &mut ObjectMaker) {
         let assets = &make.assets.manager;
         let mut draws = Vec::new();
         // Several meshes may show one pose; it is listed once.

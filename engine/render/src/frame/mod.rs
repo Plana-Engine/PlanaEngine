@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
+use plana_core::sections;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, StorageBuffer};
 
@@ -124,7 +125,8 @@ impl Frame<'_> {
             .ui
             .hides_scene(|texture| self.ui_textures.is_opaque(texture));
         let shows_scene = purpose != FramePurpose::Light && !ui_hides_scene;
-        let content = self.gather(purpose != FramePurpose::Shown)?;
+        let settles = purpose != FramePurpose::Shown;
+        let content = sections::time("render.gather", || self.gather(settles))?;
         let settles_light = match purpose {
             FramePurpose::Shown => false,
             FramePurpose::Settling | FramePurpose::Repeating => content.has_gi(),
@@ -140,24 +142,27 @@ impl Frame<'_> {
             rays.probe_gi
                 .place(self.gpu, &mut self.encoder, self.scene, first);
         }
-        let mut shared = self.share(&content)?;
+        let mut shared = sections::time("render.share", || self.share(&content))?;
         self.lap("sky light");
         // Further pictures of the same scene find the shadow maps as they were, and rays do not read them. The shadows
         // around a captured reflection probe lie beside those of the view.
         let needs_shadows = shows_scene && purpose != FramePurpose::Repeating
             || self.world.reflection_probes.is_capturing();
         if needs_shadows || shows_scene {
-            self.record_culling(&content, &shared)?;
+            sections::time("render.culling", || self.record_culling(&content, &shared))?;
         }
         if needs_shadows {
-            self.record_shadows(&content, &shared);
+            sections::time("render.shadows", || self.record_shadows(&content, &shared));
         }
-        let built_ray_meshes = self.record_rays(&content, &mut shared)?;
+        let built_ray_meshes =
+            sections::time("render.rays", || self.record_rays(&content, &mut shared))?;
         self.lap("rays");
-        self.record_reflection_probes(&content, &shared)?;
+        sections::time("render.reflection_probes", || {
+            self.record_reflection_probes(&content, &shared)
+        })?;
         self.lap("reflection probes");
         if shows_scene {
-            self.record_picture(&content, &shared)?;
+            sections::time("render.picture", || self.record_picture(&content, &shared))?;
         }
         if purpose != FramePurpose::Light {
             self.record_ui()?;
@@ -165,8 +170,10 @@ impl Frame<'_> {
         }
 
         self.timer.finish(self.gpu, &mut self.encoder);
-        self.commands.push(self.encoder.finish());
-        let commands = self.gpu.queue.submit(self.commands);
+        let commands = sections::time("render.submit", || {
+            self.commands.push(self.encoder.finish());
+            self.gpu.queue.submit(self.commands)
+        });
         self.timer.submitted();
         if settles_light {
             let materials = self.assets.materials.revision;

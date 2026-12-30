@@ -5,6 +5,7 @@ use std::ops::Range;
 use bytemuck::NoUninit;
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::sections;
 use plana_rhi::{Gpu, wgpu};
 
 /// Hands out places in a list without an end. The same requests always get the same places.
@@ -125,8 +126,12 @@ impl<T: NoUninit> Arena<T> {
         let capacity = Self::capacity(&self.buffer);
         let larger = needed.max(capacity.saturating_add(capacity / 2));
         let larger = larger.min(Self::largest_capacity(gpu));
+        let usage = self.buffer.usage();
+        let larger = sections::time("render.grow_buffer", || {
+            Self::create(gpu, self.label, usage, larger)
+        });
         Growth {
-            larger: Self::create(gpu, self.label, self.buffer.usage(), larger),
+            larger,
             moved_bytes: 0,
         }
     }
@@ -214,6 +219,18 @@ impl<T: NoUninit> Arena<T> {
     /// Others get the range from the next frame on.
     pub fn free(&mut self, range: Range<u32>) {
         self.freed.push(range);
+    }
+
+    /// Grows at once unless a quarter is free: a larger buffer takes the graphics driver milliseconds.
+    pub fn leave_room(&mut self, gpu: &Gpu) {
+        let capacity = Self::capacity(&self.buffer);
+        let is_roomy = self.ranges.used_end() <= capacity - capacity / 4;
+        if is_roomy || capacity >= Self::largest_capacity(gpu) {
+            return;
+        }
+        let started = self.growth.take();
+        let growth = started.unwrap_or_else(|| self.start_growth(gpu, 0));
+        self.grow(gpu, growth, u64::MAX);
     }
 
     /// Returns what was freed since the last call. Others may get these places from now on.

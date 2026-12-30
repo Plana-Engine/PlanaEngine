@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use log::warn;
 use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
 use plana_world::changes::EntityBlock;
@@ -200,41 +201,36 @@ fn sync_from_world<'w>(
         &mut runtimes,
     );
     let mut second_shapes = Vec::new();
-    let of_changed = changed.iter().flat_map(|&block| colliders.iter_in(block));
-    for (entity, collider, body, locked, sensor) in of_changed {
-        let is_enabled = collider.enabled
-            && body.is_none_or(|body| body.enabled)
-            && !simulation.breaking.broken.contains_key(&entity);
-        let Some(transform) = transforms.get(entity).filter(|_| is_enabled) else {
-            continue;
-        };
-        let is_character = simulation.characters.contains_key(&entity);
-        if is_character && sensor.is_none() {
-            second_shapes.push(entity);
-            continue;
-        }
-        let wanted = read_wanted(
-            (collider, body, locked, sensor.is_some()),
-            layers,
-            &surfaces,
-            is_character,
-            characters.steering.is_elsewhere(entity),
-        );
-        if simulation.can_become(entity, &wanted) {
-            simulation.update_body(
-                entity,
-                transform,
-                collider,
-                wanted,
-                &mut shapes,
-                time.delta_sec,
+    let shapes = &mut shapes;
+    sections::time("physics.sync.bodies", || {
+        let of_changed = changed.iter().flat_map(|&block| colliders.iter_in(block));
+        for (entity, collider, body, locked, sensor) in of_changed {
+            let is_enabled =
+                has_body(collider, body) && !simulation.breaking.broken.contains_key(&entity);
+            let Some(transform) = transforms.get(entity).filter(|_| is_enabled) else {
+                continue;
+            };
+            let is_character = simulation.characters.contains_key(&entity);
+            if is_character && sensor.is_none() {
+                second_shapes.push(entity);
+                continue;
+            }
+            let wanted = read_wanted(
+                (collider, body, locked, sensor.is_some()),
+                layers,
+                &surfaces,
+                is_character,
+                characters.steering.is_elsewhere(entity),
             );
-        } else {
-            simulation.remove_body(entity, runtimes.get_mut(entity));
-            let runtime = runtimes.get_mut(entity);
-            simulation.add_body(entity, transform, collider, wanted, runtime, &mut shapes);
+            if simulation.can_become(entity, &wanted) {
+                simulation.update_body(entity, transform, collider, wanted, shapes, time.delta_sec);
+            } else {
+                simulation.remove_body(entity, runtimes.get_mut(entity));
+                let runtime = runtimes.get_mut(entity);
+                simulation.add_body(entity, transform, collider, wanted, runtime, shapes);
+            }
         }
-    }
+    });
 
     let movables = Movables {
         entities,
@@ -251,6 +247,10 @@ fn sync_from_world<'w>(
     }
     physics.warn_of_second_shapes(second_shapes);
     prepare_breakables(&mut physics, &changed, &breakables, &transforms);
+}
+
+fn has_body(collider: &Collider, body: Option<&RigidBody>) -> bool {
+    collider.enabled && body.is_none_or(|body| body.enabled)
 }
 
 fn prepare_breakables(
@@ -311,9 +311,7 @@ fn remove_stale_bodies(
                 || !parts.is_some_and(|(_, collider, body, _, sensor)| {
                     let is_shape_of_character =
                         sensor.is_none() && simulation.characters.contains_key(entity);
-                    collider.enabled
-                        && body.is_none_or(|body| body.enabled)
-                        && !is_shape_of_character
+                    has_body(collider, body) && !is_shape_of_character
                 })
         })
         .collect();
@@ -343,7 +341,7 @@ fn follow_breakables(
         else {
             continue;
         };
-        if !collider.enabled || body.is_some_and(|body| !body.enabled) {
+        if !has_body(collider, body) {
             continue;
         }
         still_broken.insert(entity);
@@ -490,8 +488,12 @@ pub fn step(
         contacts.write(contact.clone());
     }
     physics.simulation.end_floating(&floated);
-    physics.step_characters(entities, characters, time.delta_sec);
-    update_sensors(&physics, entities, sensors);
+    sections::time("physics.step.characters", || {
+        physics.step_characters(entities, characters, time.delta_sec);
+    });
+    sections::time("physics.step.sensors", || {
+        update_sensors(&physics, entities, sensors);
+    });
 }
 
 /// `place` is what physics wrote last.

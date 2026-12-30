@@ -2,6 +2,7 @@
 
 use log::warn;
 use plana_core::asset_path::MeshPath;
+use plana_core::background;
 use plana_core::math::Vec3;
 use plana_world::SystemParam;
 use plana_world::components::{Mesh, Transform};
@@ -58,7 +59,7 @@ impl PhysicsWorld {
         };
         body.pieces = Some(pieces.clone());
         if is_new {
-            rayon::spawn(move || {
+            background::spawn(move || {
                 pieces.make(&assets);
             });
         }

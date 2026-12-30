@@ -4,11 +4,19 @@ use plana_asset::asset_manager::{AssetManager, LoadedAsset};
 use plana_asset::lease::{Lease, LoadState};
 use plana_rhi::Gpu;
 
-/// How much one frame uploads, unless a single asset is larger.
-const MOST_BYTES_PER_FRAME: usize = 16 * 1024 * 1024;
+/// What a frame uploads for: how much it takes at most, unless a single asset is larger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub enum UploadPace {
+    /// Writing more than this takes milliseconds of a frame that people see move.
+    Playing = 4 << 20,
+    /// Behind a loading screen.
+    Loading = 16 << 20,
+}
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct UploadBudget {
+    pace: UploadPace,
     pub frame_bytes: usize,
     /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub has_assets_left: bool,
@@ -16,8 +24,20 @@ pub struct UploadBudget {
     pub upload_count: u64,
 }
 
+impl Default for UploadBudget {
+    fn default() -> Self {
+        Self {
+            pace: UploadPace::Playing,
+            frame_bytes: 0,
+            has_assets_left: false,
+            upload_count: 0,
+        }
+    }
+}
+
 impl UploadBudget {
-    pub fn begin_frame(&mut self) {
+    pub fn begin_frame(&mut self, pace: UploadPace) {
+        self.pace = pace;
         self.frame_bytes = 0;
         self.has_assets_left = false;
     }
@@ -87,7 +107,7 @@ impl Uploads<'_> {
     /// Counts the bytes when this frame may upload them.
     pub fn take(&mut self, bytes: usize) -> bool {
         let budget = &mut *self.budget;
-        let fits = budget.frame_bytes == 0 || budget.frame_bytes + bytes <= MOST_BYTES_PER_FRAME;
+        let fits = budget.frame_bytes == 0 || budget.frame_bytes + bytes <= budget.pace as usize;
         if fits || self.urgency == Urgency::Now {
             budget.frame_bytes += bytes;
             budget.upload_count += 1;

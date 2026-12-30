@@ -284,7 +284,7 @@ pub(crate) fn make_tiles(
     let tiles_at_a_time = match haste {
         Haste::GameWaits => 1,
         Haste::BesideTheGame => {
-            let thread_count = (rayon::current_num_threads() / 2).max(1);
+            let thread_count = rayon::current_num_threads();
             dirty.len().div_ceil(thread_count).max(1)
         }
     };

@@ -68,6 +68,8 @@ pub(super) struct Keyframe {
 #[derive(Clone)]
 struct Keyframes {
     kept: Vec<Rc<Keyframe>>,
+    /// No longer kept. They go one a tick, as freeing many at once would make a frame late.
+    dropped: Vec<Rc<Keyframe>>,
     every_sec: f64,
 }
 
@@ -75,6 +77,7 @@ impl Default for Keyframes {
     fn default() -> Self {
         Self {
             kept: Vec::new(),
+            dropped: Vec::new(),
             every_sec: KEYFRAME_EVERY_SEC,
         }
     }
@@ -88,11 +91,15 @@ impl Keyframes {
     fn add(&mut self, keyframe: Keyframe) {
         self.kept.push(Rc::new(keyframe));
         if self.kept.len() > MAX_KEYFRAMES {
-            let mut index = 0;
-            self.kept.retain(|_| {
-                index += 1;
-                index % 2 == 0
-            });
+            for (index, keyframe) in std::mem::take(&mut self.kept).into_iter().enumerate() {
+                let kept = index % 2 == 1;
+                let place = if kept {
+                    &mut self.kept
+                } else {
+                    &mut self.dropped
+                };
+                place.push(keyframe);
+            }
             self.every_sec *= 2.0;
         }
     }

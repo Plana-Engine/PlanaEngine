@@ -3478,7 +3478,6 @@ dependencies = [
  "plana_runtime",
  "plana_ui",
  "plana_world",
- "rayon",
  "showcase",
  "tempfile",
 ]
@@ -3730,7 +3729,6 @@ dependencies = [
  "plana_water",
  "plana_world",
  "rav1d",
- "rayon",
  "resvg",
  "rustc-hash 2.1.5",
  "showcase",

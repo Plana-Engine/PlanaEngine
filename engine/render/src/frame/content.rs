@@ -1,6 +1,7 @@
 //! What a frame draws, and which of the passes that not every frame needs.
 
 use plana_core::error::Result;
+use plana_core::sections;
 
 use super::{Frame, FrameCounts};
 use crate::assets::SlotFinder;
@@ -19,6 +20,7 @@ use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::toon::ToonPasses;
 use crate::transparent_order::{TransparentRun, transparent_runs};
+use crate::uploads::UploadPace;
 
 /// One ray for each pixel is noise until the frames are blended.
 fn traces_shadows(scene: &RenderScene) -> bool {
@@ -150,7 +152,10 @@ impl Frame<'_> {
         let rays_hit_characters =
             rays_go_anywhere || traced.sun && environment.sun_intensity_below_clouds() > 0.0;
 
-        let freed_indices = self.assets.begin_frame(self.gpu, &scene.material_overrides);
+        let freed_indices = sections::time("render.gather.free_assets", || {
+            self.assets
+                .begin_frame(self.gpu, &scene.material_overrides, UploadPace::Playing)
+        });
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);
         }
@@ -186,7 +191,9 @@ impl Frame<'_> {
             captured_probe,
             manager: self.manager,
         };
-        let mut instances = Instances::new(&source, self.assets);
+        let mut instances = sections::time("render.gather.instances", || {
+            Instances::new(&source, self.assets)
+        });
         let has_plants = instances.has_copies_with_shadows;
         let cascades =
             world
@@ -216,8 +223,10 @@ impl Frame<'_> {
         world
             .particles
             .prepare(gpu, &mut self.encoder, &source, self.assets, &mut instances)?;
-        self.assets
-            .stream_textures(gpu, self.manager, scene.urgency());
+        sections::time("render.gather.textures", || {
+            self.assets
+                .stream_textures(gpu, self.manager, scene.urgency());
+        });
         // Once nothing can bring another mesh: the buffer with the vertices may have grown into a new one for it.
         world.deform.record(
             gpu,

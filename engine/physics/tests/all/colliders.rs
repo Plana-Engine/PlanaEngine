@@ -14,7 +14,9 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Quat, Vec2, Vec3};
-use plana_physics::components::{Collider, ColliderShapeKind, CollisionMessage, RigidBody};
+use plana_physics::components::{
+    BodyMotionKind, Collider, ColliderShapeKind, CollisionMessage, RigidBody,
+};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::{Raycast, RaycastHit};
 use plana_physics::surface::{SurfaceMaterialsParams, SurfaceType};
@@ -252,6 +254,24 @@ fn a_convex_hull_reaches_every_corner_of_a_mesh_with_many_vertices() {
     stage.spawn([0.0; 3], mesh_collider("engine://test/spike"));
     stage.step(1);
     assert_near(drop_at(&stage, 0.0, 0.0).unwrap().position.y, 4.0, 0.01);
+}
+
+#[test]
+fn bodies_share_the_shape_of_a_mesh_that_was_made_ahead() {
+    let (mut stage, assets) = stage_with_assets();
+    let collider = mesh_collider("engine://primitives/ramp");
+    let ahead = stage
+        .physics()
+        .world()
+        .mesh_shapes(&collider, BodyMotionKind::Static, Vec3::ONE);
+    assert_eq!(ahead.len(), 1);
+    ahead[0].make(Some(&assets));
+    for x in [0.0, 20.0] {
+        stage.spawn([x, 0.0, 0.0], collider.clone());
+    }
+    stage.step(1);
+    assert_eq!(Arc::strong_count(&ahead[0]), 3);
+    assert!(drop_at(&stage, 20.0, 0.0).is_some());
 }
 
 #[test]

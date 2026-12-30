@@ -24,7 +24,7 @@ use crate::passes::sky_light::SkyTextures;
 use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
 use crate::settings::EnvironmentSettings;
 use crate::textures::{TextureDetail, TextureTable, mip_choices, try_create_texture, upload};
-use crate::uploads::{UploadBudget, Uploads, Urgency};
+use crate::uploads::{UploadBudget, UploadPace, Uploads, Urgency};
 
 /// How many assets the GPU has, and how often one was brought there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -78,9 +78,10 @@ impl GpuAssets {
         &mut self,
         gpu: &Gpu,
         overrides: &Arc<MaterialOverrides>,
+        pace: UploadPace,
     ) -> Vec<Range<u32>> {
         self.frame += 1;
-        self.budget.begin_frame();
+        self.budget.begin_frame(pace);
         let freed_indices = self.geometry.begin_frame(gpu);
         self.copies.begin_frame(gpu);
         self.cloth_folds.begin_frame();
@@ -99,6 +100,12 @@ impl GpuAssets {
         self.materials.begin_frame(self.frame, overrides);
         self.textures.begin_frame();
         freed_indices
+    }
+
+    /// Makes room for what a level brings in while it is played, as long as nobody sees that it takes time.
+    pub fn leave_room(&mut self, gpu: &Gpu) {
+        self.geometry.leave_room(gpu);
+        self.copies.leave_room(gpu);
     }
 
     pub fn counts(&self) -> GpuAssetCounts {

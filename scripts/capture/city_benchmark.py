@@ -38,6 +38,7 @@ MOST_GROWTH = 1.05
 SAMPLE_SEC = 2.0
 # The first pictures compile shaders and load what stands around the start.
 WARMUP_SEC = 10.0
+MOST_TOLD_FRAMES = 8
 REPLAY = "capture/city.replay.json"
 
 
@@ -191,6 +192,17 @@ def judge(still_things, samples, whole):
     ]
 
 
+def describe_slowest(samples):
+    """What the slowest frames spent their time on, the slowest first."""
+    frames = [sample["slowest_recent_frame"] for sample in samples if sample["slowest_recent_frame"]]
+    frames.sort(key=lambda frame: -frame["wall_ms"])
+    for frame in frames[:MOST_TOLD_FRAMES]:
+        stages = [(name, ms) for name, ms in frame["stages_ms"].items() if ms >= 1]
+        steps = [(step["name"], step["ms"]) for step in frame["sections"] + frame["slowest_systems"] if step["ms"] >= 1]
+        told = ", ".join(f"{name} {ms:.1f}" for name, ms in stages + steps)
+        yield f"frame {frame['frame']}: {frame['wall_ms']:.1f} ms ({told})"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plana", type=Path, help="the program to run (default: the release build)")
@@ -216,6 +228,8 @@ def main(argv=None):
     print(f"the first tick was {whole['start_sec']:.1f} s after the start of the program")
     for what, number, is_good in verdicts:
         print(f"{'PASS' if is_good else 'FAIL'} {what}: {number}")
+    for line in describe_slowest(samples):
+        print(line)
     print(f"all numbers: {report}")
     return 0 if all(is_good for *_, is_good in verdicts) else 1
 

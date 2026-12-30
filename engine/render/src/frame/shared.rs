@@ -2,6 +2,7 @@
 
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::sections;
 use plana_rhi::{BindResource, TargetTexture, wgpu};
 
 use super::content::FrameContent;
@@ -244,14 +245,18 @@ impl Frame<'_> {
 
         let globals = self.make_globals(content);
         let instances = &content.instances;
-        self.buffers.globals.write(gpu, &[globals]);
-        self.buffers.instances.write(gpu, &instances.data);
-        self.assets.materials.upload(gpu);
+        sections::time("render.share.upload", || {
+            self.buffers.globals.write(gpu, &[globals]);
+            self.buffers.instances.write(gpu, &instances.data);
+            self.assets.materials.upload(gpu);
+        });
         let world = &mut *self.world;
         let mut ray_scene = world.rays.as_mut().map(|rays| &mut rays.scene);
         ray_scene = ray_scene.filter(|_| content.traces_rays());
         if let Some(ray_scene) = &mut ray_scene {
-            ray_scene.place(gpu, instances, content.rays_hit_characters)?;
+            sections::time("render.share.ray_meshes", || {
+                ray_scene.place(gpu, instances, content.rays_hit_characters)
+            })?;
         }
         world.particles.record_meshes(
             gpu,

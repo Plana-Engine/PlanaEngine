@@ -4,6 +4,7 @@ use log::{error, info, warn};
 use plana_core::error::{Result, ResultContext};
 use plana_core::input::InputFrame;
 use plana_core::reflect::NamedEnum;
+use plana_core::sections;
 use plana_gameplay::game_state::GameState;
 use plana_world::system::{Stage, SystemStage};
 use plana_world::time::FrameTime;
@@ -102,10 +103,12 @@ impl Runtime {
         }
         self.times.start_frame();
         let span = self.advance_clock();
-        self.take_in_changed_files();
-        self.take_in_far_meshes();
+        sections::time("runtime.changed_files", || self.take_in_changed_files());
+        sections::time("runtime.far_meshes", || self.take_in_far_meshes());
         let tick = self.simulation.tick;
-        let devices = self.platform.poll_events(tick, span.sec as f32);
+        let devices = sections::time("runtime.poll_events", || {
+            self.platform.poll_events(tick, span.sec as f32)
+        });
         if devices.quit_requested {
             return None;
         }
@@ -163,7 +166,7 @@ impl Runtime {
             self.close_loading_screen();
             self.put_input_into_drawn_camera(&input, span, ticks.alpha);
             if !frame.skips_picture {
-                self.request_drawn_frame(span);
+                sections::time("runtime.request_picture", || self.request_drawn_frame(span));
             }
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
             self.place_viewer_camera();
@@ -197,7 +200,7 @@ impl Runtime {
         if frame.holds_picture {
             return self.run_loading_frame(span);
         }
-        self.update_ui(span.sec);
+        sections::time("runtime.update_ui", || self.update_ui(span.sec));
         self.times.lap(SystemStage::Extract);
         self.draw_frame()?;
         self.times.lap(SystemStage::Render);

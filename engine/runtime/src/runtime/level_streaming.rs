@@ -8,7 +8,9 @@ use log::{info, warn};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
+use plana_core::background;
 use plana_core::json::Json;
+use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_physics::physics_world::{MeshShape, PhysicsWorld};
 use plana_platform::disk::path_text;
@@ -70,7 +72,7 @@ fn make_shapes(
     let shapes: Vec<_> = shapes.collect();
     for shape in &shapes {
         let (shape, assets) = (shape.clone(), assets.clone());
-        rayon::spawn(move || shape.make(Some(&assets)));
+        background::spawn(move || shape.make(Some(&assets)));
     }
     shapes
 }
@@ -294,13 +296,14 @@ impl Runtime {
             }
         }
         if has_unloaded {
-            self.assets.unload_unused();
+            sections::time("streaming.unload_assets", || self.assets.unload_unused());
         }
         is_ready
     }
 
     /// No tick runs before the files of what comes near are there: a slow disk makes the game wait, not play otherwise.
     pub(super) fn waits_for_level(&mut self, span: FrameSpan) -> bool {
-        self.waits_for_assets(span) && !self.load_level_ahead()
+        self.waits_for_assets(span)
+            && !sections::time("streaming.load_ahead", || self.load_level_ahead())
     }
 }

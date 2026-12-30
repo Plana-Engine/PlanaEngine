@@ -1,6 +1,7 @@
 use log::{info, warn};
 use plana_core::error::Result;
 use plana_core::input::InputFrame;
+use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GameQuitRequest, SceneLoadRequest};
 use plana_gameplay::player::{LocalPlayersRequest, PlayerInputs};
@@ -61,10 +62,12 @@ impl Runtime {
         }
         if time_passes {
             self.start_play_if_waiting();
-            self.stream_level();
+            sections::time("streaming.follow_viewers", || self.stream_level());
             self.played_time_mut().scene_started = true;
         }
-        self.record_tick(&inputs, played_sec);
+        sections::time("replay.record_tick", || {
+            self.record_tick(&inputs, played_sec);
+        });
         let paused_by_game = time_passes && self.is_paused_by_game();
         let delta_sec = if paused_by_game { 0.0 } else { played_sec };
 
@@ -119,7 +122,7 @@ impl Runtime {
         if let Some(preview) = &mut self.sequence_preview {
             preview.seek_sec = None;
         }
-        self.do_what_the_tick_asked();
+        sections::time("runtime.do_requests", || self.do_what_the_tick_asked());
         frame.clear_key_changes();
         self.simulation.tick += 1;
         self.capture_keyframe_if_due();

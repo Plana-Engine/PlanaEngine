@@ -132,7 +132,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **로그**: `log` crate의 매크로를 쓰고(게임은 `use plana_core::log;`), 분류는 crate 이름에서 나옵니다.
   시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
 - **스레드**: `rayon`의 풀을 씁니다.
-  풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
+  풀에서 기다리는 스레드가 같은 풀의 일을 대신 하고, 풀이 바쁘면 프레임의 계산이 그 뒤에서 기다립니다.
+  그래서 프레임이 기다리지 않는 일은 다른 풀에서 돕니다: 에셋 로드, 그리고 `plana_core::background`(길 만들기, 충돌 모양, 큰 메모리 지우기).
 - **창은 실행할 때 고릅니다**: 창과 게임패드는 SDL3(`sdl3` crate)이고, 창 없는 실행도 같은 `Platform`을 씁니다.
   창 없는 빌드를 따로 만들지 않습니다.
 - **콘텐츠 읽기**: 폴더와 `.pak`은 `FileSystem` 하나가 같은 경로로 읽습니다.
@@ -167,6 +168,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   GPU 메모리의 4분의 3을 넘게 되면 모든 텍스처를 똑같이 줄이므로, 흐려질 뿐 빠지는 텍스처는 없습니다.
   셰이더가 보는 크기와 밉 번호는 `TableTexture`가 맞춰 주어 원본과 같습니다.
 - **커지는 버퍼는 나눠서 옮김** (`Arena`): 거의 차면 더 큰 버퍼를 만들어 프레임마다 16 MB씩 옮기고, 다 옮긴 뒤에 바꿉니다.
+  로딩 화면 뒤에서 4분의 1을 비워 두므로, 플레이 중에 커지는 일은 드뭅니다.
 - **렌더러는 월드를 모름**: `plana_render`는 `plana_render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
   둘이 함께 쓰는 데이터는 `plana_render`의 `scene.rs`(장면), `settings.rs`(화면 설정), `camera.rs`에만 있습니다.
@@ -860,7 +862,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
-| 시스템과 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |

@@ -10,9 +10,10 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::query(
             "perf_inspect",
             "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, max and \
-             p50/p95/p99 of the recent frames, the slowest recent frame broken down into stages and its slowest \
-             systems, the systems with the most total time (max_systems, default 5, 0 = all), per-stage CPU time, long \
-             frames, the audio output, and the memory used by the process and on the graphics card, there by what it \
+             p50/p95/p99 of the recent frames, the slowest recent frame broken down into stages, its slowest \
+             systems and its sections (named steps of engine code, 'within' the one they ran in; a stage also counts \
+             the engine code that ran before it), the systems and the sections with the most total time (max_systems \
+             of each, default 5, 0 = all), per-stage CPU time, long frames, the audio output, and the memory used by the process and on the graphics card, there by what it \
              is for (compare two answers some minutes apart to find a leak). In a \
              multiplayer game also what this machine sent in the last second, by component. Start from the largest number. perf_reset starts a new measuring window",
             inspect,
@@ -27,7 +28,7 @@ pub fn commands() -> Vec<EditorCommand> {
 
 #[derive(Clone, Debug, Reflect)]
 struct InspectParams {
-    /// How many of the slowest systems to list; 0 is all
+    /// How many of the slowest systems, and of the slowest sections, to list; 0 is all
     #[field(default = 5)]
     max_systems: u32,
 }

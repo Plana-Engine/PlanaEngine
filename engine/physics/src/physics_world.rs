@@ -9,6 +9,7 @@ use log::warn;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, WorldPosition};
+use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_world::Resource;
 use plana_world::changes::{Changing, EntityBlock, SeenChanges};
@@ -148,7 +149,10 @@ impl PhysicsWorld {
             self.shared_inputs = inputs;
             self.simulation.seen = SeenChanges::default();
         }
-        let mut changed = self.simulation.seen.take_changed(components);
+        let seen = &mut self.simulation.seen;
+        let mut changed = sections::time("physics.sync.find_changes", || {
+            seen.take_changed(components)
+        });
         let unsynced = std::mem::take(&mut self.simulation.unsynced);
         changed.extend(unsynced.into_iter().map(EntityBlock::of));
         changed.sort_unstable();
@@ -198,7 +202,9 @@ impl PhysicsWorld {
         let simulation = &mut self.simulation;
         simulation.rapier.integration_parameters.dt = delta_sec.into();
         let contacts = ContactCollector::default();
-        simulation.rapier.step_with_events(&(), &contacts);
+        sections::time("physics.step.solver", || {
+            simulation.rapier.step_with_events(&(), &contacts);
+        });
         simulation.contacts = contacts.into_messages(&simulation.rapier, entities);
         simulation.steps += 1;
         simulation.age_parts(delta_sec);

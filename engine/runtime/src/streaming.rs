@@ -13,6 +13,7 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, Reflect as _};
+use plana_core::sections;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
@@ -391,7 +392,9 @@ impl DividedLevel {
         }
         let far: Vec<_> = far.into_iter().map(|(_, index)| index).collect();
         self.let_go_of_carried_away(world, &far);
-        change.parked.extend(self.park(world, &far));
+        change
+            .parked
+            .extend(sections::time("streaming.park", || self.park(world, &far)));
     }
 
     /// The still units near whatever moves, so that nothing falls out of the level.
@@ -443,7 +446,7 @@ impl DividedLevel {
 
     fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Rc<ParkedEntities>> {
         let parked = self.units[index].parked.take()?;
-        world.unpark(&parked);
+        sections::time("streaming.bring_in", || world.unpark(&parked));
         Some(parked)
     }
 
