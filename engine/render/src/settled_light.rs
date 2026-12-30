@@ -3,6 +3,7 @@
 use plana_core::math::Vec3;
 
 use crate::instances::Instances;
+use crate::passes::fog::Fog;
 use crate::passes::ray_scene::hits_of_probes;
 use crate::probe_grids::ProbeGrid;
 use crate::scene::{LocalLight, ReflectionProbe, RenderScene, SceneObject};
@@ -22,6 +23,9 @@ struct ProbeLight {
     objects: Vec<SceneObject>,
     local_lights: Vec<LocalLight>,
     reflection_probes: Vec<ReflectionProbe>,
+    /// The air then has light too.
+    has_fog: bool,
+    has_particles: bool,
     /// What the rays of the probes hit. More appears while assets load.
     hit_instances: Vec<(u32, u8)>,
     materials_revision: u64,
@@ -52,6 +56,8 @@ impl ProbeLight {
             objects: scene.objects.iter().map(as_probes_see).collect(),
             local_lights: scene.local_lights.clone(),
             reflection_probes: scene.reflection_probes.clone(),
+            has_fog: Fog::is_wanted(scene),
+            has_particles: !scene.particle_emitters.is_empty(),
             hit_instances: hits_of_probes(instances).collect(),
             materials_revision,
         }
