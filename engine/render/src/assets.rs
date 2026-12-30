@@ -13,13 +13,13 @@ use plana_core::error::Result;
 use plana_core::string_id::StringId;
 use plana_rhi::{Gpu, wgpu};
 
-use crate::arena::Arena;
+use crate::arena::{Arena, BufferFill};
 use crate::cloth_folds::{ClothFoldTable, ShownFolds};
 use crate::geometry::{Geometry, Winding};
 use crate::gpu_types::GpuMeshCopy;
 use crate::instances::{InstanceLists, pack_mesh_copy};
 use crate::materials::MaterialTable;
-use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
+use crate::meshes::{DrawnMesh, MeshCache, MeshSize, MeshTargets};
 use crate::passes::sky_light::SkyTextures;
 use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
 use crate::settings::EnvironmentSettings;
@@ -127,6 +127,17 @@ impl GpuAssets {
             textures: self.textures.count(),
             uploads: self.budget.upload_count,
         }
+    }
+
+    /// The buffers that the meshes share.
+    pub fn mesh_buffers(&self, gpu: &Gpu) -> Vec<BufferFill> {
+        let mut fills = self.geometry.fills(gpu).to_vec();
+        fills.push(self.copies.fill(gpu));
+        fills
+    }
+
+    pub fn largest_meshes(&self, most: usize) -> Vec<MeshSize> {
+        self.meshes.largest(most)
     }
 
     pub fn has_uploaded(&self) -> bool {

@@ -211,9 +211,14 @@ impl Runtime {
         state
     }
 
+    /// `None` without a renderer. It is not drawing meanwhile.
+    pub fn renderer(&self) -> Option<&Renderer> {
+        Some(self.graphics.as_ref()?.thread.renderer())
+    }
+
     /// `None` without a renderer.
     pub(super) fn gpu(&self) -> Option<&Gpu> {
-        Some(self.graphics.as_ref()?.thread.renderer().gpu())
+        Some(self.renderer()?.gpu())
     }
 
     /// Width and height in pixels. Both are 0 while the window is minimized.

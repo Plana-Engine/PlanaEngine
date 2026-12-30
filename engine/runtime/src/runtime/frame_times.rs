@@ -351,7 +351,7 @@ impl Runtime {
                 "debug_lines": debug_lines.map_or(0, |debug| debug.lines().len()),
                 "hot_reload_events": stats.files_reloaded,
             },
-            "memory": self.inspect_memory(),
+            "memory": self.inspect_memory(most),
             "multiplayer_sent_last_second": self.sent_traffic().map(SentTraffic::describe),
         }
     }
@@ -361,7 +361,8 @@ impl Runtime {
         self.gpu().and_then(Gpu::memory)
     }
 
-    fn inspect_memory(&self) -> Json {
+    /// With the `most` largest meshes.
+    fn inspect_memory(&self, most: usize) -> Json {
         let mut told = json_object! { "process_mb": process_memory_bytes().map(megabytes) };
         if let Some(memory) = self.gpu_memory() {
             told.set("gpu_used_mb", megabytes(memory.used_bytes));
@@ -372,6 +373,29 @@ impl Runtime {
                 json_object! { "name": part.name.as_str(), "mb": mb }
             });
             told.set("gpu_parts", parts.collect::<Vec<_>>());
+        }
+        if let Some(renderer) = self.renderer() {
+            let buffers = renderer.mesh_buffers();
+            let buffers = buffers.iter().map(|buffer| {
+                json_object! {
+                    "name": buffer.name,
+                    "used_mb": megabytes(buffer.used_bytes),
+                    "gaps_mb": megabytes(buffer.gap_bytes),
+                    "size_mb": megabytes(buffer.size_bytes),
+                    "limit_mb": megabytes(buffer.limit_bytes),
+                }
+            });
+            told.set("mesh_buffers", buffers.collect::<Vec<_>>());
+            let meshes = renderer.largest_meshes(most);
+            let meshes = meshes.iter().map(|mesh| {
+                json_object! {
+                    "path": mesh.path.text(),
+                    "vertices": mesh.vertices,
+                    "triangles": mesh.triangles,
+                    "mb": megabytes(mesh.bytes),
+                }
+            });
+            told.set("largest_meshes", meshes.collect::<Vec<_>>());
         }
         told
     }

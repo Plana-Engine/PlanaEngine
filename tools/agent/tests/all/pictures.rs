@@ -179,6 +179,13 @@ fn the_renderer_tells_what_it_draws_and_on_what() {
     let parts = memory["gpu_parts"].elements().iter();
     let sum: f64 = parts.map(|part| part["mb"].as_f64().unwrap()).sum();
     assert!((sum - used).abs() < 2.0, "{sum} of {used}");
+    let buffers = memory["mesh_buffers"].elements();
+    assert_eq!(buffers[0].str_or("name", ""), "vertices");
+    for buffer in buffers {
+        let mb = |name: &str| buffer[name].as_f64().unwrap();
+        let taken = mb("used_mb") + mb("gaps_mb");
+        assert!(taken <= mb("size_mb") && mb("size_mb") <= mb("limit_mb"));
+    }
 }
 
 #[test]

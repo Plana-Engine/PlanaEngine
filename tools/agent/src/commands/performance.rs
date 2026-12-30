@@ -14,7 +14,9 @@ pub fn commands() -> Vec<EditorCommand> {
              systems and its sections (named steps of engine code, 'within' the one they ran in; a stage also counts \
              the engine code that ran before it), the systems and the sections with the most total time (max_systems \
              of each, default 5, 0 = all), per-stage CPU time, long frames, the audio output, and the memory used by the process and on the graphics card, there by what it \
-             is for (compare two answers some minutes apart to find a leak). In a \
+             is for (compare two answers some minutes apart to find a leak), with how full the buffers are that all meshes \
+             share (a mesh is not drawn once used and gaps reach the limit) and the largest meshes (max_systems of \
+             them). In a \
              multiplayer game also what this machine sent in the last second, by component. Start from the largest number. perf_reset starts a new measuring window",
             inspect,
         ),
@@ -28,7 +30,7 @@ pub fn commands() -> Vec<EditorCommand> {
 
 #[derive(Clone, Debug, Reflect)]
 struct InspectParams {
-    /// How many of the slowest systems, and of the slowest sections, to list; 0 is all
+    /// How many of the slowest systems, of the slowest sections and of the largest meshes to list; 0 is all
     #[field(default = 5)]
     max_systems: u32,
 }
