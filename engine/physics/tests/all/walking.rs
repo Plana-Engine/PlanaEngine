@@ -870,3 +870,21 @@ fn a_character_never_sinks_into_a_flat_floor() {
         }
     }
 }
+
+#[test]
+fn a_crate_does_not_hold_a_character_in_a_wall() {
+    let mut stage = Stage::new();
+    stage.floor();
+    stage.spawn([-0.1, 1.5, 0.0], box_of([0.1, 1.5, 5.0]));
+    let heavy = RigidBody {
+        mass_kg: 300.0,
+        ..RigidBody::default()
+    };
+    stage.spawn_body([1.05, 0.5, 0.0], box_of([0.5, 0.5, 0.5]), heavy);
+    // As a body that has just got up between them.
+    let walker = stage.spawn_character([0.15, 0.0, 0.0]);
+    stage.step(60);
+    let radius_m = CharacterMovement::default().capsule_radius_m;
+    let at = stage.position(walker);
+    assert!(at.x > f64::from(radius_m), "in the wall at {at:?}");
+}
