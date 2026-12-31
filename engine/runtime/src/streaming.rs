@@ -159,7 +159,8 @@ impl Unit {
 #[derive(Clone, Default, Resource)]
 pub(crate) struct DividedLevel {
     /// Empty for a level that stays whole.
-    units: Vec<Unit>,
+    /// Snapshots share those that did not change since.
+    units: Vec<Rc<Unit>>,
     /// The still units over each square of the ground.
     ground: Rc<FxHashMap<(i64, i64), Vec<usize>>>,
     far_view: Rc<FarView>,
@@ -377,7 +378,7 @@ impl DividedLevel {
         let ground = self.find_ground_under(&movers, GROUND_REACH_M);
         coming.append(&mut movers);
         let next_ground = self.find_ground_under(&coming, GROUND_LOAD_M);
-        let need = |(index, unit): (usize, &Unit)| {
+        let need = |(index, unit): (usize, &Rc<Unit>)| {
             let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
             let (load_m, unload_m) = unit.loads_at_m();
             if is_in(unit, distance_m) || ground.contains(&index) {
@@ -410,7 +411,7 @@ impl DividedLevel {
             self.show_to_queries(world, index);
         }
         let viewers = find_viewers(world, false);
-        let is_near = |unit: &Unit| {
+        let is_near = |unit: &Rc<Unit>| {
             viewers.is_empty() || nearest_m(&unit.bounds, &viewers) <= unit.reach().out_m
         };
         let bring_in_where =
@@ -454,7 +455,8 @@ impl DividedLevel {
             let Some(entity) = world.entities().find_parked(id) else {
                 continue;
             };
-            let holds_it = |unit: &Unit| unit.parked.as_ref().is_some_and(|it| it.holds(entity));
+            let holds_it =
+                |unit: &Rc<Unit>| unit.parked.as_ref().is_some_and(|it| it.holds(entity));
             if let Some(index) = self.units.iter().position(holds_it) {
                 change.back.extend(self.bring_in(world, index));
             }
@@ -560,14 +562,15 @@ impl DividedLevel {
             };
             let alone: Vec<_> = carried.iter().map(alone).collect();
             let stay = unit.things.iter().filter(|it| place_now(it).is_none());
-            self.units[index].things = Rc::new(stay.copied().collect());
-            self.units.extend(alone);
+            let stay = Rc::new(stay.copied().collect());
+            Rc::make_mut(&mut self.units[index]).things = stay;
+            self.units.extend(alone.into_iter().map(Rc::new));
         }
     }
 
     fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Arc<ParkedEntities>> {
         let parked = self.units[index].parked.as_ref()?.read()?;
-        self.units[index].parked = None;
+        Rc::make_mut(&mut self.units[index]).parked = None;
         if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
             physics.remove_far_part(index as u32);
         }
@@ -582,7 +585,7 @@ impl DividedLevel {
         let mut unit_of: FxHashMap<EntityId, usize> = FxHashMap::default();
         let mut entities = Vec::new();
         for &index in indices {
-            let unit = &mut self.units[index];
+            let unit = Rc::make_mut(&mut self.units[index]);
             // Something that hangs under another thing now goes where that goes.
             let is_there = |thing: &Thing| {
                 world.entities().is_alive(thing.root) && world.parent_of(thing.root).is_none()
@@ -614,7 +617,7 @@ impl DividedLevel {
         }
         for (index, entities) in of_units {
             let parked = Arc::new(world.park(&entities));
-            let unit = &mut self.units[index];
+            let unit = Rc::make_mut(&mut self.units[index]);
             if let Some(file) = &unit.file {
                 let comparison = Comparison::start(index, parked.clone(), file.clone());
                 change.to_compare.push(comparison);
@@ -643,7 +646,7 @@ impl DividedLevel {
         world: &mut World,
         comparison: &Comparison,
     ) -> Option<Arc<ParkedEntities>> {
-        let unit = self.units.get_mut(comparison.unit)?;
+        let unit = Rc::make_mut(self.units.get_mut(comparison.unit)?);
         let is_as_compared = matches!(&unit.parked,
             Some(ParkedUnit::InMemory(now)) if Arc::ptr_eq(now, &comparison.parked));
         let (parked, values) = comparison.take().filter(|_| is_as_compared)?;
@@ -722,7 +725,7 @@ impl DividedLevel {
             .iter()
             .zip(file.list_units(entities)?);
         let units: Vec<_> = units
-            .map(|(unit, file)| Unit::read(unit, entities, file))
+            .map(|(unit, file)| Unit::read(unit, entities, file).map(Rc::new))
             .collect::<Result<_>>()?;
         let pieces = index["ground_pieces"].as_usize().unwrap_or(0);
         let pieces = entities.iter().rev().take(pieces).rev();
@@ -737,6 +740,7 @@ impl DividedLevel {
     /// The units that are as they were written need no memory from now on.
     pub fn take_file(&mut self, units: Vec<Arc<UnitFile>>, written: &[Arc<ParkedEntities>]) {
         for ((unit, file), written) in self.units.iter_mut().zip(units).zip(written) {
+            let unit = Rc::make_mut(unit);
             if matches!(&unit.parked, Some(ParkedUnit::InMemory(it)) if Arc::ptr_eq(it, written)) {
                 unit.parked = Some(ParkedUnit::InFile(file.clone(), None));
             }
@@ -954,7 +958,7 @@ impl Divider {
             Rc::make_mut(&mut cell.needs).join(needs);
             cell.bounds = cell.bounds.joined_with(bounds);
         }
-        let units: Vec<_> = cells.into_values().chain(alone).collect();
+        let units: Vec<_> = cells.into_values().chain(alone).map(Rc::new).collect();
         let mut far_view = FarViewMaker::new(world, assets, scene);
         for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
             let things = unit.things.iter().map(|thing| &self.members[&thing.root]);
@@ -972,7 +976,7 @@ impl Divider {
     }
 }
 
-fn map_ground(units: &[Unit]) -> FxHashMap<(i64, i64), Vec<usize>> {
+fn map_ground(units: &[Rc<Unit>]) -> FxHashMap<(i64, i64), Vec<usize>> {
     let mut ground: FxHashMap<_, Vec<usize>> = FxHashMap::default();
     for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
         let (min, max) = (

@@ -10,6 +10,7 @@ mod character_step;
 pub mod components;
 mod contacts;
 mod convert;
+mod copied_beside;
 mod draw;
 mod far_bodies;
 pub mod ground_cover;

@@ -28,6 +28,7 @@ use crate::components::{
 };
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
+use crate::copied_beside::CopiedBeside;
 use crate::far_bodies::FarBodies;
 pub use crate::far_bodies::ReadParked;
 use crate::ground_marks::GroundMarks;
@@ -92,7 +93,7 @@ pub struct PhysicsWorld {
     /// Characters with a `Collider` that is no `Sensor`.
     pub(crate) warned_second_shapes: BTreeSet<EntityId>,
     last_step: Duration,
-    pub(crate) simulation: Simulation,
+    pub(crate) simulation: CopiedBeside<Simulation>,
     pub(crate) far: FarBodies,
 }
 
@@ -111,7 +112,7 @@ impl PhysicsWorld {
             warned_moved_by_others: BTreeSet::new(),
             warned_second_shapes: BTreeSet::new(),
             last_step: Duration::ZERO,
-            simulation: Simulation::default(),
+            simulation: CopiedBeside::new(Simulation::default()),
             far: FarBodies::default(),
         }
     }
@@ -138,7 +139,7 @@ impl PhysicsWorld {
 
     /// Removes every body, as for a new scene.
     pub fn reset(&mut self) {
-        self.simulation = Simulation::default();
+        self.simulation = CopiedBeside::new(Simulation::default());
         self.far = FarBodies::default();
         self.warned_meshes.clear();
         self.warned_moved_by_others.clear();
@@ -311,8 +312,9 @@ impl PhysicsWorld {
         if self.simulation.push_ragdoll(entity, impulse_ns) {
             return;
         }
-        let body = self.simulation.bodies.get(&entity);
-        let body = body.and_then(|body| self.simulation.rapier.bodies.get_mut(body.handle));
+        let simulation = &mut *self.simulation;
+        let body = simulation.bodies.get(&entity);
+        let body = body.and_then(|body| simulation.rapier.bodies.get_mut(body.handle));
         match body.filter(|body| body.is_dynamic()) {
             Some(body) => body.apply_impulse(vector(impulse_ns), true),
             None => warn!(

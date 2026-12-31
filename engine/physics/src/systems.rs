@@ -554,6 +554,7 @@ fn sync_to_world<'w>(
         warned_moved_by_others,
         ..
     } = &mut *physics;
+    let simulation = &mut **simulation;
     for (&entity, character) in &simulation.characters {
         let runtime = characters.get(entity);
         let is_moved = runtime.is_none_or(|it| physics_moves(held.contains(entity), it));

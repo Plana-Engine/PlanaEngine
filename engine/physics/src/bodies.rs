@@ -117,25 +117,15 @@ pub struct Simulation {
 impl Clone for Simulation {
     fn clone(&self) -> Self {
         let from = &self.rapier;
-        // The large ones, side by side.
-        let ((bodies, colliders), (own_bodies, (broad_phase, narrow_phase))) = rayon::join(
-            || rayon::join(|| from.bodies.clone(), || from.colliders.clone()),
-            || {
-                rayon::join(
-                    || self.bodies.clone(),
-                    || (from.broad_phase.clone(), from.narrow_phase.clone()),
-                )
-            },
-        );
         // Names every field, so that a new one of Rapier does not compile until it is here.
         let rapier = RapierWorld {
             gravity: from.gravity,
             integration_parameters: from.integration_parameters,
             islands: from.islands.clone(),
-            broad_phase,
-            narrow_phase,
-            bodies,
-            colliders,
+            broad_phase: from.broad_phase.clone(),
+            narrow_phase: from.narrow_phase.clone(),
+            bodies: from.bodies.clone(),
+            colliders: from.colliders.clone(),
             impulse_joints: from.impulse_joints.clone(),
             multibody_joints: from.multibody_joints.clone(),
             soft_bodies: from.soft_bodies.clone(),
@@ -146,7 +136,7 @@ impl Clone for Simulation {
         };
         Self {
             rapier,
-            bodies: own_bodies,
+            bodies: self.bodies.clone(),
             moving: self.moving.clone(),
             muddy: self.muddy.clone(),
             seen: self.seen.clone(),
