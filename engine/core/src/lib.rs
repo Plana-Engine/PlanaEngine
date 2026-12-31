@@ -18,6 +18,7 @@ pub mod json;
 pub mod json_library;
 pub mod logging;
 pub mod math;
+pub mod measuring;
 pub mod names;
 pub mod pacing;
 pub mod particle_playback;

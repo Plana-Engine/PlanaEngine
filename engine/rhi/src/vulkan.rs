@@ -6,9 +6,7 @@ use std::borrow::Cow;
 use std::ffi::{CStr, c_char};
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
-use std::ptr::NonNull;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use ash::{ext, vk};
 use plana_core::error::{Error, ErrorCode, Result};
@@ -72,73 +70,6 @@ pub fn open_device(
 
 fn has_extension(device: &hal::vulkan::Device, name: &CStr) -> bool {
     device.enabled_device_extensions().contains(&name)
-}
-
-/// A number that the graphics card clears when it comes past. It lies in the memory of the CPU, so it outlasts a reset
-/// of the card.
-pub struct Mark {
-    /// Keeps the memory of the number.
-    pub buffer: wgpu::Buffer,
-    number: NonNull<AtomicU32>,
-}
-
-// SAFETY: the number is atomic and stays where it is as long as the buffer, which is `Send` and `Sync`.
-unsafe impl Send for Mark {}
-// SAFETY: as above.
-unsafe impl Sync for Mark {}
-
-impl Mark {
-    pub const BYTES: u64 = size_of::<u32>() as u64;
-
-    /// `None` where the CPU cannot see what the card writes without asking it.
-    pub fn new(device: &wgpu::Device) -> Result<Option<Self>> {
-        // SAFETY: the buffer is made on the device that it is handed to. Its memory is mapped until wgpu frees it, which is
-        // when nobody has the buffer any more, and holds the number.
-        unsafe {
-            let raw = device
-                .as_hal::<Vulkan>()
-                .ok_or_else(|| device_lost("it is not a Vulkan device"))?;
-            let label = Some("pass mark");
-            let (buffer, _) = raw
-                .create_buffer(&hal::BufferDescriptor {
-                    label,
-                    size: Self::BYTES,
-                    usage: BufferUses::MAP_READ | BufferUses::COPY_DST,
-                    memory_flags: hal::MemoryFlags::PREFER_COHERENT,
-                })
-                .map_err(device_lost)?;
-            let number = match raw.map_buffer(&buffer, 0..Self::BYTES) {
-                Ok(mapping) if mapping.is_coherent => mapping.ptr.cast(),
-                _ => {
-                    raw.destroy_buffer(buffer);
-                    return Ok(None);
-                }
-            };
-            drop(raw);
-            let description = wgpu::BufferDescriptor {
-                label,
-                size: Self::BYTES,
-                usage: wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            };
-            let buffer = device.create_buffer_from_hal::<Vulkan>(buffer, &description);
-            Ok(Some(Self { buffer, number }))
-        }
-    }
-
-    fn number(&self) -> &AtomicU32 {
-        // SAFETY: lives as long as the buffer.
-        unsafe { self.number.as_ref() }
-    }
-
-    /// Only while no commands that clear it are on their way.
-    pub fn set(&self) {
-        self.number().store(1, Ordering::Release);
-    }
-
-    pub fn is_cleared(&self) -> bool {
-        self.number().load(Ordering::Acquire) == 0
-    }
 }
 
 fn text_of(text: &[c_char]) -> String {

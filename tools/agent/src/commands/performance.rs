@@ -26,12 +26,13 @@ pub fn commands() -> Vec<EditorCommand> {
              two answers some minutes apart to find a leak), with how full the buffers are that all meshes share (a \
              mesh is not drawn once used and gaps reach the limit) and the largest meshes (max_systems of them). In a \
              multiplayer game also what this machine sent in the last second, by component. Start from the largest \
-             number. perf_reset starts a new measuring window",
+             number. Only the times of whole frames are always measured. The details begin with the first question and end \
+             ten minutes after the last one, so call perf_reset first, let the game do what is slow, then ask",
             inspect,
         ),
         EditorCommand::control(
             "perf_reset",
-            "Clear the maxima and the recent frames that perf_inspect shows, to measure from now on",
+            "Measure from now on with all details, and forget the maxima and the recent frames that perf_inspect showed",
             reset,
         ),
         EditorCommand::control(

@@ -6,6 +6,7 @@ use crate::engine::TestEngine;
 #[test]
 fn the_slowest_systems_are_listed_until_measuring_starts_again() {
     let mut engine = TestEngine::new();
+    engine.call("perf_reset", Json::object()).unwrap();
     engine
         .call("sim_step", json_object! { "frames": 3 })
         .unwrap();

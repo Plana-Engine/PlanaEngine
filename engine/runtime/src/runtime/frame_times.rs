@@ -2,10 +2,11 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::measuring::Measuring;
 use plana_core::reflect::NamedEnum;
 use plana_core::sections::{self, SectionTime};
 use plana_core::workers;
@@ -19,9 +20,14 @@ use plana_world::system::{System, SystemStage};
 use super::Runtime;
 use crate::sounds::Audio;
 
+const DETAILS_BEGIN: &str = "stages, systems, sections, worker threads and GPU passes are measured only from now on, \
+                             until ten minutes after the last question: let some frames run and ask again";
+
 const STAGES: usize = SystemStage::ALL.len();
 /// A frame that takes longer than this many ticks is a visible stutter.
 const LONG_FRAME_TICKS: f64 = 1.5;
+/// How long the details are measured after somebody asked for them.
+const MEASURED_FOR: Duration = Duration::from_mins(10);
 
 /// The measured times of one thing that happens again and again.
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,6 +50,7 @@ impl RepeatedTime {
     }
 }
 
+/// The recent frames are all of the same kind: with their stages, systems and sections, or without.
 #[derive(Clone, Debug)]
 pub struct TimedFrame {
     /// Counts from 1.
@@ -75,22 +82,26 @@ impl TimedFrame {
         }
     }
 
-    fn inspect(&self) -> Json {
+    fn inspect(&self, has_details: bool) -> Json {
+        let mut told = json_object! {
+            "frame": self.number,
+            "wall_ms": self.wall_ms,
+            "ticks": self.ticks,
+        };
+        if !has_details {
+            return told;
+        }
         let mut stages = Json::object();
         for (&(name, _), ms) in SystemStage::ALL.iter().zip(self.stage_ms) {
             stages.set(name, ms);
         }
         let systems = self.slowest_systems.iter().flatten();
-        json_object! {
-            "frame": self.number,
-            "wall_ms": self.wall_ms,
-            "ticks": self.ticks,
-            "stages_ms": stages,
-            "slowest_systems": systems
-                .map(|(name, ms)| json_object! { "name": &**name, "ms": *ms })
-                .collect::<Vec<_>>(),
-            "sections": self.sections.iter().map(inspect_section).collect::<Vec<_>>(),
-        }
+        let systems = systems.map(|(name, ms)| json_object! { "name": &**name, "ms": *ms });
+        let sections = self.sections.iter().map(inspect_section);
+        told.set("stages_ms", stages);
+        told.set("slowest_systems", systems.collect::<Vec<_>>());
+        told.set("sections", sections.collect::<Vec<_>>());
+        told
     }
 }
 
@@ -134,6 +145,7 @@ struct SectionTotal {
 /// The frame that runs now.
 #[derive(Clone)]
 struct RunningFrame {
+    has_details: bool,
     start: Instant,
     last_lap: Instant,
     stage_ms: [f64; STAGES],
@@ -142,9 +154,10 @@ struct RunningFrame {
 }
 
 impl RunningFrame {
-    fn start() -> Self {
+    fn start(has_details: bool) -> Self {
         let now = Instant::now();
         Self {
+            has_details,
             start: now,
             last_lap: now,
             stage_ms: [0.0; STAGES],
@@ -168,7 +181,7 @@ pub struct FrameTimes {
 impl Default for FrameTimes {
     fn default() -> Self {
         Self {
-            running: RunningFrame::start(),
+            running: RunningFrame::start(false),
             frames: RepeatedTime::default(),
             ticks: RepeatedTime::default(),
             stages: [RepeatedTime::default(); STAGES],
@@ -188,14 +201,25 @@ impl FrameTimes {
         Self::default()
     }
 
-    pub(super) fn start_frame(&mut self) {
-        self.running = RunningFrame::start();
-        // Those between the frames, or of a frame that was not counted.
-        sections::take();
+    pub(super) fn start_frame(&mut self, has_details: bool) {
+        self.running = RunningFrame::start(has_details);
+        if has_details {
+            // Those between the frames, or of a frame that was not counted.
+            sections::take();
+        }
+    }
+
+    /// The frames until now have other details than those that come.
+    fn forget_recent(&mut self) {
+        self.recent.clear();
+        workers::forget_load(false);
     }
 
     /// Counts the time since the last lap to `stage`.
     pub(super) fn lap(&mut self, stage: SystemStage) {
+        if !self.running.has_details {
+            return;
+        }
         let now = Instant::now();
         let lap = now.duration_since(self.running.last_lap);
         self.running.stage_ms[stage as usize] += lap.as_secs_f64() * 1000.0;
@@ -224,11 +248,14 @@ impl FrameTimes {
             ticks,
             stage_ms: self.running.stage_ms,
             slowest_systems: [const { None }; TimedFrame::SLOWEST_SYSTEMS],
-            sections: sections::take(),
+            sections: Vec::new(),
         };
-        frame.sections.append(&mut self.running.sections);
-        for (system, timing) in systems {
-            frame.note_system(system.shared_name(), timing.frame_ms);
+        if self.running.has_details {
+            frame.sections = sections::take();
+            frame.sections.append(&mut self.running.sections);
+            for (system, timing) in systems {
+                frame.note_system(system.shared_name(), timing.frame_ms);
+            }
         }
         self.add(frame, long_frame_ms);
     }
@@ -237,8 +264,10 @@ impl FrameTimes {
         self.frames.add(frame.wall_ms);
         self.long_frames += u64::from(frame.wall_ms > long_frame_ms);
         self.max_frame_ticks = self.max_frame_ticks.max(frame.ticks);
-        for (stage, ms) in self.stages.iter_mut().zip(frame.stage_ms) {
-            stage.add(ms);
+        if self.running.has_details {
+            for (stage, ms) in self.stages.iter_mut().zip(frame.stage_ms) {
+                stage.add(ms);
+            }
         }
         for section in &frame.sections {
             self.add_section(section);
@@ -249,11 +278,8 @@ impl FrameTimes {
         if self.recent.len() == Self::RECENT_FRAMES {
             self.recent.pop_front();
         }
-        if self
-            .frames
-            .count
-            .is_multiple_of(Self::RECENT_FRAMES as u64 / 2)
-        {
+        let frames_per_load = Self::RECENT_FRAMES as u64 / 2;
+        if self.running.has_details && self.frames.count.is_multiple_of(frames_per_load) {
             workers::forget_load(true);
         }
         self.recent.push_back(frame);
@@ -307,8 +333,7 @@ impl FrameTimes {
         if let Some(last) = self.recent.back() {
             self.max_frame_ticks = last.ticks;
         }
-        self.recent.clear();
-        workers::forget_load(false);
+        self.forget_recent();
     }
 }
 
@@ -328,27 +353,46 @@ impl Runtime {
         self.config.tick_sec() * 1000.0 * LONG_FRAME_TICKS
     }
 
-    /// Those that ran, the one with the most total time first.
+    /// Those that ran while the details were measured, the one with the most total time first.
     pub fn systems_by_total_time(&self) -> Vec<(&System, &Timing)> {
         let mut systems: Vec<_> = self.systems.timings().collect();
-        systems.retain(|(_, timing)| timing.run_count > 0);
+        systems.retain(|(_, timing)| timing.timed_runs > 0);
         systems.sort_by(|(_, left), (_, right)| right.total_ms.total_cmp(&left.total_ms));
         systems
     }
 
-    /// Measures the maxima and the recent frames from now on.
+    /// From the next frame on, all that `inspect_performance` tells is measured for some minutes. Without that only the
+    /// time of whole frames and ticks is.
+    pub fn ask_for_details(&self) {
+        self.details_asked_at.set(Some(Instant::now()));
+    }
+
+    pub(super) fn measure_what_is_asked(&mut self) {
+        let asked_at = self.details_asked_at.get();
+        let is_asked = asked_at.is_some_and(|asked| asked.elapsed() < MEASURED_FOR);
+        if is_asked != self.measuring.is_some() {
+            self.measuring = is_asked.then(Measuring::start);
+            self.times.forget_recent();
+        }
+    }
+
+    /// Measures the maxima and the recent frames from now on, with all details.
     pub fn reset_time_peaks(&mut self) {
+        self.ask_for_details();
+        self.measure_what_is_asked();
         self.times.reset_peaks();
         self.systems.reset_timing_peaks();
     }
 
-    /// Where the time goes, with the `most` slowest systems and sections.
+    /// Where the time goes, with the `most` slowest systems and sections. Asks for the details too.
     pub fn inspect_performance(&self, most: usize) -> Json {
+        self.ask_for_details();
+        let has_details = self.measuring.is_some();
         let (times, stats) = (&self.times, &self.stats);
         let slowest = times.slowest_recent();
         let debug_lines = self.world.service::<DebugDraw>();
         let audio = self.world.service::<Audio>();
-        json_object! {
+        let mut told = json_object! {
             "frames_executed": stats.frames,
             "sim_ticks_executed": self.simulation.tick,
             "frame_wall_time_ms": json_object! {
@@ -364,7 +408,7 @@ impl Runtime {
                 "recent_p95_ms": times.recent_percentile_ms(0.95),
                 "recent_p99_ms": times.recent_percentile_ms(0.99),
             },
-            "slowest_recent_frame": slowest.map_or(Json::Null, TimedFrame::inspect),
+            "slowest_recent_frame": slowest.map_or(Json::Null, |frame| frame.inspect(has_details)),
             "ticks": json_object! {
                 "last_frame_ticks": stats.last_frame_ticks,
                 "max_frame_ticks": times.max_frame_ticks,
@@ -377,11 +421,6 @@ impl Runtime {
                 "dropped_sim_time_sec": stats.dropped_sec,
                 "frames_with_dropped_sim_time": stats.frames_with_dropped_time,
             },
-            "cpu_stages_ms": self.inspect_stage_times(),
-            "systems_ms": self.inspect_system_times(most),
-            "sections_ms": self.inspect_section_times(most),
-            "worker_threads": inspect_workers(),
-            "gpu": self.inspect_gpu_times(),
             "audio_output": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "world": json_object! {
                 "alive_entities": self.world.entities().count(),
@@ -390,7 +429,17 @@ impl Runtime {
             },
             "memory": self.inspect_memory(most),
             "multiplayer_sent_last_second": self.sent_traffic().map(SentTraffic::describe),
+        };
+        if has_details {
+            told.set("cpu_stages_ms", self.inspect_stage_times());
+            told.set("systems_ms", self.inspect_system_times(most));
+            told.set("sections_ms", self.inspect_section_times(most));
+            told.set("worker_threads", inspect_workers());
+            told.set("gpu", self.inspect_gpu_times());
+        } else {
+            told.set("missing", DETAILS_BEGIN);
         }
+        told
     }
 
     /// `None` without a renderer.
@@ -469,9 +518,9 @@ impl Runtime {
             json_object! {
                 "name": system.name(),
                 "stage": system.stage().name(),
-                "runs": timing.run_count,
+                "runs": timing.timed_runs,
                 "total_ms": timing.total_ms,
-                "avg_ms": timing.total_ms / timing.run_count as f64,
+                "avg_ms": timing.average_ms(),
                 "max_ms": timing.max_ms,
             }
         });

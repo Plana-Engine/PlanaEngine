@@ -17,6 +17,7 @@ const STALL_MS: f64 = 500.0;
 /// Stalls far longer than anything else takes, so that a slow machine measures the same order.
 fn play_with_a_stall_in_frame(stalled: u64) -> Play {
     let mut play = Play::new();
+    play.ask_for_details();
     let runs = Cell::new(0);
     play.systems()
         .add(SystemStage::PostPhysics, move |_: &mut World| {
@@ -78,6 +79,29 @@ fn the_system_that_made_the_slowest_frame_slow_is_named() {
 }
 
 #[test]
+fn details_are_measured_only_once_somebody_asked() {
+    let mut play = Play::new();
+    play.frames(3);
+    let slowest = play.frame_times().slowest_recent().unwrap();
+    assert!(slowest.wall_ms > 0.0 && slowest.slowest_systems[0].is_none());
+    let told = play.inspect_performance(5);
+    assert_eq!(
+        told["frame_wall_time_ms"]["recent_frames"].as_u64(),
+        Some(3)
+    );
+    assert!(told["slowest_recent_frame"]["stages_ms"].is_null());
+    assert!(told["systems_ms"].is_null() && told["missing"].as_str().is_some());
+
+    play.frames(2);
+    let told = play.inspect_performance(5);
+    let wall = &told["frame_wall_time_ms"];
+    assert_eq!(wall["recent_frames"].as_u64(), Some(2), "only with details");
+    assert_eq!(told["systems_ms"].elements().len(), 5);
+    assert!(told["missing"].is_null());
+    assert!(!told["slowest_recent_frame"]["stages_ms"].is_null());
+}
+
+#[test]
 fn measuring_starts_again_after_a_reset() {
     let mut play = play_with_a_stall_in_frame(3);
     play.reset_time_peaks();
@@ -120,6 +144,7 @@ fn worker_threads_tell_how_busy_they_are() {
 #[test]
 fn a_slow_step_of_engine_code_is_named_in_the_slowest_frame() {
     let mut play = Play::new();
+    play.ask_for_details();
     let runs = Cell::new(0);
     play.systems()
         .add(SystemStage::PostPhysics, move |_: &mut World| {

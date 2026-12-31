@@ -304,6 +304,7 @@ impl Run<'_> {
             if failure.is_some() {
                 break;
             }
+            self.commands.runtime().ask_for_details();
             let (entry, done) = self.run_step(index, step);
             steps.push(entry);
             let reason = done.err().map(|error| error.message);

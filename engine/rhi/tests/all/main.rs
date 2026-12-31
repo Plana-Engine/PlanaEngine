@@ -20,7 +20,7 @@ fn open_gpu() -> Option<Gpu> {
     let config = GpuConfig {
         validation: true,
         shaders: shader_compiler()?.into(),
-        cache_folder: None,
+        pipeline_cache_file: None,
     };
     Some(Gpu::open(config).unwrap())
 }

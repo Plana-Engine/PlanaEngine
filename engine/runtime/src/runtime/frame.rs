@@ -101,7 +101,8 @@ impl Runtime {
         if self.platform.should_quit() {
             return None;
         }
-        self.times.start_frame();
+        self.measure_what_is_asked();
+        self.times.start_frame(self.measuring.is_some());
         self.wait_for_screen();
         let span = self.advance_clock();
         sections::time("runtime.changed_files", || self.take_in_changed_files());

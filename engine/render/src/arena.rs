@@ -300,7 +300,7 @@ mod tests {
         let config = GpuConfig {
             validation: true,
             shaders: shaders.into(),
-            cache_folder: None,
+            pipeline_cache_file: None,
         };
         Some(Gpu::open(config).unwrap())
     }

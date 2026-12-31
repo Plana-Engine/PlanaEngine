@@ -30,6 +30,7 @@ mod ui_text_input;
 mod ui_videos;
 mod viewer;
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,6 +43,7 @@ use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
 use plana_core::files::Files;
+use plana_core::measuring::Measuring;
 use plana_core::pacing::{FixedStepper, FramePacer};
 use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::DrawnCameraInput;
@@ -198,6 +200,8 @@ pub struct Runtime {
     had_focus: bool,
     stats: FrameStats,
     times: FrameTimes,
+    measuring: Option<Measuring>,
+    details_asked_at: Cell<Option<Instant>>,
 }
 
 impl Runtime {
@@ -289,6 +293,8 @@ impl Runtime {
             had_focus: false,
             stats: FrameStats::default(),
             times: FrameTimes::watching_workers(),
+            measuring: None,
+            details_asked_at: Cell::new(None),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;

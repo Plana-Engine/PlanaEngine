@@ -10,6 +10,7 @@ use crate::world::World;
 use crate::world::params::SystemFn;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
+use plana_core::measuring::Measuring;
 use plana_core::random::RandomStream;
 use plana_core::reflect::NamedEnum;
 use plana_core::{bail, json_object};
@@ -30,10 +31,18 @@ fn in_both(first: &[Accessed], second: &[Accessed]) -> Vec<&'static str> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Timing {
     pub run_count: u64,
+    /// The others ran while there was no `Measuring`.
+    pub timed_runs: u64,
     pub last_ms: f64,
     pub frame_ms: f64,
     pub total_ms: f64,
     pub max_ms: f64,
+}
+
+impl Timing {
+    pub fn average_ms(&self) -> f64 {
+        self.total_ms / self.timed_runs.max(1) as f64
+    }
 }
 
 struct Entry<S> {
@@ -631,12 +640,14 @@ impl<S: Stage> Scheduler<S> {
             if stops(system.in_pause) {
                 continue;
             }
-            let started = Instant::now();
+            let started = Measuring::is_on().then(Instant::now);
             world.is_running_system.set(true);
             (system.run)(world);
             world.is_running_system.set(false);
-            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
             timing.run_count += 1;
+            let Some(started) = started else { continue };
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+            timing.timed_runs += 1;
             timing.last_ms = elapsed_ms;
             timing.frame_ms += elapsed_ms;
             timing.total_ms += elapsed_ms;
