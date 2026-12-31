@@ -64,8 +64,9 @@ fn cooked_files(
     let start = format!("{alias}://");
     for logical_path in source.list_files()?.into_keys() {
         let path = &logical_path[start.len()..];
-        let is_of_no_asset =
-            path == "cooked/asset_manifest.json" || path.starts_with("cooked/navigation/");
+        let is_of_no_asset = path == "cooked/asset_manifest.json"
+            || path.starts_with("cooked/navigation/")
+            || path.starts_with("cooked/levels/");
         if !is_of_no_asset && !used_paths.contains(path) {
             source.skip_files.insert(path.to_owned());
         }

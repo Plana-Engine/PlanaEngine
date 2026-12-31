@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use log::{error, warn};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_anim::engine::AnimationEngine;
@@ -23,12 +25,16 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::cook_levels::find_cooked_navigation;
+use super::level_files::begin_scene;
+use super::level_streaming::LevelFileWork;
 use super::particle_edits::{EFFECT_SUFFIX, is_effect_file, parse_effect};
 use super::restore_save::restore_save;
 use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
 use crate::entity_bounds::measure_entities;
+use crate::level_file::LevelFile;
 use crate::players::{join_player, remove_local_player};
 use crate::preview_stage::{spawn_particle_stage, spawn_prefab_stage};
+use crate::recording::SceneText;
 use crate::sounds::{Release, release_sounds, restart_sound_state};
 use crate::streaming::DividedLevel;
 
@@ -37,13 +43,19 @@ use crate::streaming::DividedLevel;
 pub(super) struct OpenScene {
     /// `None` for a scene made empty.
     pub path: Option<String>,
-    pub text: String,
+    pub text: SceneText,
     pub edits: SceneEditSet,
     /// Counts how often the world was replaced.
     pub generation: u64,
     /// How many UUIDs the world had made when it was replaced. A recording of the play starts from there.
     pub uuid_counter: u64,
+    /// How many the scene itself needed.
+    pub uuids_made: u64,
     pub in_files: Option<SceneInFiles>,
+    /// Of its files, when it was read from them.
+    pub stamp: Option<u64>,
+    /// What it was made from in place of its files.
+    pub level: Option<Rc<LevelFile>>,
 }
 
 impl OpenScene {
@@ -63,11 +75,32 @@ pub(super) struct PlayStart {
     pub scene_edits: SceneEditSet,
 }
 
+#[derive(Default)]
 pub(super) struct SceneFile {
     pub path: Option<String>,
-    pub text: String,
-    /// Every entity with its UUID.
+    pub text: SceneText,
+    /// Every entity with its UUID. Null when there is a `level`.
     pub root: Json,
+    pub stamp: Option<u64>,
+    pub level: Option<Rc<LevelFile>>,
+}
+
+impl SceneFile {
+    fn of_level(path: &str, level: Rc<LevelFile>) -> Self {
+        Self {
+            path: Some(path.to_owned()),
+            text: SceneText::InLevel(level.clone()),
+            level: Some(level),
+            ..Self::default()
+        }
+    }
+    /// Of a scene that no file has yet.
+    pub fn without_file(root: Json) -> Self {
+        Self {
+            root,
+            ..Self::default()
+        }
+    }
 }
 
 /// What stopping a play did.
@@ -106,15 +139,16 @@ impl Runtime {
     }
     /// To change the scene and write down what changed in it.
     pub fn world_and_edits(&mut self) -> (&mut World, &mut SceneEditSet) {
+        self.open_whole_level();
         (&mut self.world, &mut self.scene.edits)
     }
 
     /// Opens a scene file in place of everything that is loaded. Unsaved changes of an effect stay, whichever file is
     /// open.
     pub fn load_scene(&mut self, path: &str) -> Result<()> {
-        let file = self.read_scene(path)?;
+        let file = self.read_scene_to_play(path)?;
         if is_effect_file(path) && !self.unsaved_effects().contains_key(path) {
-            self.take_effect_file(path, &Json::parse(file.text.as_bytes())?)?;
+            self.take_effect_file(path, &Json::parse(file.text.read()?.as_bytes())?)?;
             self.forget_effect_edits(path);
         }
         let persons = std::mem::replace(&mut self.local_persons, self.own_persons);
@@ -127,11 +161,7 @@ impl Runtime {
     }
 
     pub fn open_empty_scene(&mut self, name: &str) -> Result<()> {
-        let file = SceneFile {
-            path: None,
-            text: String::new(),
-            root: empty_scene(name, None),
-        };
+        let file = SceneFile::without_file(empty_scene(name, None));
         self.leave_game();
         self.open_with_edits(file, SceneEditSet::default())
             .map(|_| ())
@@ -146,11 +176,7 @@ impl Runtime {
     ) -> Result<Vec<Uuid>> {
         let file = match path {
             Some(path) => self.read_scene(path)?,
-            None => SceneFile {
-                path: None,
-                text: String::new(),
-                root: empty_scene("", None),
-            },
+            None => SceneFile::without_file(empty_scene("", None)),
         };
         self.open_with_edits(file, edits)
     }
@@ -163,23 +189,33 @@ impl Runtime {
         Ok(skipped)
     }
 
+    /// For a scene without edits and without a save.
+    pub(super) fn read_scene_to_play(&mut self, path: &str) -> Result<SceneFile> {
+        match self.open_level_file(path) {
+            Some(level) => Ok(SceneFile::of_level(path, level)),
+            None => self.read_scene(path),
+        }
+    }
+
     pub(super) fn read_scene(&self, path: &str) -> Result<SceneFile> {
         if is_prefab_file(path) || is_effect_file(path) {
             let text = self.read_scene_text(path).context("scene")?;
             return self.scene_file(Some(path.to_owned()), text);
         }
+        // Before they are read: files that are written meanwhile are not those that were read.
+        let stamp = self.stamp_scene(path);
         let root = plana_core::scene_files::read_scene(&*self.files, path).context("scene")?;
-        let mut text = root.to_canonical_text();
-        text.shrink_to_fit();
-        self.scene_of(path.to_owned(), text, root)
+        let file = self.scene_of(path.to_owned(), root.to_canonical_text(), root)?;
+        Ok(SceneFile { stamp, ..file })
     }
 
     fn scene_of(&self, path: String, text: String, mut root: Json) -> Result<SceneFile> {
         resolve_file_names(&self.world, &mut root, "").context(&path)?;
         Ok(SceneFile {
             path: Some(path),
-            text,
+            text: text.into(),
             root,
+            ..SceneFile::default()
         })
     }
 
@@ -202,34 +238,39 @@ impl Runtime {
                 return self.scene_of(path.clone(), text, root);
             }
         };
-        Ok(SceneFile { path, text, root })
+        Ok(SceneFile {
+            path,
+            text: text.into(),
+            root,
+            ..SceneFile::default()
+        })
     }
 
     /// The open scene without its file, which may be gone or broken by now.
     pub(super) fn scene_as_last_read(&self) -> Result<SceneFile> {
-        self.scene_file(self.scene.path.clone(), self.scene.text.clone())
+        let text = self.scene.text.read()?;
+        self.scene_file(self.scene.path.clone(), text.to_string())
     }
 
     /// Makes the world from the scene with the edits on it. Returns the entities with edits that the file does not have.
-    fn replace_world(
+    pub(super) fn replace_world(
         &mut self,
-        file: SceneFile,
+        mut file: SceneFile,
         edits: SceneEditSet,
         save: Option<SaveContents>,
         uuid_counter: u64,
     ) -> Result<Vec<Uuid>> {
+        if file.level.is_some() {
+            self.load_world(file, &edits, save, uuid_counter)?;
+            return Ok(Vec::new());
+        }
         if let Some(path) = &file.path {
             self.check_prefab_file(path, &file.root)?;
         }
-        let edited = put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone());
-        let loaded = self.load_world(
-            file.path,
-            file.text,
-            &edited.scene,
-            &edited.instance_edits,
-            save,
-            uuid_counter,
-        );
+        let root = std::mem::take(&mut file.root);
+        let edited = put_edits_into_scene(&self.world, &*self.files, root, edits.clone());
+        file.root = edited.scene;
+        let loaded = self.load_world(file, &edited.instance_edits, save, uuid_counter);
         if edits.is_empty() {
             loaded?;
         } else {
@@ -249,19 +290,28 @@ impl Runtime {
     /// Leaves everything as it was when the scene does not load. `uuid_counter` is 0 for a play that starts anew.
     pub(super) fn load_world(
         &mut self,
-        path: Option<String>,
-        text: String,
-        scene: &Json,
+        file: SceneFile,
         instance_edits: &SceneEditSet,
         save: Option<SaveContents>,
         uuid_counter: u64,
     ) -> Result<()> {
         let counter_before = self.world.uuid_counter();
         self.world.set_uuid_counter(uuid_counter);
-        load_scene_with(&mut self.world, scene, &|world| {
-            apply_instance_edits(world, instance_edits)
-        })
-        .inspect_err(|_| self.world.set_uuid_counter(counter_before))?;
+        let loaded = match &file.level {
+            Some(level) => begin_scene(&mut self.world, level),
+            None => load_scene_with(&mut self.world, &file.root, &|world| {
+                apply_instance_edits(world, instance_edits)
+            }),
+        };
+        loaded.inspect_err(|_| self.world.set_uuid_counter(counter_before))?;
+        let uuids_made = self.world.uuid_counter().wrapping_sub(uuid_counter);
+        let SceneFile {
+            path,
+            text,
+            stamp,
+            level,
+            ..
+        } = file;
         // A scene made empty has no player until it is played.
         let players_join = path.is_some() || save.is_some();
         self.spawn_preview_stage(path.as_deref().unwrap_or_default());
@@ -277,6 +327,9 @@ impl Runtime {
                 text,
                 generation,
                 uuid_counter,
+                uuids_made,
+                stamp,
+                level,
                 ..OpenScene::default()
             },
         );
@@ -332,6 +385,7 @@ impl Runtime {
         self.world.set_resource(AnimationWorldState::default());
         self.world.set_resource(GroundMarks::default());
         self.world.set_resource(DividedLevel::default());
+        self.level_files = LevelFileWork::default();
         self.restart_effects();
         if let Some(graphics) = &mut self.graphics {
             graphics.forget_light_of_last_scene();
@@ -414,16 +468,23 @@ impl Runtime {
             Some(start) if returns_to_start => start.scene_edits.clone(),
             _ => SceneEditSet::default(),
         };
+        let is_unchanged = edits.is_empty() && save.is_none();
+        let start = start.filter(|_| path.is_none() && returns_to_start);
+        let start = start
+            .map(|start| empty_scene(&start.scene_name, start.required_game_module.as_deref()));
+        let read = |runtime: &mut Self, path: &str| {
+            if is_unchanged {
+                runtime.read_scene_to_play(path)
+            } else {
+                runtime.read_scene(path)
+            }
+        };
         let file = match path {
-            None => match start.filter(|_| returns_to_start) {
-                Some(start) => Ok(SceneFile {
-                    path: None,
-                    text: String::new(),
-                    root: empty_scene(&start.scene_name, start.required_game_module.as_deref()),
-                }),
+            None => match start {
+                Some(root) => Ok(SceneFile::without_file(root)),
                 None => self.scene_file(None, String::new()),
             },
-            Some(path) => match self.read_scene(path) {
+            Some(path) => match read(self, path) {
                 Err(error) if is_same => {
                     let problem = error.message;
                     warn!("The scene goes on as its file was last read: {problem}");
@@ -526,8 +587,8 @@ impl Runtime {
         self.choose_random_seed();
         self.rewind = None;
         self.play_start = None;
-        self.simulation.paused = true;
         self.simulation.pending_steps = 0;
+        self.set_paused(true);
         Ok(Some(StoppedPlay {
             scene,
             unsaved_entities: self.scene.edits.len(),

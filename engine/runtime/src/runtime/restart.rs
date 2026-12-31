@@ -114,31 +114,16 @@ impl Runtime {
             scene_edits: read_edits(&start.scene_edits),
         });
         // The entities of the save already have the edits.
-        let SceneFile {
-            path,
-            text,
-            root: scene,
-        } = if let Some(scene) = &contents.scene {
+        let file = if let Some(scene) = &contents.scene {
             self.read_scene(scene.as_str())?
         } else {
-            SceneFile {
-                path: None,
-                text: String::new(),
-                root: empty_scene(&run.new_scene_name.unwrap_or_default(), None),
-            }
+            SceneFile::without_file(empty_scene(&run.new_scene_name.unwrap_or_default(), None))
         };
         // The scene load joins this many players.
         let players = self.config.possible_local_players(run.local_players);
         let players_before = std::mem::replace(&mut self.local_players, players);
-        self.load_world(
-            path,
-            text,
-            &scene,
-            &SceneEditSet::default(),
-            Some(contents),
-            0,
-        )
-        .inspect_err(|_| self.local_players = players_before)?;
+        self.load_world(file, &SceneEditSet::default(), Some(contents), 0)
+            .inspect_err(|_| self.local_players = players_before)?;
         self.platform.set_local_player_count(players as usize);
         for (name, fields) in run.unsaved_tuning.members() {
             for (field, value) in fields.members() {

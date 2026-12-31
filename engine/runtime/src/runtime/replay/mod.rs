@@ -32,8 +32,10 @@ use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
 use crate::recording::{
-    AtTick, KeptScene, OutsideChange, PlayRecording, TuningChange, unreplayable_changes_to_json,
+    AtTick, KeptScene, OutsideChange, PlayRecording, RecordedStart, SceneText, TuningChange,
+    unreplayable_changes_to_json,
 };
+use crate::runtime::scenes::SceneFile;
 use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
@@ -429,19 +431,13 @@ impl Runtime {
             &mut self.local_persons,
             LocalPersons::of_owner(start.person),
         );
-        self.load_world(
-            start.scene_path.clone(),
-            start.scene.text.clone(),
-            &start.scene.read(),
-            &start.scene.instance_edits,
-            save,
-            start.uuid_counter,
-        )
-        .inspect_err(|_| {
-            self.local_players = live_players;
-            self.local_persons = live_persons;
-        })
-        .context("replay file: start_scene with start_instance_edits")?;
+        let file = scene_file_of(start).context("replay file: start_scene")?;
+        self.load_world(file, &start.scene.instance_edits, save, start.uuid_counter)
+            .inspect_err(|_| {
+                self.local_players = live_players;
+                self.local_persons = live_persons;
+            })
+            .context("replay file: start_scene with start_instance_edits")?;
         self.sequence_preview = None;
         release_sounds(&mut self.world, Release::AllSounds);
         self.platform
@@ -650,6 +646,21 @@ impl Runtime {
             "recording": recording,
         }
     }
+}
+
+fn scene_file_of(start: &RecordedStart) -> Result<SceneFile> {
+    let text = start.scene.text.clone();
+    let (root, level) = match &text {
+        SceneText::InLevel(level) => (Json::Null, Some(level.clone())),
+        SceneText::InMemory(_) => (start.scene.read()?, None),
+    };
+    Ok(SceneFile {
+        path: start.scene_path.clone(),
+        text,
+        root,
+        stamp: None,
+        level,
+    })
 }
 
 fn find_changed_prefabs(world: &mut World, recorded_hashes: &Json) -> Vec<String> {

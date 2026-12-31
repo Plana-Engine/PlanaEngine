@@ -80,8 +80,7 @@ impl Runtime {
         let scene = match known {
             Some(scene) => scene.clone(),
             None => Rc::new(sections::time("replay.copy_scene", || {
-                self.scene_with_edits(&self.scene.edits)
-                    .map(KeptScene::from)
+                self.keep_open_scene()
             })?),
         };
         Ok(Keyframe {
@@ -277,8 +276,8 @@ impl Runtime {
 
     /// A rewind goes back to a world without the edits made after `from`, but the open scene keeps them.
     fn put_later_edits_into_world(&mut self, from: &KeptScene) -> Result<()> {
-        let now = self.scene_with_edits(&self.scene.edits)?;
-        if now.scene.to_canonical_text() == from.text
+        let now = self.keep_open_scene()?;
+        if now.text.is_same(&from.text)
             && now.instance_edits.to_json() == from.instance_edits.to_json()
         {
             return Ok(());
@@ -287,8 +286,8 @@ impl Runtime {
         if let Some(recording) = &mut self.recorder.recording {
             recording.note_unreplayable("scene_edit");
         }
-        let before = self.make_scratch_world(&from.read(), &from.instance_edits)?;
-        let after = self.make_scratch_world(&now.scene, &now.instance_edits)?;
+        let before = self.make_scratch_world(&from.read()?, &from.instance_edits)?;
+        let after = self.make_scratch_world(&now.read()?, &now.instance_edits)?;
         self.with_whole_level(|runtime| {
             let world = &mut runtime.world;
             for moved in apply_world_difference(world, &before, &after)? {

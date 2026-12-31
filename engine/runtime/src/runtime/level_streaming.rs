@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use log::{info, warn};
 use plana_ai::navigation::navigation_state::NavigationState;
@@ -12,6 +12,7 @@ use plana_core::background;
 use plana_core::json::Json;
 use plana_core::sections;
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_physics::physics_world::{MeshShape, PhysicsWorld};
 use plana_platform::disk::path_text;
 use plana_render_extract::FrameRequest;
@@ -25,6 +26,7 @@ use super::frame::FrameSpan;
 use crate::asset_cooking::{CookProcess, find_cooker};
 use crate::config::GAME_MANIFEST;
 use crate::far_view::mesh_of;
+use crate::level_file::{Comparison, LevelWriting, ParkedUnit, UnitFile};
 use crate::scene_assets::SceneAssets;
 use crate::streaming::{DividedLevel, UnitNeed, UnitNeeds, find_navigation_area};
 
@@ -36,6 +38,29 @@ struct LoadedUnit {
     assets: SceneAssets,
     /// Made once the assets are there.
     shapes: Option<Vec<Arc<MeshShape>>>,
+    /// Read ahead while the unit is parked, for whoever brings it in.
+    values: Option<UnitValues>,
+}
+
+/// Empty until they are read. The inner one is `None` when the disk failed.
+type UnitValues = Arc<OnceLock<Option<Arc<ParkedEntities>>>>;
+
+fn read_values(file: Arc<UnitFile>) -> UnitValues {
+    let values = UnitValues::default();
+    let read = values.clone();
+    background::spawn("level.read", move || {
+        let _ = read.set(file.read());
+    });
+    values
+}
+
+/// What the background does with the file of the level.
+#[derive(Default)]
+pub(super) struct LevelFileWork {
+    pub writing: Option<LevelWriting>,
+    /// All of the level, by their places in the file that is written.
+    pub entities: Vec<(EntityId, Uuid)>,
+    comparing: Vec<Comparison>,
 }
 
 impl UnitAssets {
@@ -51,7 +76,7 @@ impl UnitAssets {
 #[derive(Default)]
 pub(super) struct FarViewWork {
     /// The keys of all meshes of the level when they were last ordered.
-    ordered: Vec<String>,
+    pub ordered: Vec<String>,
     cooking: Option<CookProcess>,
     /// Those that the last picture had or prepared.
     meshes: FxHashSet<StringId>,
@@ -84,7 +109,10 @@ impl Runtime {
     }
 
     /// The level out of the world, to change both.
-    fn change_level<R>(&mut self, change: impl FnOnce(&mut DividedLevel, &mut World) -> R) -> R {
+    pub(super) fn change_level<R>(
+        &mut self,
+        change: impl FnOnce(&mut DividedLevel, &mut World) -> R,
+    ) -> R {
         let level = self.world.resource_mut::<DividedLevel>();
         let mut level = std::mem::take(level.expect("the world was made with it"));
         let changed = change(&mut level, &mut self.world);
@@ -98,6 +126,10 @@ impl Runtime {
 
     /// Until the first tick is played the level can still be edited, so it is divided once more then.
     pub(super) fn divide_level(&mut self) {
+        if let Some(file) = self.scene.level.clone() {
+            self.begin_level_from_file(&file);
+            return;
+        }
         self.world.sync_transforms();
         let scene = self.scene.path_or_empty();
         let (level, mut order) = DividedLevel::divide(&mut self.world, &self.assets, scene);
@@ -212,7 +244,15 @@ impl Runtime {
             self.divide_level();
         }
         if !self.divided_level().is_whole() {
-            let change = self.change_level(|level, world| level.follow_viewers(world, play_began));
+            let mut change = if play_began {
+                self.let_go_of_what_files_have();
+                self.change_level(DividedLevel::follow_viewers)
+            } else {
+                self.change_level(DividedLevel::park_everything);
+                self.write_level_file();
+                self.change_level(DividedLevel::begin_play)
+            };
+            self.level_files.comparing.append(&mut change.to_compare);
             let origin = self.divided_level().navigation_origin();
             let area = find_navigation_area(&self.world, origin.unwrap_or_default(), play_began);
             if let (Some(area), Some(navigation)) =
@@ -224,6 +264,34 @@ impl Runtime {
         }
     }
 
+    /// Whoever parked them has compared them in the background by now.
+    fn let_go_of_what_files_have(&mut self) {
+        let is_written = self
+            .level_files
+            .writing
+            .as_ref()
+            .map(LevelWriting::take_result);
+        match is_written.flatten() {
+            Some(true) => self.take_level_file(),
+            Some(false) => self.level_files.writing = None,
+            None => {}
+        }
+        let comparing = std::mem::take(&mut self.level_files.comparing).into_iter();
+        let (done, comparing) = comparing.partition(Comparison::is_done);
+        self.level_files.comparing = comparing;
+        let units = self.loading.units.0.len();
+        for comparison in &done {
+            let values = self.change_level(|level, _| level.take_comparison(comparison));
+            // They may be needed again soon.
+            if comparison.unit < units
+                && let Some(loaded) = &mut self.loading.units.0[comparison.unit]
+                && let Some(values) = values
+            {
+                loaded.values = Some(Arc::new(OnceLock::from(Some(values))));
+            }
+        }
+    }
+
     pub(super) fn list_level_entities(&self) -> FxHashSet<EntityId> {
         self.divided_level().list_entities(&self.world)
     }
@@ -232,7 +300,8 @@ impl Runtime {
     pub(super) fn list_parked_entities(&self) -> Vec<Json> {
         let parked = self.divided_level().parked();
         parked
-            .flat_map(|parked| self.world.parked_to_json(parked))
+            .filter_map(ParkedUnit::read)
+            .flat_map(|parked| self.world.parked_to_json(&parked))
             .collect()
     }
 
@@ -243,14 +312,16 @@ impl Runtime {
 
     pub(super) fn with_level_where<R>(
         &mut self,
-        is_wanted: impl Fn(&World, &ParkedEntities) -> bool,
+        is_wanted: impl Fn(&World, &ParkedUnit) -> bool,
         act: impl FnOnce(&mut Self) -> R,
     ) -> R {
+        self.open_whole_level();
         let generation = self.scene.generation;
         let units = self.change_level(|level, world| level.bring_in_where(world, is_wanted));
         let done = act(self);
         if !units.is_empty() && self.scene.generation == generation {
-            self.change_level(|level, world| level.park_again(world, units));
+            let mut parked = self.change_level(|level, world| level.park_again(world, units));
+            self.level_files.comparing.append(&mut parked);
         }
         done
     }
@@ -261,14 +332,14 @@ impl Runtime {
             return true;
         }
         let play_began = self.has_play_begun_in_scene();
-        let needs =
-            self.divided_level()
-                .list_needs(&self.world, play_began, self.is_in_multiplayer_game());
+        let level = self.divided_level();
+        let needs = level.list_needs(&self.world, play_began, self.is_in_multiplayer_game());
+        let files = level.files_of_parked();
         let units = &mut self.loading.units.0;
         units.resize_with(needs.len().max(units.len()), || None);
         let mut is_ready = true;
         let mut has_unloaded = false;
-        for (loaded, need) in units.iter_mut().zip(needs) {
+        for ((loaded, need), file) in units.iter_mut().zip(needs).zip(files) {
             let (needs, is_needed_now) = match need {
                 UnitNeed::Now(needs) => (Some(needs), true),
                 UnitNeed::Soon(needs) => (Some(needs), false),
@@ -284,11 +355,19 @@ impl Runtime {
                 *loaded = Some(LoadedUnit {
                     assets,
                     shapes: None,
+                    values: None,
                 });
             }
             let Some(loaded) = loaded else {
                 continue;
             };
+            match file {
+                None => loaded.values = None,
+                Some(file) => {
+                    let values = loaded.values.get_or_insert_with(|| read_values(file));
+                    is_ready &= values.get().is_some() || !is_needed_now;
+                }
+            }
             let is_loaded = loaded.assets.update();
             is_ready &= is_loaded || !is_needed_now;
             if let (true, None, Some(needs)) = (is_loaded, &loaded.shapes, needs) {

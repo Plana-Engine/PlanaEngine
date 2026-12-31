@@ -28,6 +28,7 @@ use plana_world::world::World;
 use super::Runtime;
 use super::particle_edits::is_effect_file;
 use super::scenes::SceneFile;
+use crate::recording::SceneText;
 
 /// What a save wrote besides the scene file, and could not write.
 #[derive(Default)]
@@ -429,7 +430,7 @@ impl Runtime {
     fn reread_open_scene_text(&mut self) {
         let path = self.scene.path_or_empty().to_owned();
         match self.read_scene_text(&path) {
-            Ok(text) => self.scene.text = text,
+            Ok(text) => self.scene.text = text.into(),
             Err(error) => warn!(
                 "'{path}' cannot be read back after it was saved: {}",
                 error.message
@@ -550,7 +551,8 @@ impl Runtime {
             warn_about_hidden_changes(&old_root, &new_root, &self.scene.edits);
         }
         self.reapply_instance_edits(&next.instance_edits)?;
-        if std::mem::replace(&mut self.scene.text, text.clone()) != text {
+        let text = SceneText::from(text);
+        if !std::mem::replace(&mut self.scene.text, text.clone()).is_same(&text) {
             self.scene.edits.note_files_written();
         }
         self.warn_about_missing_game();

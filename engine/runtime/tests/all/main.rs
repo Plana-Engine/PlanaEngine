@@ -16,6 +16,7 @@ mod graphics;
 mod hits;
 mod input_log;
 mod interpolation;
+mod level_files;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;

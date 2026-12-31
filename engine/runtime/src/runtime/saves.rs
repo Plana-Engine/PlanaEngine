@@ -12,10 +12,11 @@ use plana_gameplay::save_game::{
     SaveSlotsUpdateRequest, Saved, save_game_from_json, save_game_to_json, save_slot_path,
     slot_of_save_file,
 };
-use plana_world::world::{ParkedEntities, World};
+use plana_world::world::World;
 
 use super::Runtime;
 use super::tick::TickEndRequests;
+use crate::level_file::ParkedUnit;
 use crate::recording::OutsideChange;
 
 pub(super) struct SaveResult {
@@ -62,8 +63,7 @@ impl Runtime {
                 // Saving would replace the very file the game asked to continue from.
                 Err(Error::refused("this tick also loads the slot"))
             } else {
-                let is_saved =
-                    |world: &World, parked: &ParkedEntities| world.are_any_with::<Saved>(parked);
+                let is_saved = |world: &World, unit: &ParkedUnit| unit.may_have::<Saved>(world);
                 self.with_level_where(is_saved, |runtime| runtime.write_save(slot))
             };
             results.push(SaveResult {

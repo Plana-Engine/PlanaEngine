@@ -1,6 +1,8 @@
 //! A play as a file (`.replay.json`): what the world was made from, and everything that came in from outside since.
 
+use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
@@ -17,6 +19,7 @@ use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 
 use crate::input_log::{InputLog, OtherPlayersLog};
+use crate::level_file::LevelFile;
 
 const SCHEMA_VERSION: u64 = 6;
 
@@ -26,27 +29,69 @@ pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
     low: 0x8E61_D3A4_F05B_2C97,
 });
 
+/// The text of a scene with all its entities: in memory, or in the file of the level that the play began from.
+#[derive(Clone)]
+pub(crate) enum SceneText {
+    InMemory(Arc<String>),
+    InLevel(Rc<LevelFile>),
+}
+
+impl SceneText {
+    pub fn read(&self) -> Result<Arc<String>> {
+        match self {
+            Self::InMemory(text) => Ok(text.clone()),
+            Self::InLevel(level) => level.read_scene_text().map(Arc::new),
+        }
+    }
+}
+impl SceneText {
+    pub fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::InMemory(a), Self::InMemory(b)) => a == b,
+            (Self::InLevel(a), Self::InLevel(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+impl Default for SceneText {
+    fn default() -> Self {
+        Self::InMemory(Arc::default())
+    }
+}
+impl From<String> for SceneText {
+    fn from(mut text: String) -> Self {
+        text.shrink_to_fit();
+        Self::InMemory(Arc::new(text))
+    }
+}
+impl fmt::Debug for SceneText {
+    fn fmt(&self, form: &mut fmt::Formatter) -> fmt::Result {
+        form.write_str(match self {
+            Self::InMemory(_) => "the text of a scene",
+            Self::InLevel(_) => "the text of a scene in its level file",
+        })
+    }
+}
+
 /// A scene that is kept for as long as the play goes on: the text of a large one takes a fraction of the memory.
 #[derive(Clone, Debug)]
 pub struct KeptScene {
-    pub text: String,
+    pub(crate) text: SceneText,
     pub instance_edits: SceneEditSet,
 }
 
 impl From<EditedScene> for KeptScene {
     fn from(edited: EditedScene) -> Self {
-        let mut text = edited.scene.to_canonical_text();
-        text.shrink_to_fit();
         Self {
-            text,
+            text: edited.scene.to_canonical_text().into(),
             instance_edits: edited.instance_edits,
         }
     }
 }
 
 impl KeptScene {
-    pub fn read(&self) -> Json {
-        Json::parse(self.text.as_bytes()).expect("it was written from JSON")
+    pub fn read(&self) -> Result<Json> {
+        Json::parse(self.text.read()?.as_bytes())
     }
 }
 
@@ -197,7 +242,7 @@ impl RecordedStart {
             scene_ticks: reader.get_or_default("start_scene_ticks")?,
             scene_path: Some(scene_path).filter(|path| !path.is_empty()),
             scene: Rc::new(KeptScene {
-                text: object(reader, "start_scene")?.to_canonical_text(),
+                text: object(reader, "start_scene")?.to_canonical_text().into(),
                 instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
                     .map_err(|error| reader.error("start_instance_edits", error))?,
             }),
@@ -223,13 +268,13 @@ impl RecordedStart {
 }
 
 impl PlayRecording {
-    pub fn to_json(&self) -> Json {
+    pub fn to_json(&self) -> Result<Json> {
         let start = &self.start;
         let replayed = self.replayed_changes.iter();
         let mut root = json_object! {
             "schema_version": SCHEMA_VERSION,
             "scene_path": start.scene_path.as_deref().unwrap_or_default(),
-            "start_scene": start.scene.read(),
+            "start_scene": start.scene.read()?,
             "start_instance_edits": start.scene.instance_edits.to_json(),
             "start_save": start.save.clone().unwrap_or(Json::Null),
             "start_ui_screens": start.ui_screens.clone(),
@@ -259,7 +304,7 @@ impl PlayRecording {
         if self.ticks.is_full() {
             root.set("truncated", true);
         }
-        root
+        Ok(root)
     }
 
     pub fn from_json(root: &Json) -> Result<Self> {

@@ -151,6 +151,18 @@ impl Entities {
         (0..).zip(&self.slots).filter_map(living).collect()
     }
 
+    /// Every entity in the world or out of it, by index.
+    pub fn all_with_parked(&self) -> Vec<EntityId> {
+        let slots = self.slots.iter().enumerate();
+        let known = slots.filter(|(_, slot)| slot.uuid.is_some());
+        known.map(|(index, _)| self.at(index)).collect()
+    }
+    /// In the world or out of it.
+    pub fn uuid_with_parked(&self, entity: EntityId) -> Option<Uuid> {
+        let slot = self.slots.get(entity.index as usize)?;
+        slot.uuid.filter(|_| slot.generation == entity.generation)
+    }
+
     pub(crate) fn count_visits(&self, count: usize) {
         self.visited.set(self.visited.get() + count as u64);
     }
