@@ -43,9 +43,10 @@ const MAX_UNREPLAYABLE_CHANGES: usize = 64;
 /// One cause often changes many fields.
 const MAX_NAMED_DIFFERENCES: usize = 10;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
-/// Past this many every other one is dropped and the spacing doubles, so a long play keeps a bounded count.
-const MAX_KEYFRAMES: usize = 32;
 const KEYFRAME_EVERY_SEC: f64 = 2.0;
+/// Two keyframes are at most this part of their age apart: each costs tens of MB in a large level, and people mostly
+/// go back a little. An hour of play keeps about 20.
+const MAX_GAP_PER_AGE: f64 = 0.5;
 
 pub(super) struct Keyframe {
     /// How many ticks and changes of the recording came before it.
@@ -66,44 +67,34 @@ pub(super) struct Keyframe {
     particles_gone_at_sec: f64,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Keyframes {
     kept: Vec<Rc<Keyframe>>,
     /// No longer kept. They go one a tick, as freeing many at once would make a frame late.
     dropped: Vec<Rc<Keyframe>>,
-    every_sec: f64,
-}
-
-impl Default for Keyframes {
-    fn default() -> Self {
-        Self {
-            kept: Vec::new(),
-            dropped: Vec::new(),
-            every_sec: KEYFRAME_EVERY_SEC,
-        }
-    }
 }
 
 impl Keyframes {
     fn is_due(&self, time_sec: f64) -> bool {
         let last_sec = self.kept.last().map_or(0.0, |last| last.time_sec);
-        time_sec >= last_sec + self.every_sec
+        time_sec >= last_sec + KEYFRAME_EVERY_SEC
     }
     fn add(&mut self, keyframe: Keyframe) {
         self.kept.push(Rc::new(keyframe));
-        if self.kept.len() > MAX_KEYFRAMES {
-            for (index, keyframe) in std::mem::take(&mut self.kept).into_iter().enumerate() {
-                let kept = index % 2 == 1;
-                let place = if kept {
-                    &mut self.kept
-                } else {
-                    &mut self.dropped
-                };
-                place.push(keyframe);
-            }
-            self.every_sec *= 2.0;
+        while let Some(index) = find_spare(&self.kept, |keyframe| keyframe.time_sec) {
+            self.dropped.push(self.kept.remove(index));
         }
     }
+}
+
+/// One whose neighbours are close enough for their age without it.
+fn find_spare<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> Option<usize> {
+    let now_sec = time_sec(kept.last()?);
+    let is_spare = |around: &[T]| {
+        let (before_sec, after_sec) = (time_sec(&around[0]), time_sec(&around[2]));
+        after_sec - before_sec <= (now_sec - before_sec) * MAX_GAP_PER_AGE
+    };
+    kept.windows(3).position(is_spare).map(|index| index + 1)
 }
 
 struct Recording {
@@ -684,4 +675,28 @@ fn find_changed_prefabs(world: &mut World, recorded_hashes: &Json) -> Vec<String
         .iter()
         .filter_map(changed)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_play_keeps_few_keyframes_and_the_newest_ones_close_together() {
+        let mut kept: Vec<f64> = Vec::new();
+        let mut now_sec = 0.0;
+        while now_sec < MAX_RECORDING_SEC {
+            now_sec += KEYFRAME_EVERY_SEC;
+            kept.push(now_sec);
+            while let Some(index) = find_spare(&kept, |sec| *sec) {
+                kept.remove(index);
+            }
+            assert!(kept.len() <= 24, "{kept:?}");
+            assert_eq!(kept[0], KEYFRAME_EVERY_SEC);
+            for pair in kept.windows(2) {
+                let gap = (now_sec - pair[0]) * MAX_GAP_PER_AGE;
+                assert!(pair[1] - pair[0] <= gap.max(KEYFRAME_EVERY_SEC), "{kept:?}");
+            }
+        }
+    }
 }
