@@ -42,7 +42,6 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::particle_edits::EFFECT_SUFFIX;
-use crate::config::GAME_MANIFEST;
 use crate::game_build::has_own_code;
 use crate::sequences::format::SequenceDescription;
 use crate::vector_images::VectorImageReader;
@@ -362,7 +361,8 @@ impl Runtime {
             let mut trial = load_beside(&self.world, root)?;
             check_scene(&self.world, &*self.files, &trial)?;
             // Elsewhere they are cooked when the scene is played.
-            let is_package = self.files.find_loose_file(GAME_MANIFEST).is_none();
+            let is_package =
+                path.starts_with("game://") && self.files.find_loose_file(path).is_none();
             let missing = self.count_missing_far_meshes(&mut trial, path);
             if is_package && missing > 0 {
                 bail!("{missing} meshes of its far view are not cooked");
