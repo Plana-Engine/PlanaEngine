@@ -35,6 +35,8 @@ pub(crate) const MAX_TILES: usize = 1 << 16;
 const MAX_QUERY_NODES: usize = 65_535;
 /// A polygon at the edge of its tile is a node of its own for each side a way comes from.
 const NODES_PER_POLYGON: usize = 2;
+/// Enough for most ways. A search writes over all that it may use before it begins, which takes longer than a short way.
+const FEW_NODES: usize = 2048;
 const STRAIGHT_CORNER_TOLERANCE_M: f32 = 0.001;
 
 /// A box that blocks walking.
@@ -672,29 +674,31 @@ impl NavigationMesh {
         (self.polygon_count * NODES_PER_POLYGON).clamp(1, MAX_QUERY_NODES)
     }
     fn new_query(&self) -> Option<NavMeshQuery<'_>> {
-        NavMeshQuery::new(&self.mesh, self.most_nodes()).ok()
+        self.new_query_with(self.most_nodes().min(FEW_NODES))
+    }
+    fn new_query_with(&self, nodes: usize) -> Option<NavMeshQuery<'_>> {
+        NavMeshQuery::new(&self.mesh, nodes).ok()
     }
 
-    fn connect(
-        &self,
-        mut query: NavMeshQuery,
+    fn connect<'a>(
+        &'a self,
+        mut query: NavMeshQuery<'a>,
         (start, start_point): OnMesh,
         (end, mut end_point): OnMesh,
         (way_end, heights): (WayEnd, Heights),
     ) -> Option<Vec<Vec3>> {
         let nodes = self.most_nodes();
         let mut corridor = Vec::new();
-        let status = query
-            .find_path(
-                start,
-                end,
-                &start_point,
-                &end_point,
-                &DefaultFilter::default(),
-                &mut corridor,
-                nodes,
-            )
-            .ok()?;
+        let mut search = |query: &mut NavMeshQuery| {
+            let filter = DefaultFilter::default();
+            let (from, to) = (&start_point, &end_point);
+            query.find_path(start, end, from, to, &filter, &mut corridor, nodes)
+        };
+        let mut status = search(&mut query).ok()?;
+        if nodes > FEW_NODES && status.has_detail(Status::OUT_OF_NODES) {
+            query = self.new_query_with(nodes)?;
+            status = search(&mut query).ok()?;
+        }
         let &last = corridor.last()?;
         if last != end {
             if status.has_detail(Status::OUT_OF_NODES) {
