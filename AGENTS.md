@@ -85,10 +85,8 @@ Hold every change against these; cite rules by slug.
   A JSON key is the field name, `half_extents_m`; names of types and enum values stay as in code, `Transform`, `Capsule` (`json-keys-from-names`).
   Default values are left out; a rename or removal adds a step to `tools/cli/src/old_content.rs`, which converts the files of games made before it (`old-content-converted`).
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
-  Follow [the doors example](samples/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
-  [The showcase README](samples/showcase/README.md) lists which level's code shows which feature.
+  Take what a system needs as `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
 - Screens: rules and what is remembered are systems and resources; what a screen shows is a `#[derive(ViewModel)]` made by a function that only reads; what the player asks for is a `#[derive(UiActions)]` enum.
-  Follow [the bag](samples/showcase/src/ui_showcase/bag.rs).
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
   `plana_core::logging::capture` gives a test the lines.
 - Threads: `rayon`; work that no frame waits for goes through `plana_core::background::spawn`, not `rayon::spawn`.
