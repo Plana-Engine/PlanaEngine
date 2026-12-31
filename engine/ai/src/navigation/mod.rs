@@ -8,6 +8,7 @@ pub mod navigation_mesh;
 pub mod navigation_state;
 mod tiles;
 
+use plana_world::components::GlobalOutOfSight;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage::{Physics, PostPhysics, PrePhysics};
 use plana_world::system::{ScopeOrder, WhilePaused};
@@ -42,5 +43,6 @@ pub fn add_navigation(world: &mut World, systems: &mut Scheduler) {
         .writes_only_with::<NavigationAgent>(ScopeOrder::BeforeOthers);
     systems
         .add(PrePhysics, walk_out_of_sight)
-        .after(follow_paths);
+        .after(follow_paths)
+        .writes_only_with::<GlobalOutOfSight>(ScopeOrder::BeforeOthers);
 }
