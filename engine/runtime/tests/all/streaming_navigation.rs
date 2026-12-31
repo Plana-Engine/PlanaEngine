@@ -124,6 +124,30 @@ fn someone_far_away_walks_on_around_a_wall_that_is_out_of_the_world() {
 }
 
 #[test]
+fn someone_far_away_knows_that_there_is_no_way_into_a_closed_yard() {
+    let wall = |index: usize, x: f64, z: f64, half: [f64; 3]| {
+        let half = Json::from(half.map(Json::from).to_vec());
+        let components = json_object! {
+            "Transform": at(x, 2.0, z), "Collider": json_object! { "half_extents_m": half },
+        };
+        entity(uuid(OTHER, 3 + index), &format!("Wall {index}"), components)
+    };
+    let walls = vec![
+        wall(0, -4.0, -930.0, [0.5, 2.0, 4.5]),
+        wall(1, 4.0, -930.0, [0.5, 2.0, 4.5]),
+        wall(2, 0.0, -934.0, [4.5, 2.0, 0.5]),
+        wall(3, 0.0, -926.0, [4.5, 2.0, 0.5]),
+    ];
+    let mut play = play_errand_between((0.0, -900.0), (0.0, -930.0), walls);
+    play.frames(300);
+    let (position, agent) = courier(&play);
+    assert_eq!(agent.status, NavigationAgentStatus::Unreachable);
+    assert!((position.z + 900.0).abs() < 0.1, "{position:?}");
+    // Otherwise it looks for its way again in every tick.
+    assert!(agent.follows_ground);
+}
+
+#[test]
 fn someone_whom_nobody_is_near_to_walks_a_long_way_through_the_town() {
     // The hero stands still, at 0 m.
     let mut play = play_errand_between(

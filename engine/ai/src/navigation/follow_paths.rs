@@ -262,6 +262,7 @@ fn steer(
             .map(|&corner| agent.progress_from_m - ground_offset(step.position, corner).length());
         let has_mesh = !navigation.may_get_ground_at(step.position);
         let has_way = (agent.next_corner as usize) < agent.corners.len();
+        agent.follows_ground = step.is_out_of_sight;
         if has_mesh {
             find_way(agent, navigation, mesh, step);
             agent.next_corner = 1;
@@ -278,7 +279,6 @@ fn steer(
             agent.start_anew();
             return stop(agent, input, NavigationAgentStatus::Moving);
         }
-        agent.follows_ground = step.is_out_of_sight;
     }
     let offset = loop {
         let next = agent.next_corner as usize;

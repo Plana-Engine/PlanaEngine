@@ -195,20 +195,27 @@ fn a_path_goes_around_a_wall_through_the_gap_at_its_end() {
 }
 
 /// 180 m with a pillar every 6 m and a wall across it that leaves a gap at its far end.
-#[test]
-fn a_way_around_a_long_wall_among_many_pillars_is_found() {
+fn pillars_and_wall(gap_m: f32) -> NavigationMesh {
     const HALF_M: f32 = 90.0;
     let mut level = boxes(&[
         ([-HALF_M, -0.2, -HALF_M], [HALF_M, 0.0, HALF_M]),
-        ([-0.25, 0.0, -HALF_M], [0.25, 3.0, HALF_M - 4.0]),
+        ([-0.25, 0.0, -HALF_M], [0.25, 3.0, HALF_M - gap_m]),
     ]);
     let places = || (0..30_u8).map(|index| f32::from(index) * 6.0 - HALF_M + 3.0);
     for (x, z) in places().flat_map(|x| places().map(move |z| (x, z))) {
         add_box(&mut level, [x - 1.0, 0.0, z - 1.0], [x + 1.0, 3.0, z + 1.0]);
     }
-    let mesh = build(&level);
+    build(&level)
+}
+
+#[test]
+fn a_way_around_a_long_wall_among_many_pillars_is_found_only_when_it_has_a_gap() {
     let (from, to) = (Vec3::new(-1.0, 0.0, -84.0), Vec3::new(1.0, 0.0, -84.0));
-    assert!(has_way(&mesh, from, to));
+    let mesh = pillars_and_wall(4.0);
+    assert!(has_way(&mesh, from, to) && has_way(&mesh, to, from));
+    let mesh = pillars_and_wall(0.0);
+    assert!(!has_way(&mesh, from, to) && !has_way(&mesh, to, from));
+    assert!(has_way(&mesh, from, Vec3::new(-84.0, 0.0, 84.0)));
 }
 
 #[test]

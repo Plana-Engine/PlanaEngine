@@ -9,8 +9,8 @@ use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use log::warn;
 use navmesh_rs::detour::{
-    DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef, STRAIGHTPATH_ALL_CROSSINGS,
-    Status,
+    DefaultFilter, NULL_LINK, NavMesh, NavMeshParams, NavMeshQuery, PolyRef,
+    STRAIGHTPATH_ALL_CROSSINGS, Status,
 };
 use plana_core::angle::Degrees;
 use plana_core::bail;
@@ -233,6 +233,70 @@ pub struct NavigationMesh {
     mesh: NavMesh,
     tile_count: usize,
     polygon_count: usize,
+    islands: OnceLock<Islands>,
+}
+
+/// Which polygons are joined by any way at all.
+#[derive(Debug)]
+struct Islands {
+    first_of_tile: Vec<u32>,
+    of_polygon: Vec<u32>,
+}
+
+impl Islands {
+    fn of(mesh: &NavMesh) -> Self {
+        let mut count = 0;
+        let first_of_tile = (0..mesh.max_tiles() as usize).map(|index| {
+            let first = count;
+            count += mesh.tile(index).map_or(0, |tile| tile.polys.len() as u32);
+            first
+        });
+        let mut islands = Self {
+            first_of_tile: first_of_tile.collect(),
+            of_polygon: Vec::new(),
+        };
+        islands.of_polygon = (0..count).collect();
+        for (index, &first) in islands.first_of_tile.clone().iter().enumerate() {
+            let Some(tile) = mesh.tile(index) else {
+                continue;
+            };
+            for (polygon, from) in tile.polys.iter().zip(first..) {
+                let mut next = polygon.first_link;
+                while next != NULL_LINK {
+                    let link = &tile.links[next as usize];
+                    next = link.next;
+                    let from = islands.island_of(from);
+                    let to = islands.island_of(islands.index_of(mesh, link.r#ref));
+                    islands.of_polygon[from.max(to) as usize] = from.min(to);
+                }
+            }
+        }
+        for polygon in 0..count {
+            // The first polygon of an island comes before the others.
+            let island = islands.of_polygon[polygon as usize];
+            islands.of_polygon[polygon as usize] = islands.of_polygon[island as usize];
+        }
+        islands
+    }
+
+    fn index_of(&self, mesh: &NavMesh, polygon: PolyRef) -> u32 {
+        let (_, tile, polygon) = mesh.decode_poly_id(polygon);
+        self.first_of_tile[tile as usize] + polygon
+    }
+
+    fn island_of(&mut self, mut polygon: u32) -> u32 {
+        while self.of_polygon[polygon as usize] != polygon {
+            let nearer = self.of_polygon[self.of_polygon[polygon as usize] as usize];
+            self.of_polygon[polygon as usize] = nearer;
+            polygon = nearer;
+        }
+        polygon
+    }
+
+    fn are_joined(&self, mesh: &NavMesh, a: PolyRef, b: PolyRef) -> bool {
+        let island = |polygon| self.of_polygon[self.index_of(mesh, polygon) as usize];
+        island(a) == island(b)
+    }
 }
 
 pub(crate) fn internal(what: &str) -> impl Fn(navmesh_rs::Error) -> Error {
@@ -541,6 +605,7 @@ impl NavigationMesh {
         }
         let polygons = active.iter().map(|tile| tile.polygon_count as usize);
         Ok(Self {
+            islands: OnceLock::new(),
             tile_count: active.len(),
             polygon_count: polygons.sum(),
             mesh,
@@ -550,6 +615,14 @@ impl NavigationMesh {
 
     pub(crate) fn parts(&self) -> &Arc<MeshParts> {
         &self.parts
+    }
+
+    /// Made ahead beside the game, so that no tick has to.
+    pub(crate) fn find_islands(&self) {
+        self.islands();
+    }
+    fn islands(&self) -> &Islands {
+        self.islands.get_or_init(|| Islands::of(&self.mesh))
     }
 
     pub fn has_obstacles(&self, boxes: &[ObstacleBox]) -> bool {
@@ -696,6 +769,10 @@ impl NavigationMesh {
         };
         let mut status = search(&mut query).ok()?;
         if nodes > FEW_NODES && status.has_detail(Status::OUT_OF_NODES) {
+            // A search for a way that does not exist would look at all that can be reached.
+            if way_end == WayEnd::Exact && !self.islands().are_joined(&self.mesh, start, end) {
+                return None;
+            }
             query = self.new_query_with(nodes)?;
             status = search(&mut query).ok()?;
         }
