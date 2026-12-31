@@ -35,6 +35,7 @@ pub(crate) struct Footing {
     pub step_down_m: Real,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Slider<'a> {
     pub bodies: QueryPipeline<'a>,
     pub capsule: Capsule,
@@ -43,6 +44,12 @@ pub(crate) struct Slider<'a> {
 }
 
 impl Slider<'_> {
+    fn without_loose_bodies(&self) -> Self {
+        let mut fixed = *self;
+        fixed.bodies.filter.flags |= QueryFilterFlags::EXCLUDE_DYNAMIC;
+        fixed
+    }
+
     /// How far the capsule gets from there.
     pub fn slide(
         &self,
@@ -53,10 +60,13 @@ impl Slider<'_> {
     ) -> Vector {
         const MAX_HITS: usize = 8;
         let is_still = displacement.length() <= STANDS_STILL_M;
-        let (displacement, climbs) = if is_still {
-            (self.leave_overlaps(start), None)
+        // A loose body in the way out would hold it in the wall for good; `meet_bodies` moves that one aside.
+        let (way, displacement, climbs) = if is_still {
+            let fixed = self.without_loose_bodies();
+            let displacement = fixed.leave_overlaps(start);
+            (fixed, displacement, None)
         } else {
-            (displacement, footing)
+            (*self, displacement, footing)
         };
         let max_hits = if displacement.length() <= STANDS_STILL_M {
             0
@@ -69,7 +79,7 @@ impl Slider<'_> {
         // All of them together, or it would turn from the one into the other where two meet.
         let mut touched = Vec::new();
         for _ in 0..max_hits {
-            let Some((collider, hit)) = self.cast(place, rest) else {
+            let Some((collider, hit)) = way.cast(place, rest) else {
                 place += rest;
                 break;
             };
@@ -189,7 +199,7 @@ impl Slider<'_> {
         Some((collider, hit))
     }
 
-    /// The way out of what moved into it while it stood, except for dynamic bodies, which `meet_bodies` handles.
+    /// The way out of what moved into it while it stood.
     /// Rapier's controller finds it when it has no way to go.
     fn leave_overlaps(&self, place: Vector) -> Vector {
         let controller = KinematicCharacterController {
@@ -198,10 +208,14 @@ impl Slider<'_> {
             ..KinematicCharacterController::default()
         };
         let place = Pose::from_translation(place);
-        let mut bodies = self.bodies;
-        bodies.filter.flags |= QueryFilterFlags::EXCLUDE_DYNAMIC;
-        let moved =
-            controller.move_shape(1.0, &bodies, &self.capsule, &place, Vector::ZERO, |_| ());
+        let moved = controller.move_shape(
+            1.0,
+            &self.bodies,
+            &self.capsule,
+            &place,
+            Vector::ZERO,
+            |_| (),
+        );
         moved.translation
     }
 }
