@@ -626,12 +626,21 @@ impl<T: Component> AnyPool for Pool<T> {
         T::MOVES_ENTITY.is_some_and(|is_moving| self.get(entity).is_some_and(is_moving))
     }
     fn take_out(&mut self, entities: &[EntityId]) -> Option<TakenValues> {
-        let mut taken = Vec::new();
+        let (mut taken, mut blocks) = (Vec::new(), Vec::new());
         for &entity in entities {
             if let Some((block, place)) = self.members.remove(entity) {
                 taken.push((entity, self.values[block].remove(place)));
+                blocks.push(block);
             }
         }
+        // Whoever crosses a large level would leave room behind in every block.
+        blocks.sort_unstable();
+        blocks.dedup();
+        for block in blocks {
+            self.values[block].shrink_to_fit();
+            self.members.generations[block].shrink_to_fit();
+        }
+        taken.shrink_to_fit();
         (!taken.is_empty()).then(|| Box::new(taken) as TakenValues)
     }
     fn put_back(&mut self, taken: &dyn Any) {
@@ -662,9 +671,45 @@ impl<T: Component> AnyPool for Pool<T> {
                     let values = taken_values::<T>(*taken).iter();
                     values.filter(|(entity, _)| is_picked(*entity)).cloned()
                 });
-                Box::new(picked.collect::<Vec<_>>())
+                let mut picked: Vec<_> = picked.collect();
+                picked.shrink_to_fit();
+                Box::new(picked)
             },
             default_json: || T::default().to_json(FieldFilter::Exact),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::components::Name;
+
+    #[test]
+    fn what_is_taken_out_leaves_no_room_behind() {
+        let mut pool = Pool::<Name>::default();
+        let entities = (0..BLOCK as u32).map(|index| EntityId {
+            index,
+            generation: NonZeroU32::MIN,
+        });
+        let entities: Vec<_> = entities.collect();
+        for &entity in &entities {
+            pool.insert(entity, Name::default());
+        }
+        let (stays, goes) = entities.split_at(1);
+        let taken = pool.take_out(goes).unwrap();
+        assert_eq!(pool.values[0].capacity(), 1);
+        assert_eq!(pool.members.generations[0].capacity(), 1);
+        assert!(pool.contains(stays[0]));
+
+        let one = |entity: EntityId| entity == goes[0];
+        let picked = (pool.file_form().pick)(&[(&*taken as &dyn Any, &one)]);
+        assert_eq!(
+            picked
+                .downcast_ref::<Vec<(EntityId, Name)>>()
+                .unwrap()
+                .capacity(),
+            1
+        );
     }
 }
