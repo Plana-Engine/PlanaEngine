@@ -59,7 +59,7 @@ impl PhysicsWorld {
         };
         body.pieces = Some(pieces.clone());
         if is_new {
-            background::spawn(move || {
+            background::spawn("physics.make_pieces", move || {
                 pieces.make(&assets);
             });
         }

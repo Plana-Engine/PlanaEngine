@@ -261,7 +261,7 @@ impl DrawnCover {
         self.growing = growing.clone();
         let (cover, place) = (self.made_from.clone(), self.place.clone());
         let pieces = self.pieces.clone();
-        background::spawn(move || {
+        background::spawn("extract.grow_ground_cover", move || {
             growing.get_or_init(|| place_on_pieces(&cover, &place, &pieces));
         });
     }

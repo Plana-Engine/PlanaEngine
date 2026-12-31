@@ -6,6 +6,7 @@ use log::warn;
 use plana_core::background::{self, FreedInBackground};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::WorldPosition;
+use plana_core::sections;
 use plana_world::{Resource, write_key};
 
 use super::cooked::CookedTiles;
@@ -288,8 +289,8 @@ impl NavigationState {
             rebuild.finish(mesh);
         };
         match haste {
-            Haste::GameWaits => rayon::spawn(work),
-            Haste::BesideTheGame => background::spawn(work),
+            Haste::GameWaits => rayon::spawn(|| sections::time("navigation.build", work)),
+            Haste::BesideTheGame => background::spawn("navigation.build", work),
         }
     }
 
@@ -309,7 +310,9 @@ impl NavigationState {
         let Some(rebuild) = self.rebuild.take() else {
             return;
         };
-        match rebuild.take() {
+        match sections::wait_for("navigation.wait_for_build", &["navigation.build"], || {
+            rebuild.take()
+        }) {
             Ok(mesh) => {
                 let is_same = self.origin == rebuild.origin
                     && self

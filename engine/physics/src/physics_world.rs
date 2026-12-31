@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,6 +11,7 @@ use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::sections;
 use plana_core::string_id::StringId;
+use plana_core::workers::WorkerPool;
 use plana_world::Resource;
 use plana_world::changes::{Changing, EntityBlock, SeenChanges};
 use plana_world::entity::EntityId;
@@ -19,7 +19,6 @@ use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
-use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::bodies::{Simulation, groups_of};
 use crate::breaking::Broken;
@@ -48,39 +47,21 @@ pub struct BodyBounds {
 
 /// Rapier hands work to every thread of a pool and waits for the last one, so that a single thread that the machine runs
 /// late holds up the whole step. Few threads are seldom late. How many there are never changes the result.
-static STEPPERS: LazyLock<Mutex<ThreadPool>> = LazyLock::new(|| {
-    let builder = ThreadPoolBuilder::new()
-        .thread_name(|index| format!("physics {index}"))
-        .num_threads((rayon::current_num_threads() / 4).clamp(2, 8));
-    Mutex::new(builder.build().expect("the threads of physics start"))
+static STEPPERS: LazyLock<Mutex<WorkerPool>> = LazyLock::new(|| {
+    let threads = (rayon::current_num_threads() / 4).clamp(2, 8);
+    Mutex::new(WorkerPool::new("physics", Some(threads)))
 });
 
 /// A step blocks a thread while it waits for work that it left to the pool: two worlds at once would wait forever, so the
 /// second one is stepped in the common pool.
 fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
+    const SOLVER: &str = "physics.step.solver";
     match STEPPERS.try_lock() {
-        Ok(steppers) => run_in(&steppers, || rapier.step_with_events(&(), contacts)),
-        Err(_) => rapier.step_with_events(&(), contacts),
+        Ok(steppers) => steppers.run(SOLVER, "physics.step_world", || {
+            rapier.step_with_events(&(), contacts);
+        }),
+        Err(_) => sections::time(SOLVER, || rapier.step_with_events(&(), contacts)),
     }
-}
-
-/// How long work in a pool takes before its threads are woken again.
-const WAKE_AGAIN_AFTER: Duration = Duration::from_millis(1);
-
-/// Runs work that blocks its thread until another thread of the pool did a part of it. Rayon may fail to wake a thread for
-/// a job that comes from within the pool, about once in a million times, and then nobody would ever do that part. A job
-/// from outside always wakes one.
-fn run_in(pool: &ThreadPool, work: impl FnOnce() + Send) {
-    let (done, is_done) = mpsc::channel::<()>();
-    pool.in_place_scope(|scope| {
-        scope.spawn(move |_| {
-            work();
-            drop(done);
-        });
-        while is_done.recv_timeout(WAKE_AGAIN_AFTER) == Err(RecvTimeoutError::Timeout) {
-            scope.spawn(|_| ());
-        }
-    });
 }
 
 /// What every body follows besides its own components.
@@ -241,9 +222,7 @@ impl PhysicsWorld {
         let simulation = &mut self.simulation;
         simulation.rapier.integration_parameters.dt = delta_sec.into();
         let contacts = ContactCollector::default();
-        sections::time("physics.step.solver", || {
-            step(&mut simulation.rapier, &contacts);
-        });
+        step(&mut simulation.rapier, &contacts);
         simulation.contacts = contacts.into_messages(&simulation.rapier, entities);
         simulation.steps += 1;
         simulation.age_parts(delta_sec);

@@ -72,7 +72,7 @@ fn make_shapes(
     let shapes: Vec<_> = shapes.collect();
     for shape in &shapes {
         let (shape, assets) = (shape.clone(), assets.clone());
-        background::spawn(move || shape.make(Some(&assets)));
+        background::spawn("physics.make_shape", move || shape.make(Some(&assets)));
     }
     shapes
 }

@@ -185,7 +185,7 @@ impl ContentBrowser {
             let has_engine_content = cx.layout.engine_content_shown;
             let seen = std::mem::take(&mut self.seen);
             let (sender, receiver) = channel();
-            background::spawn(move || {
+            background::spawn("editor.find_files", move || {
                 // Nobody waits for it any more when the Editor stopped.
                 _ = sender.send(find_files(&assets, &files, has_engine_content, seen));
             });

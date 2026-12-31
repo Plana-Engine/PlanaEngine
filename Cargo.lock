@@ -3424,11 +3424,13 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "glam 0.33.12",
+ "libc",
  "log",
  "plana_derive",
  "rayon",
  "rustc-hash 2.1.5",
  "strsim",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3732,6 +3734,7 @@ dependencies = [
  "plana_water",
  "plana_world",
  "rav1d",
+ "rayon",
  "resvg",
  "rustc-hash 2.1.5",
  "showcase",

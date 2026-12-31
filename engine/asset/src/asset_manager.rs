@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLo
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
-use rayon::{ThreadPool, ThreadPoolBuilder};
+use plana_core::workers::WorkerPool;
 
 use crate::animation::AnimationClip;
 use crate::cloth_folds::ClothFolds;
@@ -22,10 +22,8 @@ use crate::skeleton::Skeleton;
 use crate::texture::Texture;
 
 /// A frame that waits for work in the common pool would wait for a load there too.
-pub(crate) static LOADERS: LazyLock<ThreadPool> = LazyLock::new(|| {
-    let builder = ThreadPoolBuilder::new().thread_name(|index| format!("asset load {index}"));
-    builder.build().expect("the threads that load assets start")
-});
+pub(crate) static LOADERS: LazyLock<WorkerPool> =
+    LazyLock::new(|| WorkerPool::new("asset load", None));
 
 struct KnownAvatar {
     avatar: Arc<Avatar>,
@@ -279,7 +277,7 @@ impl AssetManager {
             table.find_or_add(key, &cooked_path, &self.files, &self.counts)
         };
         if let Some(slot) = new {
-            LOADERS.spawn(move || slot.load());
+            LOADERS.spawn("asset.load", move || slot.load());
         }
         lease
     }

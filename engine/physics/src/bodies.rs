@@ -167,7 +167,7 @@ impl Drop for Simulation {
     fn drop(&mut self) {
         let rapier = std::mem::replace(&mut self.rapier, RapierWorld::new());
         let bodies = std::mem::take(&mut self.bodies);
-        background::spawn(move || drop((rapier, bodies)));
+        background::spawn("physics.free_world", move || drop((rapier, bodies)));
     }
 }
 
