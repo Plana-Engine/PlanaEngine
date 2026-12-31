@@ -755,7 +755,7 @@ impl Unit {
         let meshes = self.needs.collider_meshes.iter();
         let meshes = meshes.map(|(collider, motion, scale)| {
             json_object! {
-                "collider": collider.to_json(FieldFilter::All),
+                "collider": collider.to_json(FieldFilter::Exact),
                 "motion": motion.name(),
                 "scale": numbers(scale.to_array().map(f64::from)),
             }
@@ -785,7 +785,7 @@ impl Unit {
             .collect::<Result<_>>()?;
         let mesh = |json: &Json| {
             let mut collider = Collider::default();
-            collider.patch(&json["collider"], FieldFilter::All)?;
+            collider.patch(&json["collider"], FieldFilter::Exact)?;
             let scale = read_numbers(&json["scale"])?.map(|it| it as f32);
             Ok((
                 collider,

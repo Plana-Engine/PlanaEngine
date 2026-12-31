@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use plana_core::json_object;
+use plana_core::math::Quat;
 use plana_core::string_id::StringId;
 use plana_gameplay::save_game::{LoadGameRequest, SaveGameRequest};
 use plana_platform::pak::{PakSource, write_pak};
@@ -106,6 +107,11 @@ fn what_the_game_changed_outlives_its_place_in_the_file() {
     play.world.despawn(destroyed);
 
     let unchanged = find(&play, near).unwrap();
+    // Turned so little that it is 0 degrees to a person.
+    let turned = find(&play, uuid(1, 4)).unwrap();
+    let mut place = play.world.get_mut::<Transform>(turned).unwrap();
+    place.edit(|place| place.rotation = Quat::from_rotation_y(1e-7));
+    let barely_turned = play.world.expect::<Transform>(turned).rotation;
     let before = play.world.expect::<Transform>(unchanged).clone();
     for _ in 0..2 {
         run(&mut play, 1.0, frames_for(900.0));
@@ -120,6 +126,8 @@ fn what_the_game_changed_outlives_its_place_in_the_file() {
         assert_eq!(play.world.expect::<Transform>(entity).position.y, 7.0);
         assert!(find(&play, gone).is_none() && !play.world.entities().is_parked(gone));
         assert_eq!(*play.world.expect::<Transform>(unchanged), before);
+        let rotation = play.world.expect::<Transform>(turned).rotation;
+        assert_eq!(rotation, barely_turned);
     }
 }
 

@@ -645,13 +645,13 @@ impl<T: Component> AnyPool for Pool<T> {
             to_json: |taken| {
                 let values = taken_values::<T>(taken).iter();
                 let to_json =
-                    |(entity, value): &(EntityId, T)| (*entity, value.to_json(FieldFilter::All));
+                    |(entity, value): &(EntityId, T)| (*entity, value.to_json(FieldFilter::Exact));
                 values.map(to_json).collect()
             },
             from_json: |values| {
                 let read = values.into_iter().map(|(entity, json)| {
                     let mut value = T::default();
-                    value.patch(json, FieldFilter::All)?;
+                    value.patch(json, FieldFilter::Exact)?;
                     Ok((entity, value))
                 });
                 let read: Vec<_> = read.collect::<Result<_>>()?;
@@ -664,7 +664,7 @@ impl<T: Component> AnyPool for Pool<T> {
                 });
                 Box::new(picked.collect::<Vec<_>>())
             },
-            default_json: || T::default().to_json(FieldFilter::All),
+            default_json: || T::default().to_json(FieldFilter::Exact),
         }
     }
 }

@@ -102,10 +102,14 @@ impl ParkedFiles {
         let known: BTreeSet<_> = before.entities().collect();
         let mut changed: BTreeSet<_> = now.entities().filter(|it| !known.contains(it)).collect();
         for (pool, form) in self.forms.iter().enumerate() {
-            let read = |parked: &ParkedEntities| -> BTreeMap<EntityId, Json> {
+            let read = |parked: &ParkedEntities| -> BTreeMap<EntityId, String> {
                 let values = parked.values_in(pool);
                 let values = values.map(|values| (form.to_json)(&**values));
-                values.into_iter().flatten().collect()
+                let values = values.into_iter().flatten();
+                // As text, 0 is not -0.
+                values
+                    .map(|(entity, value)| (entity, value.to_compact_text()))
+                    .collect()
             };
             let (now_values, before_values) = (read(now), read(before));
             let differs = |entity: &EntityId| now_values.get(entity) != before_values.get(entity);
