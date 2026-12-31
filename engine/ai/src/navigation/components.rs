@@ -43,7 +43,7 @@ pub struct NavigationAgentRuntime {
     pub status: NavigationAgentStatus,
     pub destination: WorldPosition,
     pub corners: Vec<WorldPosition>,
-    /// The way ends where the mesh of a very large level ends for now, not at the destination
+    /// The way ends where the mesh ends for now, not at the destination
     pub ends_early: bool,
     pub next_corner: u32,
     pub planned_mesh_version: Option<u64>,

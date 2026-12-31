@@ -53,15 +53,6 @@ pub struct GpuAssets {
     use_mark: u64,
 }
 
-/// What the meshes of a level need while it is played.
-#[derive(Clone, Copy, Debug)]
-pub enum Room {
-    /// Little more than its first picture.
-    WholeLevel,
-    /// Much more: it starts at its edge, and its parts come and go in other places of the buffers.
-    LevelInParts,
-}
-
 impl GpuAssets {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
@@ -113,13 +104,11 @@ impl GpuAssets {
     }
 
     /// Makes room for what a level brings in while it is played, as long as nobody sees that it takes time.
-    pub fn leave_room(&mut self, gpu: &Gpu, room: Room) {
-        let times_used = match room {
-            Room::WholeLevel => 4.0 / 3.0,
-            Room::LevelInParts => 2.5,
-        };
-        self.geometry.leave_room(gpu, times_used);
-        self.copies.leave_room(gpu, times_used);
+    pub fn leave_room(&mut self, gpu: &Gpu) {
+        /// A level can start at its edge, and its parts come and go in other places of the buffers.
+        const TIMES_USED: f64 = 2.5;
+        self.geometry.leave_room(gpu, TIMES_USED);
+        self.copies.leave_room(gpu, TIMES_USED);
     }
 
     pub fn counts(&self) -> GpuAssetCounts {

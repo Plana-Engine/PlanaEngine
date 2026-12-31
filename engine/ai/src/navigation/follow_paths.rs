@@ -215,11 +215,11 @@ fn steer(
         let origin = navigation.origin();
         let on_mesh = |position: WorldPosition| position.offset_from(origin).as_vec3();
         let (from, to) = (on_mesh(step.position), on_mesh(agent.destination));
-        if navigation.has_area() && !mesh.has_ground_at(from) {
+        if navigation.may_get_ground_at(step.position) {
             agent.start_anew();
             return stop(agent, input, NavigationAgentStatus::Moving);
         }
-        agent.ends_early = navigation.has_area() && !mesh.has_ground_at(to);
+        agent.ends_early = navigation.may_get_ground_at(agent.destination);
         let path = if agent.ends_early {
             mesh.find_path_toward(from, to)
         } else {
@@ -238,7 +238,7 @@ fn steer(
     let offset = loop {
         let next = agent.next_corner as usize;
         let Some(&corner) = agent.corners.get(next) else {
-            // The mesh comes with the player, and with it the rest of the way.
+            // The mesh comes along, and with it the rest of the way.
             let status = if agent.ends_early {
                 NavigationAgentStatus::Moving
             } else {

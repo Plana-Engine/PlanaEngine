@@ -320,7 +320,7 @@ impl Run<'_> {
             failure = Some(json_object! { "reason": reason });
         }
         let goal: Vec<_> = checked.into_iter().map(|(entry, _)| entry).collect();
-        let alive_entities = self.commands.runtime().world.entities().count();
+        let alive_entities = self.commands.runtime().world.entities().count_with_parked();
         let mut report = json_object! {
             "title": scenario.title.as_str(),
             "passed": failure.is_none(),

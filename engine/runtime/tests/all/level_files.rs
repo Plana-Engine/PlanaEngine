@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use plana_core::asset_path::PrefabPath;
 use plana_core::files::Files as _;
 use plana_core::json_object;
 use plana_core::math::Quat;
@@ -12,6 +13,7 @@ use plana_platform::pak::{PakSource, write_pak};
 use plana_runtime::config::InputRecording;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
+use plana_world::prefab::SpawnOptions;
 
 use crate::arena::{ARENA, Disk, Play, wait_until};
 use crate::streaming::{
@@ -219,6 +221,41 @@ fn whoever_pauses_or_edits_before_the_first_tick_has_the_whole_level() {
     });
     let again = play_on(play.disk);
     assert!(began_from_file(&again), "an edit is no part of the file");
+}
+
+#[test]
+fn a_stop_brings_the_whole_level() {
+    let mut play = play_on(disk_with_file(Vec::new()));
+    assert!(began_from_file(&play));
+    run(&mut play, 1.0, frames_for(300.0));
+    play.stop_play().unwrap();
+    assert_eq!(play.world.entities().parked_count(), 0);
+    assert!(find(&play, uuid(CRATE, 200)).is_some());
+}
+
+#[test]
+fn what_the_game_asked_for_before_a_pause_is_still_made() {
+    let mut play = play_on(disk_with_file(Vec::new()));
+    assert!(began_from_file(&play));
+    let block = PrefabPath::from_text("game://prefabs/block.prefab.json");
+    let commands = play.world.commands();
+    let [first, second] = [(); 2].map(|()| commands.spawn_prefab(&block, SpawnOptions::default()));
+    play.set_paused(true);
+    let third = play.world.commands();
+    let third = third.spawn_prefab(&block, SpawnOptions::default());
+    play.set_paused(false);
+    play.frames(2);
+    let entities = play.world.entities();
+    let made = [first, second, third].map(|it| entities.resolve(&it).unwrap());
+    assert!(made[0] != made[1] && made[1] != made[2]);
+}
+
+#[test]
+fn a_level_that_is_near_as_a_whole_has_no_file() {
+    let mut play = play_town(3, Vec::new());
+    play.frames(120);
+    assert_eq!(play.world.entities().parked_count(), 0);
+    assert_eq!(index_files(&play.disk), [] as [PathBuf; 0]);
 }
 
 #[test]

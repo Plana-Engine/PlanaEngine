@@ -4,12 +4,13 @@ use crate::ground_marks::GroundMarks;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SoundCuePath;
 use plana_core::math::{Vec2, Vec4};
-use plana_world::components::Mesh;
+use plana_world::components::{Mesh, RuntimeKey};
 use plana_world::world::World;
 use plana_world::{Component, Reflect};
 
 pub fn register_ground_cover(world: &mut World) {
     world.register::<GroundCover>();
+    world.register::<GroundCoverRuntime>();
     world.set_resource(GroundMarks::default());
 }
 
@@ -57,4 +58,34 @@ pub struct GroundCover {
     /// Heard where somebody brushes through it, louder the faster they are; none for what does not rustle, such as
     /// pebbles
     pub brush_cue: Option<SoundCuePath>,
+}
+
+/// Which share of a wide cover this one is in a level that is played (runtime only)
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(key = RuntimeKey, runtime_of = GroundCover)]
+pub struct GroundCoverRuntime {
+    /// Unset for a cover that is whole
+    pub part: Option<CoverArea>,
+}
+
+/// From corner to corner along the entity's X and Z.
+#[derive(Clone, Copy, Debug, PartialEq, Reflect)]
+pub struct CoverArea {
+    pub min_m: Vec2,
+    pub max_m: Vec2,
+}
+
+impl GroundCover {
+    pub fn whole_area(&self) -> CoverArea {
+        let half_m = self.size_m.max(Vec2::ZERO) * 0.5;
+        CoverArea {
+            min_m: -half_m,
+            max_m: half_m,
+        }
+    }
+
+    /// Where the copies of this entity stand.
+    pub fn area(&self, runtime: &GroundCoverRuntime) -> CoverArea {
+        runtime.part.unwrap_or_else(|| self.whole_area())
+    }
 }

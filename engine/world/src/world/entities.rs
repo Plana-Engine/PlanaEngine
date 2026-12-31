@@ -100,6 +100,10 @@ impl Entities {
     pub fn parked_count(&self) -> usize {
         self.parked_count
     }
+    /// Of all that exist, in the world or parked.
+    pub fn count_with_parked(&self) -> usize {
+        self.count() + self.parked_count
+    }
     /// A link that resolves to nothing for an entity that is gone.
     pub fn make_ref(&self, entity: EntityId) -> EntityRef {
         self.find_ref(entity).unwrap_or_default()

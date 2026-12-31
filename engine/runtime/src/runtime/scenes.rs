@@ -262,6 +262,7 @@ impl Runtime {
     ) -> Result<Vec<Uuid>> {
         if file.level.is_some() {
             self.load_world(file, &edits, save, uuid_counter)?;
+            self.set_scene_edits(edits);
             return Ok(Vec::new());
         }
         if let Some(path) = &file.path {
@@ -578,8 +579,11 @@ impl Runtime {
         } else {
             0
         };
+        // A scene that opens paused is read as a whole.
+        let was_paused = std::mem::replace(&mut self.simulation.paused, true);
         let skipped_entities = self
             .go_to_scene(scene.as_deref(), None, 0)
+            .inspect_err(|_| self.simulation.paused = was_paused)
             .context("stop")?;
         release_sounds(&mut self.world, Release::AllSounds);
         self.reset_session();

@@ -15,9 +15,6 @@ use crate::arena::Play;
 use crate::level_files::{began_from_file, disk_with_file, play_on};
 use crate::streaming::{OTHER, ROWS, at, entity, find, frames_for, play_town, run, uuid};
 
-/// Few enough rows that the level stays whole.
-const FEW_ROWS: usize = 30;
-
 /// Two walls across the lane that the hero runs along.
 fn walls() -> Vec<Json> {
     let wall = |index: usize, z: f64| {
@@ -28,6 +25,13 @@ fn walls() -> Vec<Json> {
         entity(uuid(OTHER, index), &format!("Wall {index}"), components)
     };
     vec![wall(1, -300.0), wall(2, -500.0)]
+}
+
+/// Before anyone plays it all of it is in the world.
+fn open_whole_town() -> Play {
+    let mut town = play_town(ROWS, walls());
+    town.set_paused(true);
+    town
 }
 
 fn uuid_of(play: &Play, entity: EntityId) -> Uuid {
@@ -111,7 +115,7 @@ fn first_on_lane(play: &Play) -> Option<Uuid> {
 
 #[test]
 fn queries_find_in_a_divided_level_what_they_find_in_a_whole_one() {
-    let mut whole = play_town(FEW_ROWS, walls());
+    let mut whole = open_whole_town();
     whole.frames(5);
     assert_eq!(whole.world.entities().parked_count(), 0);
     let expected = ask_all(&whole);

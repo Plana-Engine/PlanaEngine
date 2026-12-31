@@ -13,7 +13,6 @@ use plana_core::json_object;
 use plana_core::scene_files::{ENTITY_SUFFIX, entity_folder_of};
 use plana_core::uuid::Uuid;
 use plana_world::entity::EntityId;
-use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::{ParkedFiles, World};
 
 use super::Runtime;
@@ -161,11 +160,11 @@ impl Runtime {
 
     /// The units, and far things in place of those that are parked.
     pub(super) fn begin_level_from_file(&mut self, level: &LevelFile) {
-        if !self.divided_level().is_whole() || self.played_time().scene_started {
+        if !self.divided_level().is_empty() || self.played_time().scene_started {
             return;
         }
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
-            navigation.set_area(None);
+            navigation.set_area(None, &[]);
         }
         match self.read_divided_level(level) {
             Ok(divided) => {
@@ -206,10 +205,15 @@ impl Runtime {
         }
         let path = self.scene.path.clone().unwrap_or_default();
         let kept = self.world.copy_resources_kept_across_scenes();
+        let commands = self.world.take_commands();
+        let edits = self.scene.edits.clone();
+        // The commands have taken UUIDs too.
+        let uuids_taken = self.world.uuid_counter();
         let counter = self.scene.uuid_counter;
         let read = self.read_scene(&path);
-        let opened =
-            read.and_then(|file| self.replace_world(file, SceneEditSet::default(), None, counter));
+        let opened = read.and_then(|file| self.replace_world(file, edits, None, counter));
+        self.world.put_commands_back(commands);
+        self.world.set_uuid_counter(uuids_taken);
         for set in kept {
             set(&mut self.world);
         }

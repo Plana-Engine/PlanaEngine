@@ -205,7 +205,7 @@ impl Runtime {
         let (mut folders, mut level_folders) = (BTreeSet::new(), BTreeSet::new());
         for scene in self.files.list_files("game://", SCENE_SUFFIX, true) {
             let (mut world, mut level, mut order) = self.open_level_beside(&scene)?;
-            if !level.is_whole() {
+            if !level.begins_whole(&world) {
                 let folder = level_files.join(folder_of_scene(&scene));
                 level_folders.insert(folder_of_scene(&scene));
                 self.cook_level_file(&scene, &mut world, &mut level, &order, &folder)?;

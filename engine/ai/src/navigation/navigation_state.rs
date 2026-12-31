@@ -1,5 +1,6 @@
 //! The navigation mesh of the world and its rebuild in the background.
 
+use std::f64::consts::PI;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use log::warn;
@@ -11,7 +12,7 @@ use plana_world::{Resource, write_key};
 
 use super::cooked::CookedTiles;
 use super::navigation_mesh::{
-    Extent, Haste, KeptMesh, MeshArea, MeshBuild, NavigationMesh, NavigationMeshConfig,
+    Extent, Haste, KeptMesh, MAX_TILES, MeshArea, MeshBuild, NavigationMesh, NavigationMeshConfig,
     ObstacleBox, Triangle,
 };
 
@@ -100,30 +101,59 @@ const AREA_DELAY_SEC: f32 = 1.0;
 /// The mesh follows whenever the area has moved so far.
 const AREA_STEP_M: f64 = 16.0;
 
-/// Where a very large level has a mesh: only so near to some places.
+/// Around an agent far from the players. One who walks takes the mesh along.
+const OUTPOST_REACH_M: f64 = 128.0;
+const OUTPOST_STEP_M: f64 = 64.0;
+
+/// How many a mesh can have beside this area.
+fn count_outposts_beside(area: &NavigationArea) -> usize {
+    /// Some tiles have several floors.
+    const SHARE_OF_TILES: f64 = 0.75;
+    let tile_size_m = f64::from(NavigationMeshConfig::default().tile_size_m());
+    let tiles_in = |reach_m: f64| PI * (reach_m / tile_size_m).powi(2);
+    let taken: f64 = area
+        .around
+        .iter()
+        .map(|(_, reach_m)| tiles_in(*reach_m))
+        .sum();
+    let left = MAX_TILES as f64 * SHARE_OF_TILES - taken;
+    (left / tiles_in(OUTPOST_REACH_M)).max(0.0) as usize
+}
+
+/// Where a level has a mesh: only so near to some places.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NavigationArea {
-    pub around: Vec<WorldPosition>,
-    pub reach_m: f64,
+    /// With how far it reaches from there, seen from above.
+    pub around: Vec<(WorldPosition, f64)>,
     /// Positions on the mesh are meters from here, wherever in the level the game begins.
     pub origin: WorldPosition,
 }
 impl NavigationArea {
     fn has_moved_from(&self, old: &Self) -> bool {
-        let is_near_old = |place: &WorldPosition| {
+        let is_near_old = |(place, reach_m): &(WorldPosition, f64)| {
             let mut old = old.around.iter();
-            old.any(|old| old.distance_to(*place) <= AREA_STEP_M)
+            old.any(|(old, old_reach_m)| {
+                old_reach_m >= reach_m && old.distance_to(*place) <= AREA_STEP_M
+            })
         };
         !self.around.iter().all(is_near_old)
+    }
+
+    /// Whether everything so near to the place is in it.
+    fn covers(&self, place: WorldPosition, margin_m: f64) -> bool {
+        let mut around = self.around.iter();
+        around.any(|(center, reach_m)| {
+            let offset = place.offset_from(*center);
+            offset.x.hypot(offset.z) <= reach_m - margin_m
+        })
     }
 
     fn on_mesh(&self, origin: WorldPosition) -> Extent {
         let around = self.around.iter();
         Extent::Near(MeshArea {
             around: around
-                .map(|place| place.offset_from(origin).as_vec3())
+                .map(|(place, reach_m)| (place.offset_from(origin).as_vec3(), *reach_m as f32))
                 .collect(),
-            reach_m: self.reach_m as f32,
         })
     }
 }
@@ -145,6 +175,8 @@ pub struct NavigationState {
     area: Option<NavigationArea>,
     /// That of the mesh, or of the one that is being made.
     planned_area: Option<NavigationArea>,
+    /// The places in the area that are there for agents far from the players.
+    outposts: Vec<WorldPosition>,
     is_rebuild_asked: bool,
 }
 
@@ -168,9 +200,20 @@ impl NavigationState {
     pub(crate) fn is_still_good(&self, version: u64) -> bool {
         version >= self.urgent_version
     }
-    /// Whether the mesh is only where the game is played.
+    /// Whether the mesh covers only an area, which follows the game.
     pub(crate) fn has_area(&self) -> bool {
         self.area.is_some()
+    }
+    /// Whether the mesh has no ground there, but will once its area has come so far.
+    pub(crate) fn may_get_ground_at(&self, place: WorldPosition) -> bool {
+        let on_mesh = place.offset_from(self.origin).as_vec3();
+        let has_ground = self.mesh().is_some_and(|mesh| mesh.has_ground_at(on_mesh));
+        let Some(area) = self.planned_area.as_ref().filter(|_| !has_ground) else {
+            return false;
+        };
+        // A tile is in the area when its middle is.
+        let tile_size_m = NavigationMeshConfig::default().tile_size_m();
+        self.rebuild.is_some() || !area.covers(place, f64::from(tile_size_m))
     }
     pub(crate) fn area(&self) -> Option<&NavigationArea> {
         self.area.as_ref()
@@ -185,9 +228,29 @@ impl NavigationState {
         self.cooked = Some(cooked);
     }
 
-    /// `None`: the mesh covers the whole level.
-    pub fn set_area(&mut self, area: Option<NavigationArea>) {
-        self.area = area;
+    /// `None`: the mesh covers the whole level. An area also reaches around each of the agents, wherever they are.
+    pub fn set_area(&mut self, area: Option<NavigationArea>, agents: &[WorldPosition]) {
+        let Some(mut area) = area else {
+            self.area = None;
+            self.outposts.clear();
+            return;
+        };
+        let mut outposts: Vec<WorldPosition> = Vec::new();
+        let most = count_outposts_beside(&area);
+        for &agent in agents {
+            if outposts.len() == most {
+                break;
+            }
+            let has_agent = |place: &&WorldPosition| place.distance_to(agent) <= OUTPOST_STEP_M;
+            if area.covers(agent, OUTPOST_REACH_M) || outposts.iter().any(|it| has_agent(&it)) {
+                continue;
+            }
+            outposts.push(*self.outposts.iter().find(has_agent).unwrap_or(&agent));
+        }
+        let reaching = outposts.iter().map(|&place| (place, OUTPOST_REACH_M));
+        area.around.extend(reaching);
+        self.outposts = outposts;
+        self.area = Some(area);
     }
 
     pub(crate) fn ask_for_rebuild(&mut self) {
@@ -353,6 +416,7 @@ impl NavigationState {
             mesh_version,
             urgent_version: mesh_version,
             area: self.area.take(),
+            outposts: std::mem::take(&mut self.outposts),
             cooked: self.cooked.take(),
             ..Self::default()
         };

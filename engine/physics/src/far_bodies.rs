@@ -288,11 +288,11 @@ impl PhysicsWorld {
     }
 
     /// The parts with something so near to these places, seen from above.
-    pub(crate) fn standing_far(&self, around: &[Vector], reach_m: Real) -> StandingFar {
+    pub(crate) fn standing_far(&self, around: &[(Vector, Real)]) -> StandingFar {
         let is_near = |(_, part): &(&u32, &FarPart)| {
-            around.iter().any(|place| {
+            around.iter().any(|(place, reach_m)| {
                 let nearest = place.clamp(part.bounds.mins, part.bounds.maxs) - *place;
-                nearest.x.hypot(nearest.z) <= reach_m
+                nearest.x.hypot(nearest.z) <= *reach_m
             })
         };
         let near = self.far.parts.iter().filter(is_near);

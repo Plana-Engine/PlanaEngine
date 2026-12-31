@@ -162,6 +162,14 @@ impl World {
         Commands::new(&self.entities, &self.commands)
     }
 
+    /// For whoever makes the world anew with the same entities before the commands apply.
+    pub fn take_commands(&mut self) -> CommandQueue {
+        self.commands.take()
+    }
+    pub fn put_commands_back(&mut self, commands: CommandQueue) {
+        self.commands.replace(commands);
+    }
+
     fn find_target(&self, target: Target) -> Option<EntityId> {
         match target {
             Target::Id(entity) => Some(entity).filter(|&entity| self.entities.is_alive(entity)),

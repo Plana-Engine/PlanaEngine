@@ -1,4 +1,4 @@
-//! A large level as its first tick divides it, in files: an index of all entities, and the values of each unit at a
+//! A level as its first tick divides it, in files: an index of all entities, and the values of each unit at a
 //! place of its own. So a play begins with what is near, and what is far and unchanged needs no memory.
 
 use std::cell::{Ref, RefCell};
@@ -23,7 +23,7 @@ use plana_world::world::{ParkedEntities, ParkedFiles, World};
 use rayon::prelude::*;
 
 /// Counts up when a level is divided or written in another way.
-const FORM: u32 = 2;
+const FORM: u32 = 3;
 const INDEX_NAME: &str = "index.json";
 const VALUES_SUFFIX: &str = ".values";
 

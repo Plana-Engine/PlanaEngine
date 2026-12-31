@@ -16,7 +16,7 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
 use crate::arena::BufferFill;
-use crate::assets::{GpuAssetCounts, GpuAssets, Room, SlotFinder};
+use crate::assets::{GpuAssetCounts, GpuAssets, SlotFinder};
 use crate::decals::Decals;
 use crate::frame::{Frame, FrameBuffers, FrameCounts, FramePurpose, Targets};
 use crate::frustum::Frustum;
@@ -434,8 +434,8 @@ impl Renderer {
     }
 
     /// Makes room for the meshes that a level brings in while it is played, once `prepare_assets` is done.
-    pub fn leave_room(&mut self, room: Room) {
-        self.assets.leave_room(&self.gpu, room);
+    pub fn leave_room(&mut self) {
+        self.assets.leave_room(&self.gpu);
     }
 
     /// The same for surface code by its content paths, so that nothing waits for it once it is drawn.

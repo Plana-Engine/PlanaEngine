@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_render::Picture;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
-use plana_render::{Picture, Room};
 use plana_render_extract::{HistoryUse, RenderExtractor, ViewerCamera};
 use plana_rhi::renderdoc;
 use plana_world::components::{Projection, ProjectionKind, Transform};
@@ -184,11 +184,6 @@ impl Runtime {
             return Ok(true);
         }
         let scene = self.extract_now(false, HistoryUse::Ignore)?;
-        let room = if self.divided_level().is_whole() {
-            Room::WholeLevel
-        } else {
-            Room::LevelInParts
-        };
         let Some(graphics) = &mut self.graphics else {
             return Ok(true);
         };
@@ -197,7 +192,7 @@ impl Runtime {
         let has_code = renderer.prepare_surface_code(code, &*self.files);
         let has_all = renderer.prepare_assets(&scene, &self.assets)? && has_code;
         if has_all {
-            renderer.leave_room(room);
+            renderer.leave_room();
         }
         Ok(has_all)
     }

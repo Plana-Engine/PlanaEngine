@@ -333,8 +333,7 @@ fn is_straight_through(before: Vec3, corner: Vec3, after: Vec3) -> bool {
 /// So near to these places, seen from above.
 #[derive(Clone, Debug)]
 pub(crate) struct MeshArea {
-    pub around: Vec<Vec3>,
-    pub reach_m: f32,
+    pub around: Vec<(Vec3, f32)>,
 }
 
 /// Which tiles are made.
@@ -353,12 +352,15 @@ impl Extent {
                 let index = |value: f32| (value / tile_size_m).floor() as i32;
                 let corner = |side: f32, choose: fn(i32, i32) -> i32| {
                     let places = area.around.iter();
-                    let tiles = places.map(|place| (index(place.x + side), index(place.z + side)));
+                    let tiles = places.map(|(place, reach_m)| {
+                        let to_side = side * reach_m;
+                        (index(place.x + to_side), index(place.z + to_side))
+                    });
                     tiles.reduce(|a, b| (choose(a.0, b.0), choose(a.1, b.1)))
                 };
-                let first = corner(-area.reach_m, i32::min);
+                let first = corner(-1.0, i32::min);
                 first
-                    .zip(corner(area.reach_m, i32::max))
+                    .zip(corner(1.0, i32::max))
                     .unwrap_or(((0, 0), (-1, -1)))
             }
             Self::Square(square) => square.corners(),
@@ -372,7 +374,7 @@ impl Extent {
         let middle = |index: i32| (index as f32 + 0.5) * tile_size_m;
         let (x, z) = (middle(x), middle(z));
         let mut around = area.around.iter();
-        around.any(|place| (place.x - x).hypot(place.z - z) <= area.reach_m)
+        around.any(|(place, reach_m)| (place.x - x).hypot(place.z - z) <= *reach_m)
     }
 }
 

@@ -12,7 +12,7 @@ use plana_core::math::{
     DVec2, FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, WorldPosition, shortest_arc_rotation,
 };
 use plana_core::random::RandomStream;
-use plana_physics::ground_cover::GroundCover;
+use plana_physics::ground_cover::{CoverArea, GroundCover, GroundCoverRuntime};
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup};
 use plana_world::components::GlobalTransform;
 use plana_world::entity::EntityId;
@@ -39,6 +39,7 @@ struct PatchGrid {
 }
 
 impl PatchGrid {
+    /// Of the whole cover, so that each part of it grows as the whole does.
     fn new(cover: &GroundCover) -> Self {
         const WANTED_COPIES: f32 = 512.0;
         const MIN_EDGE_M: f32 = 4.0;
@@ -60,6 +61,11 @@ impl PatchGrid {
             copies_per_patch: per_m2 * patch_size_m.x * patch_size_m.y,
         }
     }
+}
+
+/// Parts of a cover end where its patches do.
+pub fn patch_size_m(cover: &GroundCover) -> Vec2 {
+    PatchGrid::new(cover).patch_size_m
 }
 
 /// Points that fill a square evenly from the first one on: M. Roberts, "The Unreasonable Effectiveness of Quasirandom
@@ -227,18 +233,28 @@ fn fill_patch(
 }
 
 /// The same for the same input on every machine.
-pub fn place_ground_cover(cover: &GroundCover, grounds: &[GroundUnderCover]) -> MeshCopies {
+pub fn place_ground_cover(
+    cover: &GroundCover,
+    area: CoverArea,
+    grounds: &[GroundUnderCover],
+) -> MeshCopies {
     let grid = PatchGrid::new(cover);
+    let patch_at = |corner_m: Vec2| {
+        let patches = (corner_m - grid.corner_m) / grid.patch_size_m.max(Vec2::splat(1.0e-3));
+        let patches = patches.round().max(Vec2::ZERO);
+        [patches.x as u32, patches.y as u32]
+    };
+    let (first, end) = (patch_at(area.min_m), patch_at(area.max_m));
     let mut placed = MeshCopies::default();
-    for z in 0..grid.counts[1] {
-        for x in 0..grid.counts[0] {
+    for z in first[1]..end[1].min(grid.counts[1]) {
+        for x in first[0]..end[0].min(grid.counts[0]) {
             fill_patch(cover, grounds, &grid, [x, z], &mut placed);
         }
     }
     placed
 }
 
-pub(crate) type Covers<'w> = Query<'w, &'static GroundCover>;
+pub(crate) type Covers<'w> = Query<'w, (&'static GroundCover, &'static GroundCoverRuntime)>;
 
 /// The places of the copies of every GroundCover, kept until it or the ground under it changes.
 #[derive(Default)]
@@ -246,6 +262,7 @@ pub(crate) struct DrawnCovers(BTreeMap<EntityId, DrawnCover>);
 
 struct DrawnCover {
     made_from: GroundCover,
+    area: CoverArea,
     place: GlobalTransform,
     revision: u64,
     pieces: Vec<GroundPiece>,
@@ -259,17 +276,18 @@ impl DrawnCover {
     fn grow(&mut self) {
         let growing = Arc::new(OnceLock::new());
         self.growing = growing.clone();
-        let (cover, place) = (self.made_from.clone(), self.place.clone());
+        let (cover, area) = (self.made_from.clone(), self.area);
+        let place = self.place.clone();
         let pieces = self.pieces.clone();
         background::spawn("extract.grow_ground_cover", move || {
-            growing.get_or_init(|| place_on_pieces(&cover, &place, &pieces));
+            growing.get_or_init(|| place_on_pieces(&cover, area, &place, &pieces));
         });
     }
 
     /// Empty while nothing is there yet, unless they are to be seen `now`.
     fn copies(&mut self, now: bool) -> Arc<MeshCopies> {
         if now {
-            let place = || place_on_pieces(&self.made_from, &self.place, &self.pieces);
+            let place = || place_on_pieces(&self.made_from, self.area, &self.place, &self.pieces);
             self.shown = Some(self.growing.get_or_init(place).clone());
         } else if let Some(grown) = self.growing.get() {
             self.shown = Some(grown.clone());
@@ -280,6 +298,7 @@ impl DrawnCover {
 
 fn place_on_pieces(
     cover: &GroundCover,
+    area: CoverArea,
     place: &GlobalTransform,
     pieces: &[GroundPiece],
 ) -> Arc<MeshCopies> {
@@ -287,7 +306,11 @@ fn place_on_pieces(
         mesh: &piece.mesh,
         cover_to_ground: matrix_from(place, &piece.place),
     });
-    Arc::new(place_ground_cover(cover, &under_cover.collect::<Vec<_>>()))
+    Arc::new(place_ground_cover(
+        cover,
+        area,
+        &under_cover.collect::<Vec<_>>(),
+    ))
 }
 
 fn matrix_from(from: &GlobalTransform, to: &GlobalTransform) -> Mat4 {
@@ -300,11 +323,20 @@ fn matrix_from(from: &GlobalTransform, to: &GlobalTransform) -> Mat4 {
 fn pieces_under(
     grounds: &Grounds,
     cover: &GroundCover,
+    area: CoverArea,
     place: &GlobalTransform,
 ) -> Vec<GroundPiece> {
-    let half_m = cover.size_m * 0.5;
-    let corners = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)].map(|(x, z)| {
-        let corner = place.transform_point3(Vec3::new(x * half_m.x, 0.0, z * half_m.y));
+    // A clump pulls its copies together, also over the edge.
+    let margin_m = Vec2::splat(cover.clump_size_m.unwrap_or(0.0));
+    let (min, max) = (area.min_m - margin_m, area.max_m + margin_m);
+    let corners = [
+        (min.x, min.y),
+        (min.x, max.y),
+        (max.x, min.y),
+        (max.x, max.y),
+    ]
+    .map(|(x, z)| {
+        let corner = place.transform_point3(Vec3::new(x, 0.0, z));
         DVec2::new(corner.x, corner.z)
     });
     let low = corners.into_iter().fold(DVec2::INFINITY, DVec2::min);
@@ -324,22 +356,25 @@ impl DrawnCovers {
         entity: EntityId,
         place: &GlobalTransform,
     ) -> Option<Arc<MeshCopies>> {
-        let cover = things.covers.get(entity)?;
+        let (cover, runtime) = things.covers.get(entity)?;
+        let area = cover.area(runtime);
         let revision = things.grounds.revision();
         let known = self.0.entry(entity).or_insert_with(|| DrawnCover {
             made_from: cover.clone(),
+            area,
             place: place.clone(),
             revision: u64::MAX,
             pieces: Vec::new(),
             growing: Arc::default(),
             shown: None,
         });
-        let is_same = known.made_from == *cover && known.place == *place;
+        let is_same = known.made_from == *cover && known.area == area && known.place == *place;
         let is_new = known.revision == u64::MAX;
         if !is_same || known.revision != revision {
-            let pieces = pieces_under(things.grounds, cover, place);
+            let pieces = pieces_under(things.grounds, cover, area, place);
             if is_new || !is_same || known.pieces != pieces {
                 known.made_from = cover.clone();
+                known.area = area;
                 known.place = place.clone();
                 known.pieces = pieces;
                 known.grow();
@@ -347,8 +382,11 @@ impl DrawnCovers {
             known.revision = revision;
         }
         let is_visible = || {
-            let outside_m = things.camera.offset_from(place.position).as_vec3().length();
-            let size_m = (cover.size_m * 0.5).length() * place.scale.abs().max_element();
+            let middle_m = (area.min_m + area.max_m) * 0.5;
+            let middle = place.transform_point3(Vec3::new(middle_m.x, 0.0, middle_m.y));
+            let outside_m = things.camera.offset_from(middle).as_vec3().length();
+            let size_m =
+                ((area.max_m - area.min_m) * 0.5).length() * place.scale.abs().max_element();
             outside_m - size_m < cover.view_distance_m
         };
         let now = things.wait || (known.shown.is_none() && is_visible());
