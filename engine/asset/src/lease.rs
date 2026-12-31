@@ -5,11 +5,10 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use plana_core::background;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
 use plana_core::sections;
-
-use crate::asset_manager::LOADERS;
 
 pub type SharedFiles = Arc<dyn Files + Send + Sync>;
 
@@ -272,7 +271,7 @@ impl<T: Asset> Table<T> {
             slot.is_unloaded.store(true, Ordering::Release);
         }
         if !unloaded.is_empty() {
-            LOADERS.spawn("asset.unload", move || drop(unloaded));
+            background::spawn("asset.unload", move || drop(unloaded));
         }
         count - self.count()
     }
