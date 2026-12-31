@@ -25,3 +25,21 @@ impl Drop for Measuring {
         MEASURING.fetch_sub(1, Ordering::Relaxed);
     }
 }
+
+/// Tests run side by side, and one of them must see that nothing is measured.
+#[cfg(test)]
+pub(crate) mod in_tests {
+    use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+    use super::Measuring;
+
+    static TURNS: RwLock<()> = RwLock::new(());
+
+    pub fn measure() -> (Measuring, RwLockReadGuard<'static, ()>) {
+        let turn = TURNS.read().unwrap_or_else(PoisonError::into_inner);
+        (Measuring::start(), turn)
+    }
+    pub fn measure_nothing() -> RwLockWriteGuard<'static, ()> {
+        TURNS.write().unwrap_or_else(PoisonError::into_inner)
+    }
+}

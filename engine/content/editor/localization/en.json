@@ -490,7 +490,7 @@
   "editor.profiler.frame": "Frame {ms} ms ({fps} FPS) | avg {average} | p50 {p50} | p95 {p95} | p99 {p99} | long frames {long}",
   "editor.profiler.gpu": "GPU frame {ms} ms (last measured frame)",
   "editor.profiler.gpu_memory": "GPU memory {used} MB ({reserved} MB reserved)",
-  "editor.profiler.heap": "Process memory held by the engine and the game: about {used} MB",
+  "editor.profiler.heap": "Process memory allocated since measuring began and still held: about {used} MB",
   "editor.profiler.heap_begins": "Who holds the process memory is being read",
   "editor.profiler.heap_grown": "Grown MB",
   "editor.profiler.heap_owner": "Module, then function",

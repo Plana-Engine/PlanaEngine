@@ -23,7 +23,8 @@ pub fn commands() -> Vec<EditorCommand> {
              per-stage CPU time, long frames, how busy the worker threads were in the last frames, on average over all threads of a pool, and how \
              much work waits for one, how long the graphics card had nothing to do before its last measured frame, the audio \
              output, and the memory used by the process and on the graphics card, there by what it is for. 'heap' \
-             tells who holds the process memory, from samples of all allocations: by module and by function, with \
+             tells who holds the process memory, from samples of what was allocated since the first \
+             question (ask right after the start to see all): by module and by function, with \
              what grew since perf_reset, so reset, let it grow, then ask twice some seconds apart to find a leak; \
              'core/heap_use.rs' is what these names \
              take themselves; the rest of 'process_mb' is the graphics driver, code and gaps, with how full the buffers are that all meshes share (a \

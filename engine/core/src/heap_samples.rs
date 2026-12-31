@@ -1,5 +1,5 @@
 //! The allocator of the whole program: that of the system, which remembers for about one of every `BYTES_PER_SAMPLE`
-//! where it was asked for. Always, because what holds memory now was asked for long before somebody wants to know.
+//! where it was asked for, while there is a `Measuring`. What was sampled is followed until it is freed.
 
 #![allow(unsafe_code)]
 
@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
+
+use crate::measuring::Measuring;
 
 /// A sample takes some microseconds, and a rewind record copies tens of megabytes in a frame.
 const BYTES_PER_SAMPLE: f64 = 2.0 * 1024.0 * 1024.0;
@@ -105,6 +107,9 @@ fn next_distance() -> f64 {
 }
 
 fn count_new(memory: *mut u8, size: usize) {
+    if !Measuring::is_on() {
+        return;
+    }
     let is_sampled = BYTES_LEFT.try_with(|left| {
         let rest = left.get().checked_sub(size);
         left.set(rest.unwrap_or(0));

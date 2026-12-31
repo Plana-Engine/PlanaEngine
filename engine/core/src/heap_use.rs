@@ -1,4 +1,5 @@
-//! Who holds the memory of the process: the functions of this repository and of the game that asked for it.
+//! Who holds the memory of the process: the functions of this repository and of the game that asked for it while there
+//! was a `Measuring`.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -229,6 +230,7 @@ impl HeapReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::measuring::in_tests::measure;
 
     const MB: usize = 1 << 20;
 
@@ -261,6 +263,7 @@ mod tests {
 
     #[test]
     fn a_report_names_who_holds_memory_until_it_is_freed() {
+        let measuring = measure();
         reset_growth();
         let boxes = hold_small_boxes(400 * MB);
         let (held, grown) = held_mb(&report());
@@ -268,6 +271,8 @@ mod tests {
         assert!((300..500).contains(&grown), "{grown}");
         reset_growth();
         assert_eq!(held_mb(&report()).1, 0);
+        // Also after the measuring.
+        drop(measuring);
         drop(boxes);
         let (held, grown) = held_mb(&report());
         assert_eq!(held, 0);
