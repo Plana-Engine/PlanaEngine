@@ -44,9 +44,9 @@ const MAX_UNREPLAYABLE_CHANGES: usize = 64;
 const MAX_NAMED_DIFFERENCES: usize = 10;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
 const KEYFRAME_EVERY_SEC: f64 = 2.0;
-/// Two keyframes are at most this part of their age apart: each costs tens of MB in a large level, and people mostly
-/// go back a little. An hour of play keeps about 20.
-const MAX_GAP_PER_AGE: f64 = 0.5;
+/// People go back to what they just saw. Each keyframe costs tens of MB in a large level, and an earlier time replays
+/// from the scene start.
+const KEYFRAMES_LAST_SEC: f64 = 30.0;
 
 pub(super) struct Keyframe {
     /// How many ticks and changes of the recording came before it.
@@ -81,20 +81,14 @@ impl Keyframes {
     }
     fn add(&mut self, keyframe: Keyframe) {
         self.kept.push(Rc::new(keyframe));
-        while let Some(index) = find_spare(&self.kept, |keyframe| keyframe.time_sec) {
-            self.dropped.push(self.kept.remove(index));
-        }
+        let old = count_old(&self.kept, |keyframe| keyframe.time_sec);
+        self.dropped.extend(self.kept.drain(..old));
     }
 }
 
-/// One whose neighbours are close enough for their age without it.
-fn find_spare<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> Option<usize> {
-    let now_sec = time_sec(kept.last()?);
-    let is_spare = |around: &[T]| {
-        let (before_sec, after_sec) = (time_sec(&around[0]), time_sec(&around[2]));
-        after_sec - before_sec <= (now_sec - before_sec) * MAX_GAP_PER_AGE
-    };
-    kept.windows(3).position(is_spare).map(|index| index + 1)
+fn count_old<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> usize {
+    let oldest_sec = kept.last().map_or(0.0, &time_sec) - KEYFRAMES_LAST_SEC;
+    kept.partition_point(|keyframe| time_sec(keyframe) < oldest_sec)
 }
 
 struct Recording {
@@ -682,21 +676,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_play_keeps_few_keyframes_and_the_newest_ones_close_together() {
+    fn a_long_play_keeps_every_keyframe_of_the_last_seconds_and_no_other() {
         let mut kept: Vec<f64> = Vec::new();
         let mut now_sec = 0.0;
         while now_sec < MAX_RECORDING_SEC {
             now_sec += KEYFRAME_EVERY_SEC;
             kept.push(now_sec);
-            while let Some(index) = find_spare(&kept, |sec| *sec) {
-                kept.remove(index);
-            }
-            assert!(kept.len() <= 24, "{kept:?}");
-            assert_eq!(kept[0], KEYFRAME_EVERY_SEC);
-            for pair in kept.windows(2) {
-                let gap = (now_sec - pair[0]) * MAX_GAP_PER_AGE;
-                assert!(pair[1] - pair[0] <= gap.max(KEYFRAME_EVERY_SEC), "{kept:?}");
-            }
+            kept.drain(..count_old(&kept, |sec| *sec));
+            let first_sec = (now_sec - KEYFRAMES_LAST_SEC).max(KEYFRAME_EVERY_SEC);
+            assert_eq!(kept[0], first_sec);
+            assert_eq!(kept.last(), Some(&now_sec));
+            assert!(
+                kept.windows(2)
+                    .all(|pair| pair[1] - pair[0] == KEYFRAME_EVERY_SEC)
+            );
         }
     }
 }
