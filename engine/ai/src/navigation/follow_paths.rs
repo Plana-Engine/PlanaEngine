@@ -113,8 +113,15 @@ pub(crate) fn follow_paths(
         } else {
             is_way_old
         };
-        let finds_new_way = is_under_way && wants_way && (!can_wait || new_ways_left > 0);
-        new_ways_left -= u32::from(finds_new_way && can_wait);
+        // A mesh that comes for many whom nobody sees gives all of them their first way.
+        let has_turns =
+            can_wait || (is_out_of_sight && !navigation.may_get_ground_at(place.position));
+        let finds_new_way = is_under_way && wants_way && (!has_turns || new_ways_left > 0);
+        new_ways_left -= u32::from(finds_new_way && has_turns);
+        if is_under_way && !finds_new_way && has_turns && agent.planned_mesh_version.is_none() {
+            stop(agent, input, NavigationAgentStatus::Moving);
+            continue;
+        }
         if agent.status == NavigationAgentStatus::Unreachable && finds_new_way {
             agent.status = NavigationAgentStatus::Moving;
             agent.start_anew();

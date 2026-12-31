@@ -264,7 +264,7 @@ pub(crate) fn open_doors_for_chaser(
     entities: &Entities,
     chasers: Query<(&AiController, &Chaser)>,
     bodies: Query<(&Transform, &NavigationAgentRuntime)>,
-    doors: Query<&Door>,
+    doors: Query<(&Door, &Transform)>,
     hiding_spots: Query<&HidingSpot>,
     physics: Physics,
     mut interactions: Sender<InteractRequest>,
@@ -280,6 +280,13 @@ pub(crate) fn open_doors_for_chaser(
         let Some(corner) = corner.filter(|_| walk.status == NavigationAgentStatus::Moving) else {
             continue;
         };
+        // From its hinge to where it can be hit.
+        const LARGEST_DOOR_M: f64 = 4.0;
+        let reach_m = chaser.door_reach_m + LARGEST_DOOR_M;
+        let is_near = |hinge: &Transform| hinge.position.distance_to(place.position) <= reach_m;
+        if !doors.iter().any(|(_, hinge)| is_near(hinge)) {
+            continue;
+        }
         let ahead = corner.offset_from(place.position).as_vec3();
         let mut origin = place.position;
         origin.y += chaser.door_handle_height_m;
@@ -292,7 +299,7 @@ pub(crate) fn open_doors_for_chaser(
                 ..PhysicsQueryFilter::default()
             },
         });
-        let Some((entity, door)) = hit.and_then(|hit| Some((hit.entity, doors.get(hit.entity)?)))
+        let Some((entity, door)) = hit.and_then(|hit| Some((hit.entity, doors.get(hit.entity)?.0)))
         else {
             continue;
         };
