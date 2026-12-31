@@ -32,7 +32,7 @@ use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
 use crate::recording::{
-    AtTick, KeptScene, OutsideChange, PlayRecording, RecordedStart, SceneText, TuningChange,
+    AtTick, KeptScene, OutsideChange, PlayRecording, SceneText, TuningChange,
     unreplayable_changes_to_json,
 };
 use crate::runtime::scenes::SceneFile;
@@ -40,8 +40,6 @@ use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
 const MAX_UNREPLAYABLE_CHANGES: usize = 64;
-/// One cause often changes many fields.
-const MAX_NAMED_DIFFERENCES: usize = 10;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
 const KEYFRAME_EVERY_SEC: f64 = 2.0;
 /// People go back to what they just saw. Each keyframe costs tens of MB in a large level, and an earlier time replays
@@ -93,8 +91,8 @@ fn count_old<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> usize {
 
 struct Recording {
     play: PlayRecording,
-    /// Of the scene in the start of the play; `None` when that is of another play.
-    start_scene_revision: Option<(u64, u64)>,
+    /// The scene that the play began in, and its revision; `None` when the start is of another play.
+    start_scene: Option<((u64, u64), Rc<KeptScene>)>,
     /// How often the scene had been edited when the last tick was recorded.
     scene_edit_records: u64,
     time_sec: f64,
@@ -108,7 +106,7 @@ impl Recording {
         Self {
             time_sec: play.ticks.length_sec(),
             play,
-            start_scene_revision: None,
+            start_scene: None,
             scene_edit_records,
             left_out_sec: 0.0,
             keyframes: Keyframes::default(),
@@ -118,7 +116,10 @@ impl Recording {
     fn find_scene(&self, revision: (u64, u64)) -> Option<&Rc<KeptScene>> {
         match self.keyframes.kept.last() {
             Some(last) if last.scene_revision == revision => Some(&last.scene),
-            _ => (self.start_scene_revision == Some(revision)).then_some(&self.play.start.scene),
+            _ => {
+                let start = self.start_scene.as_ref();
+                start.and_then(|(of, scene)| (*of == revision).then_some(scene))
+            }
         }
     }
     fn played_sec(&self) -> f64 {
@@ -312,7 +313,9 @@ impl Runtime {
                 "other machines play along; leave the multiplayer game to watch a replay",
             ));
         }
-        let recorded = Rc::new(PlayRecording::from_json(recording)?);
+        let recorded = Rc::new(PlayRecording::from_json(recording, |path| {
+            Ok(self.read_scene(path)?.text)
+        })?);
         let tick_sec = self.config.tick_sec();
         if recorded.tick_sec.to_bits() != tick_sec.to_bits() {
             let recorded_hz = if recorded.tick_sec > 0.0 {
@@ -326,14 +329,14 @@ impl Runtime {
                 self.config.tick_hz
             );
         }
-        let warnings = self.restore_recorded_start(&recorded)?;
+        let (warnings, _) = self.restore_recorded_start(&recorded)?;
         let tick_count = recorded.ticks.tick_count();
         let watched_ticks = watch_last_sec.map_or(tick_count, |sec| {
             ((sec.max(0.0) / tick_sec).round() as u64).min(tick_count)
         });
         info!(
             "Replaying {tick_count} ticks of '{}'",
-            recorded.start.scene_path.as_deref().unwrap_or_default()
+            recorded.start.scene.path.as_deref().unwrap_or_default()
         );
         let fast_until_tick = tick_count - watched_ticks;
         self.run_replay(RunningReplay {
@@ -367,8 +370,11 @@ impl Runtime {
         }
     }
 
-    /// Returns warnings about what may make the replay end differently.
-    fn restore_recorded_start(&mut self, recorded: &PlayRecording) -> Result<Vec<String>> {
+    /// Returns warnings about what may make the replay end differently, and the scene with the edits it began with.
+    fn restore_recorded_start(
+        &mut self,
+        recorded: &PlayRecording,
+    ) -> Result<(Vec<String>, Rc<KeptScene>)> {
         let start = &recorded.start;
         let mut warnings = Vec::new();
         if recorded.game.as_deref() != self.game_name() {
@@ -416,13 +422,17 @@ impl Runtime {
             &mut self.local_persons,
             LocalPersons::of_owner(start.person),
         );
-        let file = scene_file_of(start).context("replay file: start_scene")?;
-        self.load_world(file, &start.scene.instance_edits, save, start.uuid_counter)
+        let loaded = self.keep_scene(&start.scene).and_then(|scene| {
+            let file = scene_file_of(start.scene.path.clone(), &scene)?;
+            self.load_world(file, &scene.instance_edits, save, start.uuid_counter)?;
+            Ok(Rc::new(scene))
+        });
+        let scene = loaded
             .inspect_err(|_| {
                 self.local_players = live_players;
                 self.local_persons = live_persons;
             })
-            .context("replay file: start_scene with start_instance_edits")?;
+            .context("the recorded scene with start_scene_edits")?;
         self.sequence_preview = None;
         release_sounds(&mut self.world, Release::AllSounds);
         self.platform
@@ -458,7 +468,7 @@ impl Runtime {
         let played = self.played_time_mut();
         played.game_sec = start.game_sec;
         played.scene_ticks = start.scene_ticks;
-        Ok(warnings)
+        Ok((warnings, scene))
     }
 
     pub fn stop_replay(&mut self) {
@@ -556,7 +566,7 @@ impl Runtime {
     }
 
     fn compare_with_recording(&self, recorded: &PlayRecording) -> Json {
-        let (actual, state) = self.simulation_state();
+        let actual = self.simulation_state_hash();
         let expected = recorded.end_state_hash.as_ref();
         let matches = expected.map(|expected| *expected == actual);
         let tick = self.simulation.tick;
@@ -565,26 +575,16 @@ impl Runtime {
             Some(true) => "matches the recording",
             Some(false) => "differs from the recording",
         };
-        let (count, differences) = match &recorded.end_state {
-            Some(recorded) if matches == Some(false) => {
-                find_state_differences(recorded, &state, MAX_NAMED_DIFFERENCES)
-            }
-            _ => (0, Vec::new()),
-        };
-        match differences.first() {
-            Some(first) => warn!(
-                "Replay finished at tick {tick}: state {outcome} in {count} fields; the first is {first}"
-            ),
-            None => info!("Replay finished at tick {tick}: state {outcome}"),
+        if matches == Some(false) {
+            warn!("Replay finished at tick {tick}: state {outcome}");
+        } else {
+            info!("Replay finished at tick {tick}: state {outcome}");
         }
-        let differences = differences.iter().map(StateDifference::to_json);
         json_object! {
             "end_tick": tick,
             "expected_state_hash": expected.cloned().unwrap_or_default(),
             "actual_state_hash": actual,
             "matches": matches,
-            "different_fields": count,
-            "differences": differences.collect::<Vec<_>>(),
         }
     }
 
@@ -633,14 +633,14 @@ impl Runtime {
     }
 }
 
-fn scene_file_of(start: &RecordedStart) -> Result<SceneFile> {
-    let text = start.scene.text.clone();
+fn scene_file_of(path: Option<String>, scene: &KeptScene) -> Result<SceneFile> {
+    let text = scene.text.clone();
     let (root, level) = match &text {
         SceneText::InLevel(level) => (Json::Null, Some(level.clone())),
-        SceneText::InMemory(_) => (start.scene.read()?, None),
+        SceneText::InMemory(_) => (scene.read()?, None),
     };
     Ok(SceneFile {
-        path: start.scene_path.clone(),
+        path,
         text,
         root,
         stamp: None,

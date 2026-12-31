@@ -163,6 +163,32 @@ impl ParkedFiles {
         }
     }
 
+    /// Each of them as `entity_to_json` writes it with all fields while it is in the world.
+    pub fn to_json(&self, parked: &ParkedEntities) -> Vec<Json> {
+        let mut names = BTreeMap::new();
+        let mut components: BTreeMap<EntityId, Json> = BTreeMap::new();
+        for (place, values) in &parked.values {
+            let form = self.forms[*place];
+            let component = form.component;
+            for (entity, value) in (form.to_json)(&**values) {
+                if component == Name::NAME {
+                    names.insert(entity, value["name"].clone());
+                } else {
+                    let of_entity = components.entry(entity).or_insert_with(Json::object);
+                    of_entity.set(component, value);
+                }
+            }
+        }
+        let entry = |&(entity, uuid): &(EntityId, Uuid)| {
+            json_object! {
+                "uuid": uuid.to_string(),
+                "name": names.remove(&entity).unwrap_or_else(|| Json::from("")),
+                "components": components.remove(&entity).unwrap_or_else(Json::object),
+            }
+        };
+        parked.entities.iter().map(entry).collect()
+    }
+
     /// Which components they have.
     pub fn components_of(&self, parked: &ParkedEntities) -> Vec<&'static str> {
         let pools = parked.values.iter();
@@ -240,31 +266,5 @@ impl World {
             .filter(|(entity, _)| holders.contains(entity))
             .map(|&(_, uuid)| uuid)
             .collect()
-    }
-
-    /// Each of them as `entity_to_json` writes it with all fields while it is in the world.
-    pub fn parked_to_json(&self, parked: &ParkedEntities) -> Vec<Json> {
-        let mut names = BTreeMap::new();
-        let mut components: BTreeMap<EntityId, Json> = BTreeMap::new();
-        for (place, values) in &parked.values {
-            let form = self.pools.at(*place).file_form();
-            let component = form.component;
-            for (entity, value) in (form.to_json)(&**values) {
-                if component == Name::NAME {
-                    names.insert(entity, value["name"].clone());
-                } else {
-                    let of_entity = components.entry(entity).or_insert_with(Json::object);
-                    of_entity.set(component, value);
-                }
-            }
-        }
-        let entry = |&(entity, uuid): &(EntityId, Uuid)| {
-            json_object! {
-                "uuid": uuid.to_string(),
-                "name": names.remove(&entity).unwrap_or_else(|| Json::from("")),
-                "components": components.remove(&entity).unwrap_or_else(Json::object),
-            }
-        };
-        parked.entities.iter().map(entry).collect()
     }
 }

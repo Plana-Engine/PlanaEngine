@@ -17,68 +17,100 @@ use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::FreeFlyCamera;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::system::SystemStage;
+use rayon::prelude::*;
 
 use super::{MAX_RECORDING_SEC, Recording};
 use crate::config::InputRecording;
 use crate::input_log::{InputLog, OtherPlayersLog};
-use crate::recording::{AtTick, KeptScene, OutsideChange, PlayRecording, RecordedStart};
+use crate::level_file::ParkedUnit;
+use crate::recording::{
+    AtTick, KeptScene, OutsideChange, PlayRecording, RecordedStart, SceneAndEdits, hash_to_text,
+};
 use crate::runtime::Runtime;
-use crate::runtime::scenes::{PlayStart, empty_scene};
+use crate::runtime::scenes::{PlayStart, SceneFile, empty_scene};
 use crate::runtime::tunings::all_tunings_in_play;
-use plana_core::hash::hash_bytes64;
-
-fn hash_text(bytes: &[u8]) -> String {
-    format!("fnv1a64:{:016x}", hash_bytes64(bytes))
-}
+use plana_core::hash::{Hasher64, hash_bytes64};
 
 impl Runtime {
     /// Two plays with the same hash are in the same state. What only the drawing changes is not part of it.
     pub fn simulation_state_hash(&self) -> String {
-        self.simulation_state().0
+        self.hash_state(None)
     }
 
     /// The hash, and what it was made of: each entity by its Uuid, and the game's resources.
     pub fn simulation_state(&self) -> (String, Json) {
-        let mut drawn = self.systems.written_components(SystemStage::FrameUpdate);
-        drawn.extend(self.systems.written_components(SystemStage::Extract));
-        let mut state: Vec<u8> = Vec::new();
         let mut entities = Json::object();
-        let poses = ShownPoses::of(&self.world);
-        let in_world = self.world.entities().all().into_iter();
-        let in_world = in_world.filter(|&entity| !self.world.has::<FreeFlyCamera>(entity));
-        let in_world = in_world.map(|entity| {
-            let json = self.world.entity_to_json(entity, FieldFilter::All);
-            (Some(entity), json)
-        });
-        let parked = self.list_parked_entities().into_iter();
-        for (entity, mut json) in in_world.chain(parked.map(|json| (None, json))) {
-            let components = &mut json["components"];
-            drawn
-                .iter()
-                .for_each(|component| components.remove(component));
-            // It only tells a jump from a move while the game runs: a scene loaded with an edit starts it anew.
-            for component in components.members_mut().values_mut() {
-                component.remove("teleport_serial");
-            }
-            state.extend(json.to_compact_text().as_bytes());
-            let joints_start = state.len();
-            let joints = entity.map(|entity| poses.model_matrices(entity));
-            for number in joints.into_iter().flatten().flat_map(Mat4::to_cols_array) {
-                state.extend(&number.to_le_bytes());
-            }
-            if state.len() > joints_start {
-                json.set("pose_hash", hash_text(&state[joints_start..]));
+        let hash = self.hash_state(Some(&mut |mut json, pose_hash| {
+            if let Some(pose_hash) = pose_hash {
+                json.set("pose_hash", hash_to_text(pose_hash));
             }
             let uuid = json.str_or("uuid", "").to_owned();
             json.remove("uuid");
             entities.set(&uuid, json);
+        }));
+        let resources = self.world.game_resources_to_json(FieldFilter::All);
+        let state = json_object! { "entities": entities, "resources": resources };
+        (hash, state)
+    }
+
+    /// `take` gets every entity, and the hash of its pose if it has one.
+    fn hash_state(&self, mut take: Option<&mut dyn FnMut(Json, Option<u64>)>) -> String {
+        let mut drawn = self.systems.written_components(SystemStage::FrameUpdate);
+        drawn.extend(self.systems.written_components(SystemStage::Extract));
+        let to_text = |json: &mut Json| {
+            let components = &mut json["components"];
+            for component in &drawn {
+                components.remove(component);
+            }
+            // It only tells a jump from a move while the game runs: a scene loaded with an edit starts it anew.
+            for component in components.members_mut().values_mut() {
+                component.remove("teleport_serial");
+            }
+            json.to_compact_text()
+        };
+        let mut state = Hasher64::default();
+        let poses = ShownPoses::of(&self.world);
+        for entity in self.world.entities().all() {
+            if self.world.has::<FreeFlyCamera>(entity) {
+                continue;
+            }
+            let mut json = self.world.entity_to_json(entity, FieldFilter::All);
+            state.add(to_text(&mut json).as_bytes());
+            let joints = poses.model_matrices(entity).iter();
+            let joints = joints.flat_map(Mat4::to_cols_array);
+            let pose: Vec<u8> = joints.flat_map(f32::to_le_bytes).collect();
+            state.add(&pose);
+            if let Some(take) = &mut take {
+                take(json, (!pose.is_empty()).then(|| hash_bytes64(&pose)));
+            }
+        }
+        // Most of a large level, so on every core, and only its hashes stay in memory.
+        let forms = self.world.parked_files();
+        let keeps_entities = take.is_some();
+        let hash_unit = |unit: &&ParkedUnit| {
+            let mut entities = forms.to_json(&*unit.read()?);
+            let mut hash = Hasher64::default();
+            for json in &mut entities {
+                hash.add(to_text(json).as_bytes());
+            }
+            if !keeps_entities {
+                entities.clear();
+            }
+            Some((hash.finish(), entities))
+        };
+        let parked: Vec<_> = self.divided_level().parked().collect();
+        let parked: Vec<_> = parked.par_iter().filter_map(hash_unit).collect();
+        for (hash, entities) in parked {
+            state.add(&hash.to_le_bytes());
+            if let Some(take) = &mut take {
+                entities.into_iter().for_each(|json| take(json, None));
+            }
         }
         let resources = self.world.game_resources_to_json(FieldFilter::All);
         if !resources.is_empty() {
-            state.extend(resources.to_compact_text().as_bytes());
+            state.add(resources.to_compact_text().as_bytes());
         }
-        let json = json_object! { "entities": entities, "resources": resources };
-        (hash_text(&state), json)
+        hash_to_text(state.finish())
     }
 
     /// Called by every tick in which game time passes.
@@ -111,9 +143,13 @@ impl Runtime {
 
     fn begin_recording(&mut self) -> Recording {
         let tick_sec = self.config.tick_sec();
-        let (start, start_scene_revision) = match self.replay.running() {
-            Some(running) => (running.recorded.start.clone(), None),
-            None => (self.capture_recorded_start(), Some(self.scene_revision())),
+        let (start, start_scene) = if let Some(running) = self.replay.running() {
+            (running.recorded.start.clone(), None)
+        } else {
+            let start = self.capture_recorded_start();
+            // Where this fails, each keyframe tells that there is no going back to it.
+            let scene = self.keep_scene(&start.scene).ok().map(Rc::new);
+            (start, scene.map(|scene| (self.scene_revision(), scene)))
         };
         let waiting = self.world.waiting_requests_to_json();
         let to_change = |request: &Json| AtTick {
@@ -133,10 +169,9 @@ impl Runtime {
             game: self.game_name().map(str::to_owned),
             prefab_hashes: Json::object(),
             end_state_hash: None,
-            end_state: None,
         };
         Recording {
-            start_scene_revision,
+            start_scene,
             ..Recording::new(play, self.scene.edits.record_count())
         }
     }
@@ -156,20 +191,37 @@ impl Runtime {
             .ok()
     }
 
+    fn copy_open_scene(&self) -> SceneAndEdits {
+        SceneAndEdits {
+            path: self.scene.path.clone(),
+            name: self.world.scene_name.clone(),
+            text: self.scene.text.clone(),
+            edits: self.scene.edits.clone(),
+        }
+    }
+
     /// The open scene with its edits.
     pub(super) fn keep_open_scene(&self) -> Result<KeptScene> {
+        self.keep_scene(&self.copy_open_scene())
+    }
+
+    pub(super) fn keep_scene(&self, scene: &SceneAndEdits) -> Result<KeptScene> {
         // The text of an effect is no scene.
-        let is_scene_file = self.scene.path_or_empty().ends_with(SCENE_SUFFIX);
-        if is_scene_file && self.scene.edits.is_empty() {
+        let is_scene_file = |path: &String| path.ends_with(SCENE_SUFFIX);
+        if scene.path.as_ref().is_some_and(is_scene_file) && scene.edits.is_empty() {
             return Ok(KeptScene {
-                text: self.scene.text.clone(),
+                text: scene.text.clone(),
                 instance_edits: SceneEditSet::default(),
             });
         }
-        let edited = self.scene_with_edits(&self.scene.edits)?;
+        let file = match &scene.path {
+            None => SceneFile::without_file(empty_scene(&scene.name, None)),
+            path => self.scene_file(path.clone(), scene.text.read()?.to_string())?,
+        };
+        let edited = self.put_edits(file, &scene.edits);
         if !edited.skipped.is_empty() {
             warn!(
-                "Input recording leaves out edits of {} entities the scene file does not have",
+                "Edits of {} entities that the scene file does not have are left out",
                 edited.skipped.len()
             );
         }
@@ -178,14 +230,6 @@ impl Runtime {
 
     fn capture_recorded_start(&mut self) -> RecordedStart {
         let save = self.capture_start_save();
-        let scene = self.keep_open_scene().unwrap_or_else(|error| {
-            let problem = error.message;
-            error!("Input recording starts from an empty scene: {problem}");
-            KeptScene {
-                text: empty_scene("", None).to_canonical_text().into(),
-                instance_edits: SceneEditSet::default(),
-            }
-        });
         let state = self.world.resource::<GameState>();
         let slots = self.world.resource::<SaveSlots>();
         let played = self.played_time();
@@ -193,8 +237,7 @@ impl Runtime {
             tick: self.simulation.tick,
             game_sec: played.game_sec,
             scene_ticks: played.scene_ticks,
-            scene_path: self.scene.path.clone(),
-            scene: Rc::new(scene),
+            scene: self.copy_open_scene(),
             save,
             ui_screens: self.ui.copy_open_screens(),
             tuning: all_tunings_in_play(&self.world),
@@ -254,11 +297,6 @@ impl Runtime {
             ));
         };
         let mut play = recording.play.clone();
-        if !play.ticks.is_full() {
-            let (hash, state) = self.simulation_state();
-            play.end_state_hash = Some(hash);
-            play.end_state = Some(state);
-        }
         for (path, hash) in self.world.prefabs.content_hashes() {
             play.prefab_hashes.set(path, format!("{hash:016x}"));
         }
@@ -267,6 +305,8 @@ impl Runtime {
 
     /// The play since the scene was loaded, as a `.replay.json`.
     pub fn build_replay(&self) -> Result<Json> {
-        self.finish_recording()?.to_json()
+        let mut play = self.finish_recording()?;
+        play.end_state_hash = (!play.ticks.is_full()).then(|| self.simulation_state_hash());
+        play.to_json()
     }
 }
