@@ -54,7 +54,6 @@ struct Making {
 struct FarPart {
     bounds: Aabb,
     read: ReadParked,
-    /// Snapshots share it.
     making: Arc<Making>,
 }
 
@@ -75,13 +74,33 @@ impl StandingFar {
     }
 }
 
-/// Copied into each snapshot.
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(crate) struct FarBodies {
     tree: Arc<Bvh>,
-    parts: Arc<BTreeMap<u32, FarPart>>,
+    parts: BTreeMap<u32, FarPart>,
     /// Those that are back in the world, until their bodies are too.
     leaving: Vec<u32>,
+}
+
+/// A snapshot has none of the bodies that were made, or it would hold those of all that the game passed.
+impl Clone for FarBodies {
+    fn clone(&self) -> Self {
+        let parts = self.parts.iter().map(|(&number, part)| {
+            let making = Arc::default();
+            (
+                number,
+                FarPart {
+                    making,
+                    ..part.clone()
+                },
+            )
+        });
+        Self {
+            tree: self.tree.clone(),
+            parts: parts.collect(),
+            leaving: self.leaving.clone(),
+        }
+    }
 }
 
 fn by_entity<T: Component>(parked: &ParkedEntities) -> BTreeMap<EntityId, &T> {
@@ -151,11 +170,8 @@ fn make(mut world: PhysicsWorld, read: &ReadParked) -> Made {
 
 impl FarBodies {
     fn remake(&mut self, is_wrong: impl Fn(&FarPart) -> bool) {
-        if self.parts.values().any(&is_wrong) {
-            let parts = Arc::make_mut(&mut self.parts).values_mut();
-            for part in parts.filter(|part| is_wrong(part)) {
-                part.making = Arc::default();
-            }
+        for part in self.parts.values_mut().filter(|part| is_wrong(part)) {
+            part.making = Arc::default();
         }
     }
     pub fn remake_all(&mut self) {
@@ -171,7 +187,7 @@ impl FarBodies {
     /// The bodies of what came back are there now.
     pub fn let_go_of_leaving(&mut self) {
         for part in std::mem::take(&mut self.leaving) {
-            Arc::make_mut(&mut self.parts).remove(&part);
+            self.parts.remove(&part);
             Arc::make_mut(&mut self.tree).remove(part);
         }
     }
@@ -208,10 +224,9 @@ impl PhysicsWorld {
     pub fn add_far_part(&mut self, part: u32, bounds: [DVec3; 2], read: ReadParked) {
         let [low, high] = bounds.map(|corner| Vector::new(corner.x, corner.y, corner.z));
         let bounds = Aabb::new(low, high).loosened(MARGIN_M);
-        let known = Arc::make_mut(&mut self.far.parts);
         let making = Arc::default();
         self.far.leaving.retain(|&leaving| leaving != part);
-        known.insert(
+        self.far.parts.insert(
             part,
             FarPart {
                 bounds,
@@ -226,7 +241,7 @@ impl PhysicsWorld {
     }
     /// For the same values from another place.
     pub fn read_far_part_from(&mut self, part: u32, read: ReadParked) {
-        if let Some(part) = Arc::make_mut(&mut self.far.parts).get_mut(&part) {
+        if let Some(part) = self.far.parts.get_mut(&part) {
             part.read = read;
         }
     }
