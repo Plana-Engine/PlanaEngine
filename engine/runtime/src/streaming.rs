@@ -1,5 +1,5 @@
-//! Keeps only the part of a large level in the world that is near the players and the camera. What is far is parked:
-//! out of the world as it is, until someone comes near.
+//! Keeps only the part of a level in the world that is near the players and the camera. What is far and stands still is
+//! parked: out of the world as it is, until someone comes near.
 //!
 //! What is parked follows from the world alone and never from how fast files load, so that a replay and a rewind play the
 //! same.
@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use plana_ai::navigation::components::NavigationSurface;
+use plana_ai::navigation::components::{NavigationAgent, NavigationSurface};
 use plana_ai::navigation::navigation_state::NavigationArea;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
@@ -16,7 +16,7 @@ use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
-use plana_core::reflect::{FieldFilter, NamedEnum as _, Reflect as _, read_enum};
+use plana_core::reflect::{FieldFilter, Reflect as _, read_enum};
 use plana_core::sections;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
@@ -26,6 +26,7 @@ use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, Rig
 use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::{Clouds, Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
+use plana_world::NamedEnum;
 use plana_world::components::{
     AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GlobalTransform, Mesh,
     ParticleEffect, PointLight, PreviousGlobalTransformRuntime, RUNTIME_WRITE, RectLight,
@@ -43,11 +44,9 @@ use crate::entity_bounds::{Bounds, ThingMeasure};
 use crate::far_view::file::{bounds_to_json, numbers, read_bounds, read_numbers};
 use crate::far_view::{FarPicture, FarView, FarViewMaker};
 use crate::level_file::{Comparison, LevelFile, ParkedUnit, UnitFile};
-use crate::level_ground::{count_things, take_ground_apart};
+use crate::level_ground::take_ground_apart;
 use crate::scene_assets::collect_paths;
 
-/// A level with fewer things costs little enough to stay whole.
-const FEWEST_THINGS: usize = 10_000;
 const CELL_M: f64 = 128.0;
 /// A thing on the edge of a cell is in or out for a while, not in turns.
 const STILL: Reach = Reach {
@@ -56,7 +55,7 @@ const STILL: Reach = Reach {
     out_m: 288.0,
 };
 pub(crate) const STILL_IN_M: f64 = STILL.in_at_once_m;
-/// What moves goes once its longest side is as small as this many pixels of a picture 1080 pixels high.
+/// What can move and rests goes once its longest side is as small as this many pixels of a picture 1080 pixels high.
 const LEAST_SEEN_PX: f64 = 4.0;
 /// Of 1 m, 1 m away, in that picture with a view of 60 degrees.
 const PX_AT_1_M: f64 = 935.0;
@@ -64,20 +63,27 @@ const PX_AT_1_M: f64 = 935.0;
 const LEAST_OUT_M: f64 = 224.0;
 /// It comes back this much nearer.
 const IN_PER_OUT: f64 = 6.0 / 7.0;
-/// What moves keeps the cells this near to it.
+/// What falls or walks keeps the cells this near to it.
 const GROUND_REACH_M: f64 = 32.0;
-/// The files of the cells this near to it begin to load.
+/// What moves brings in what it may push so near to it.
+const PUSH_REACH_M: f64 = 16.0;
+/// The files of what is this near to it begin to load.
 const GROUND_LOAD_M: f64 = 96.0;
 /// The files of a unit begin to load here, and are given back past the second distance.
 const LOAD_M: f64 = 384.0;
 const UNLOAD_M: f64 = 448.0;
-/// What moves can begin farther away: its files have this way to load.
+/// What can move may come in farther away: its files have this way to load.
 const LOAD_AHEAD_M: f64 = LOAD_M - STILL.in_m;
-/// NPCs find their way this near, a little farther than one of the size of a man is in the world.
+/// NPCs find their way this near to the players, and in a smaller area around each NPC that is farther away.
 const NAVIGATION_REACH_M: f64 = 448.0;
 const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 /// A still thing that the game carried away leaves its cell.
 const CARRIED_AWAY_M: f64 = 1.0;
+/// Of what can move; each costs time.
+const MOST_PARKED_IN_A_TICK: usize = 64;
+/// Less in a tick is no motion.
+const LEAST_STEP_M: f64 = 1.0e-4;
+const LEAST_TURN: f32 = 1.0e-9;
 
 #[expect(clippy::struct_field_names)]
 struct Reach {
@@ -111,13 +117,44 @@ impl UnitNeeds {
     }
 }
 
-/// What comes and goes together: the still things of a cell, one still thing too large for a cell, or one that moves.
+/// What the things of a unit do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+enum Motion {
+    #[default]
+    Still,
+    /// Lies where it fell or where the game put it until something pushes it.
+    Falls,
+    /// The game moves it.
+    Driven,
+    /// A character. Each costs too much to go on where nobody sees it, so it goes with the distance alone, unless
+    /// something links to it.
+    Walks,
+}
+
+impl Motion {
+    /// It is parked once it has rested so long far away. A lift waits longer on a floor than a box on the ground.
+    fn rest_sec(self) -> f64 {
+        match self {
+            Self::Still | Self::Falls | Self::Walks => 0.25,
+            Self::Driven => 30.0,
+        }
+    }
+    /// Whether it may set out by itself, so that a play has it in the world from the first tick on.
+    fn sets_out(self) -> bool {
+        self == Self::Driven
+    }
+}
+
+/// What comes and goes together: the still things of a cell, one still thing too large for a cell, or one that can
+/// move.
 #[derive(Clone)]
 struct Unit {
     things: Rc<Vec<Thing>>,
-    /// Of a unit that moves, where it was when the level was divided or it was parked.
+    /// Of a unit that can move, where it was when the level was divided or it was parked.
     bounds: Bounds,
-    moves: bool,
+    motion: Motion,
+    /// Game time from which on it has not moved, while it is far.
+    rests_since_sec: Option<f64>,
     needs: Rc<UnitNeeds>,
     parked: Option<ParkedUnit>,
     /// As the play began with it; `None` when no file has it.
@@ -125,8 +162,11 @@ struct Unit {
 }
 
 impl Unit {
+    fn can_move(&self) -> bool {
+        self.motion != Motion::Still
+    }
     fn reach(&self) -> Reach {
-        if !self.moves {
+        if !self.can_move() {
             return STILL;
         }
         let longest_m = (self.bounds.max - self.bounds.min).max_element();
@@ -138,6 +178,9 @@ impl Unit {
             out_m,
         }
     }
+    fn begins_in_world(&self, distance_m: f64, setting_out: &NearPlaces) -> bool {
+        distance_m <= self.reach().out_m || (self.can_move() && setting_out.are_near(&self.bounds))
+    }
     /// Its files begin to load here, and are given back past the second distance.
     fn loads_at_m(&self) -> (f64, f64) {
         let load_m = (self.reach().in_m + LOAD_AHEAD_M).max(LOAD_M);
@@ -147,7 +190,7 @@ impl Unit {
         let mover = self
             .things
             .first()
-            .filter(|_| self.moves && self.parked.is_none());
+            .filter(|_| self.can_move() && self.parked.is_none());
         let place = mover.and_then(|thing| place_of(world, thing.root));
         match (mover, place) {
             (Some(thing), Some(place)) => self.bounds.moved_by(place - thing.place),
@@ -159,7 +202,6 @@ impl Unit {
 /// The level of the open scene, divided for the play.
 #[derive(Clone, Default, Resource)]
 pub(crate) struct DividedLevel {
-    /// Empty for a level that stays whole.
     /// Snapshots share those that did not change since.
     units: Vec<Rc<Unit>>,
     /// The still units over each square of the ground.
@@ -205,6 +247,11 @@ fn square_of(coordinate: f64) -> i64 {
     (coordinate / CELL_M).floor() as i64
 }
 
+fn squares_over(min: DVec3, max: DVec3) -> impl Iterator<Item = (i64, i64)> {
+    let along_z = square_of(min.z)..=square_of(max.z);
+    (square_of(min.x)..=square_of(max.x)).flat_map(move |x| along_z.clone().map(move |z| (x, z)))
+}
+
 /// Seen from above: below someone who flies is still the ground.
 fn level_distance_m(bounds: &Bounds, place: DVec3) -> f64 {
     let outside = (bounds.min - place)
@@ -232,14 +279,72 @@ fn list_controlled(world: &World) -> Vec<Uuid> {
         .collect()
 }
 
-/// Where everything is that moves by itself.
-fn find_movers(world: &World) -> Vec<DVec3> {
+fn list_characters(world: &World) -> Vec<EntityId> {
     let characters = world.query::<(EntityId, &CharacterMovement)>();
-    let characters = characters.iter().map(|(entity, _)| entity);
-    let movers = world.list_movers().into_iter().chain(characters);
-    movers
+    characters.iter().map(|(entity, _)| entity).collect()
+}
+fn falls(world: &World, mover: EntityId) -> bool {
+    let body = world.get::<RigidBody>(mover);
+    body.is_some_and(|body| body.motion_kind == BodyMotionKind::Dynamic)
+}
+fn places_of(world: &World, entities: impl IntoIterator<Item = EntityId>) -> Vec<DVec3> {
+    let entities = entities.into_iter();
+    entities
         .filter_map(|entity| place_of(world, entity))
         .collect()
+}
+
+/// Where everything is that would fall without a ground.
+fn find_heavy(world: &World) -> Vec<DVec3> {
+    let bodies = world.list_movers().into_iter();
+    let bodies = bodies.filter(|&mover| falls(world, mover));
+    places_of(world, bodies.chain(list_characters(world)))
+}
+
+/// Whether it did in the last tick.
+fn has_moved(world: &World, entity: EntityId) -> bool {
+    let before = world.get::<PreviousGlobalTransformRuntime>(entity);
+    let before = before.filter(|before| before.is_recorded);
+    let (Some(before), Some(now)) = (before, world.get::<GlobalTransform>(entity)) else {
+        return false;
+    };
+    let is_turned = 1.0 - before.rotation.dot(now.rotation).abs() > LEAST_TURN;
+    is_turned || before.position.distance_to(now.position) > LEAST_STEP_M
+}
+
+/// Where everything is that may push something. On other machines than the host's nothing does.
+fn find_pushing(world: &World) -> Vec<DVec3> {
+    if !world.entities().is_host() {
+        return Vec::new();
+    }
+    let movers = world.list_movers().into_iter();
+    let moving = movers.filter(|&mover| has_moved(world, mover));
+    places_of(world, moving.chain(list_characters(world)))
+}
+
+/// Places by the squares of the ground that they are near to.
+struct NearPlaces {
+    by_square: FxHashMap<(i64, i64), Vec<DVec3>>,
+    reach_m: f64,
+}
+impl NearPlaces {
+    fn new(places: &[DVec3], reach_m: f64) -> Self {
+        let mut by_square: FxHashMap<_, Vec<_>> = FxHashMap::default();
+        for &place in places {
+            for square in squares_over(place - reach_m, place + reach_m) {
+                by_square.entry(square).or_default().push(place);
+            }
+        }
+        Self { by_square, reach_m }
+    }
+    fn are_near(&self, bounds: &Bounds) -> bool {
+        squares_over(bounds.min, bounds.max).any(|square| {
+            let places = self.by_square.get(&square).into_iter().flatten();
+            places
+                .into_iter()
+                .any(|&place| level_distance_m(bounds, place) <= self.reach_m)
+        })
+    }
 }
 
 /// Where the game is looked at and played from. Before the first tick there are no characters yet, so it is every place
@@ -263,7 +368,7 @@ fn find_viewers(world: &World, play_began: bool) -> Vec<DVec3> {
         .collect()
 }
 
-/// Where NPCs find their way in a level that is not whole. `None` while everything stays as it is.
+/// Where NPCs find their way. `None` while everything stays as it is.
 pub(crate) fn find_navigation_area(
     world: &World,
     origin: WorldPosition,
@@ -271,13 +376,17 @@ pub(crate) fn find_navigation_area(
 ) -> Option<NavigationArea> {
     let places = find_viewers(world, play_began).into_iter();
     let around: Vec<_> = places
-        .map(|place| WorldPosition::default() + place)
+        .map(|place| (WorldPosition::default() + place, NAVIGATION_REACH_M))
         .collect();
-    (!around.is_empty()).then_some(NavigationArea {
-        around,
-        reach_m: NAVIGATION_REACH_M,
-        origin,
-    })
+    (!around.is_empty()).then_some(NavigationArea { around, origin })
+}
+/// Those that this machine leads.
+pub(crate) fn list_navigation_agents(world: &World) -> Vec<WorldPosition> {
+    if !world.entities().is_host() {
+        return Vec::new();
+    }
+    let agents = world.query::<(&NavigationAgent, &GlobalTransform)>();
+    agents.iter().map(|(_, place)| place.position).collect()
 }
 
 /// Where something stood a tick ago says nothing once it is away, and would make all that was ever near differ from the
@@ -295,9 +404,6 @@ fn forget_last_tick(world: &mut World, parked: &FxHashMap<EntityId, usize>) {
 impl DividedLevel {
     /// Everything is in the world when this is asked. Also returns which meshes the far view of `scene` is made of.
     pub fn divide(world: &mut World, assets: &AssetManager, scene: &str) -> (Self, FarMeshOrder) {
-        if count_things(world, assets) < FEWEST_THINGS {
-            return Default::default();
-        }
         let before = world.resource::<Self>();
         let mut pieces = before.map_or_else(Vec::new, |level| level.ground_pieces.to_vec());
         pieces.extend(take_ground_apart(world, assets));
@@ -326,13 +432,14 @@ impl DividedLevel {
         world.with_descendants(&roots).into_iter().collect()
     }
 
-    pub fn is_whole(&self) -> bool {
+    /// Nothing in it comes and goes.
+    pub fn is_empty(&self) -> bool {
         self.units.is_empty()
     }
-    /// Near the middle of the level, on a coarse grid, so that it stays when the level is edited. `None` for a level
-    /// that stays whole.
+    /// Near the middle of the level, on a coarse grid, so that it stays when the level is edited. `None` without
+    /// anything still.
     pub fn navigation_origin(&self) -> Option<WorldPosition> {
-        let still = self.units.iter().filter(|unit| !unit.moves);
+        let still = self.units.iter().filter(|unit| !unit.can_move());
         let level = still.map(|unit| unit.bounds).reduce(Bounds::joined_with)?;
         let middle = (level.center() / NAVIGATION_ORIGIN_GRID_M).round() * NAVIGATION_ORIGIN_GRID_M;
         Some(WorldPosition::default() + middle)
@@ -364,32 +471,40 @@ impl DividedLevel {
         } else {
             Vec::new()
         };
+        let mut heavy = Vec::new();
+        let pushing = if play_began {
+            heavy = find_heavy(world);
+            find_pushing(world)
+        } else {
+            self.list_setting_out(world)
+        };
+        let [pushing, soon_pushing] =
+            [PUSH_REACH_M, GROUND_LOAD_M].map(|reach_m| NearPlaces::new(&pushing, reach_m));
         let is_in = |unit: &Unit, distance_m: f64| {
             if play_began {
-                unit.parked.is_none() || distance_m < unit.reach().in_m
+                let is_pushed = || unit.can_move() && pushing.are_near(&unit.bounds);
+                unit.parked.is_none() || distance_m < unit.reach().in_m || is_pushed()
             } else {
-                distance_m <= unit.reach().out_m || viewers.is_empty()
+                viewers.is_empty() || unit.begins_in_world(distance_m, &pushing)
             }
         };
-        let mut movers = if play_began {
-            find_movers(world)
-        } else {
-            Vec::new()
-        };
         let mut coming = Vec::new();
-        for unit in self.units.iter().filter(|unit| unit.moves) {
+        let on_ground = |unit: &&Rc<Unit>| matches!(unit.motion, Motion::Falls | Motion::Walks);
+        for unit in self.units.iter().filter(on_ground) {
             let Some(place) = unit.things.first().map(|thing| thing.place) else {
                 continue;
             };
             let distance_m = nearest_m(&unit.bounds, &viewers);
             if (unit.parked.is_some() || !play_began) && is_in(unit, distance_m) {
-                movers.push(place);
-            } else if unit.parked.is_some() && distance_m < unit.loads_at_m().0 {
+                heavy.push(place);
+            } else if unit.parked.is_some()
+                && (distance_m < unit.loads_at_m().0 || soon_pushing.are_near(&unit.bounds))
+            {
                 coming.push(place);
             }
         }
-        let ground = self.find_ground_under(&movers, GROUND_REACH_M);
-        coming.append(&mut movers);
+        let ground = self.find_ground_under(&heavy, GROUND_REACH_M);
+        coming.append(&mut heavy);
         let next_ground = self.find_ground_under(&coming, GROUND_LOAD_M);
         let need = |(index, unit): (usize, &Rc<Unit>)| {
             let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
@@ -398,6 +513,7 @@ impl DividedLevel {
                 UnitNeed::Now(unit.needs.clone())
             } else if distance_m < load_m
                 || next_ground[index]
+                || (unit.can_move() && soon_pushing.are_near(&unit.bounds))
                 || nearest_m(&unit.bounds, &starts) < STILL.in_m
             {
                 UnitNeed::Soon(unit.needs.clone())
@@ -410,6 +526,17 @@ impl DividedLevel {
         self.units.iter().enumerate().map(need).collect()
     }
 
+    /// Where everything is that is in the world from the first tick on because it may set out. On other machines than the
+    /// host's nothing does.
+    fn list_setting_out(&self, world: &World) -> Vec<DVec3> {
+        let is_host = world.entities().is_host();
+        let units = self.units.iter();
+        let units = units.filter(|unit| is_host && unit.motion.sets_out());
+        units
+            .filter_map(|unit| Some(unit.things.first()?.place))
+            .collect()
+    }
+
     /// Takes out of the world whatever comes and goes.
     pub fn park_everything(&mut self, world: &mut World) {
         let units = self.units.iter().enumerate();
@@ -418,27 +545,39 @@ impl DividedLevel {
         self.park(world, &in_world, &mut LevelChange::default());
     }
 
+    /// Of every unit, whether a play begins with it in the world.
+    fn find_first_units(&self, world: &World) -> Vec<bool> {
+        let viewers = find_viewers(world, false);
+        let setting_out = NearPlaces::new(&self.list_setting_out(world), PUSH_REACH_M);
+        let is_first = |unit: &Rc<Unit>| {
+            viewers.is_empty()
+                || unit.begins_in_world(nearest_m(&unit.bounds, &viewers), &setting_out)
+        };
+        self.units.iter().map(is_first).collect()
+    }
+
+    /// Whether a play begins with all of the level in the world, so that a file of its parts saves nothing.
+    pub fn begins_whole(&self, world: &World) -> bool {
+        self.find_first_units(world).into_iter().all(|it| it)
+    }
+
     /// Everything is parked when a play begins, and what is near comes in at once.
     pub fn begin_play(&mut self, world: &mut World) -> LevelChange {
         for index in 0..self.units.len() {
             self.show_to_queries(world, index);
         }
-        let viewers = find_viewers(world, false);
-        let is_near = |unit: &Rc<Unit>| {
-            viewers.is_empty() || nearest_m(&unit.bounds, &viewers) <= unit.reach().out_m
-        };
         let bring_in_where =
             |level: &mut Self, world: &mut World, is_in: &dyn Fn(usize) -> bool| {
                 for index in (0..level.units.len()).filter(|&index| is_in(index)) {
                     level.bring_in(world, index);
                 }
             };
-        let near: Vec<_> = self.units.iter().map(is_near).collect();
-        let moves: Vec<_> = self.units.iter().map(|unit| unit.moves).collect();
-        bring_in_where(self, world, &|index| near[index] && moves[index]);
-        let carries = self.find_units_under_movers(world);
+        let near = self.find_first_units(world);
+        let can_move: Vec<_> = self.units.iter().map(|unit| unit.can_move()).collect();
+        bring_in_where(self, world, &|index| near[index] && can_move[index]);
+        let carries = self.find_carrying_units(world);
         bring_in_where(self, world, &|index| {
-            near[index] || (!moves[index] && carries[index])
+            near[index] || (!can_move[index] && carries[index])
         });
         LevelChange {
             parked: self.parked().cloned().collect(),
@@ -446,14 +585,14 @@ impl DividedLevel {
         }
     }
 
-    /// Brings in what is near and parks what is far.
-    pub fn follow_viewers(&mut self, world: &mut World) -> LevelChange {
+    /// Brings in what is near and parks what is far and rests.
+    pub fn follow_viewers(&mut self, world: &mut World, game_sec: f64) -> LevelChange {
         let mut change = LevelChange::default();
         self.bring_in_controlled(world, &mut change);
         let viewers = find_viewers(world, true);
         // Between two characters, or in a level without a camera, everything stays as it is.
         if !viewers.is_empty() {
-            self.follow_moving(world, &viewers, &mut change);
+            self.follow_moving(world, &viewers, game_sec, &mut change);
             self.follow_still(world, &viewers, &mut change);
             if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
                 physics.make_far_ahead(&viewers);
@@ -476,31 +615,57 @@ impl DividedLevel {
         }
     }
 
-    fn follow_moving(&mut self, world: &mut World, viewers: &[DVec3], change: &mut LevelChange) {
-        let mut far = Vec::new();
+    /// What moves stays however far it is, as what happens in a game does not depend on who looks. On other machines
+    /// than the host's it only shows what the host decides, and goes with the distance alone.
+    fn follow_moving(
+        &mut self,
+        world: &mut World,
+        viewers: &[DVec3],
+        game_sec: f64,
+        change: &mut LevelChange,
+    ) {
+        let is_host = world.entities().is_host();
+        let pushing = NearPlaces::new(&find_pushing(world), PUSH_REACH_M);
+        let mut resting = Vec::new();
         for index in 0..self.units.len() {
             let unit = &self.units[index];
-            if !unit.moves || unit.things.is_empty() {
+            let Some(thing) = unit.things.first().filter(|_| unit.can_move()) else {
+                continue;
+            };
+            let bounds = unit.bounds_now(world);
+            let distance_m = nearest_m(&bounds, viewers);
+            // It may be itself that pushes.
+            let is_pushed = pushing.are_near(&bounds);
+            if unit.parked.is_some() {
+                if distance_m < unit.reach().in_m || is_pushed {
+                    change.back.extend(self.bring_in(world, index));
+                }
                 continue;
             }
-            let distance_m = nearest_m(&unit.bounds_now(world), viewers);
-            let reach = unit.reach();
-            if unit.parked.is_some() && distance_m < reach.in_m {
-                change.back.extend(self.bring_in(world, index));
-            } else if unit.parked.is_none() && distance_m > reach.out_m {
-                far.push(index);
+            let is_far = distance_m > unit.reach().out_m;
+            let rests = is_far && !is_pushed && !has_moved(world, thing.root);
+            let since_sec = rests.then(|| unit.rests_since_sec.unwrap_or(game_sec));
+            let has_rested =
+                since_sec.is_some_and(|since| game_sec - since >= unit.motion.rest_sec());
+            let goes_by_distance = !is_host || unit.motion == Motion::Walks;
+            if has_rested || (is_far && goes_by_distance) {
+                resting.push(index);
+            } else if unit.rests_since_sec != since_sec {
+                Rc::make_mut(&mut self.units[index]).rests_since_sec = since_sec;
             }
         }
-        self.park(world, &far, change);
+        // The others follow in the next ticks.
+        resting.truncate(MOST_PARKED_IN_A_TICK);
+        self.park(world, &resting, change);
     }
 
     fn follow_still(&mut self, world: &mut World, viewers: &[DVec3], change: &mut LevelChange) {
-        let carries = self.find_units_under_movers(world);
+        let carries = self.find_carrying_units(world);
         let mut next_in: Option<(f64, usize)> = None;
         let mut far: Vec<(f64, usize)> = Vec::new();
         for index in 0..self.units.len() {
             let unit = &self.units[index];
-            if unit.moves || unit.things.is_empty() {
+            if unit.can_move() || unit.things.is_empty() {
                 continue;
             }
             let distance_m = nearest_m(&unit.bounds, viewers);
@@ -525,9 +690,9 @@ impl DividedLevel {
         sections::time("streaming.park", || self.park(world, &far, change));
     }
 
-    /// The still units near whatever moves, so that nothing falls out of the level.
-    fn find_units_under_movers(&self, world: &World) -> Vec<bool> {
-        self.find_ground_under(&find_movers(world), GROUND_REACH_M)
+    /// The still units near whatever falls or walks, so that nothing falls out of the level.
+    fn find_carrying_units(&self, world: &World) -> Vec<bool> {
+        self.find_ground_under(&find_heavy(world), GROUND_REACH_M)
     }
 
     /// The still units so near to one of the places.
@@ -536,12 +701,10 @@ impl DividedLevel {
         // `map_ground` has the first of it.
         let more_m = reach_m - GROUND_REACH_M;
         for place in places {
-            for x in square_of(place.x - more_m)..=square_of(place.x + more_m) {
-                for z in square_of(place.z - more_m)..=square_of(place.z + more_m) {
-                    for &index in self.ground.get(&(x, z)).into_iter().flatten() {
-                        found[index] = found[index]
-                            || level_distance_m(&self.units[index].bounds, *place) <= reach_m;
-                    }
+            for square in squares_over(*place - more_m, *place + more_m) {
+                for &index in self.ground.get(&square).into_iter().flatten() {
+                    found[index] = found[index]
+                        || level_distance_m(&self.units[index].bounds, *place) <= reach_m;
                 }
             }
         }
@@ -567,7 +730,8 @@ impl DividedLevel {
             let alone = |thing: &&Thing| Unit {
                 things: Rc::new(vec![**thing]),
                 bounds: Bounds::around(thing.place, 0.5),
-                moves: true,
+                motion: Motion::Falls,
+                rests_since_sec: None,
                 needs: Rc::default(),
                 parked: None,
                 file: None,
@@ -607,7 +771,8 @@ impl DividedLevel {
                 unit.things = Rc::new(there.collect());
             }
             unit.bounds = unit.bounds_now(world);
-            if unit.moves
+            unit.rests_since_sec = None;
+            if unit.can_move()
                 && let Some(thing) = unit.things.first().copied()
                 && let Some(place) = place_of(world, thing.root)
             {
@@ -644,7 +809,7 @@ impl DividedLevel {
     /// Rays go on to the still things of a parked unit.
     fn show_to_queries(&self, world: &mut World, index: usize) {
         let unit = &self.units[index];
-        let parked = unit.parked.clone().filter(|_| !unit.moves);
+        let parked = unit.parked.clone().filter(|_| !unit.can_move());
         if let (Some(parked), Some(physics)) = (parked, world.resource_mut::<PhysicsWorld>())
             && !physics.has_far_part(index as u32)
         {
@@ -780,7 +945,7 @@ impl Unit {
         Some(json_object! {
             "things": Json::Array(things?),
             "bounds": bounds_to_json(&self.bounds),
-            "moves": self.moves,
+            "motion": self.motion.name(),
             "files": self.needs.files.iter().cloned().collect::<Vec<_>>(),
             "collider_meshes": Json::Array(meshes.collect()),
         })
@@ -814,7 +979,8 @@ impl Unit {
         Ok(Self {
             things: Rc::new(things),
             bounds: read_bounds(&json["bounds"])?,
-            moves: json["moves"].as_bool().unwrap_or(false),
+            motion: read_enum(&json["motion"])?,
+            rests_since_sec: None,
             needs: Rc::new(UnitNeeds {
                 files: json["files"].texts().map(str::to_owned).collect(),
                 collider_meshes: meshes.collect::<Result<_>>()?,
@@ -914,6 +1080,24 @@ impl Divider {
         local
     }
 
+    /// Of all things but the still ones.
+    fn find_motions(&self, world: &World) -> FxHashMap<EntityId, Motion> {
+        let mut motions = FxHashMap::default();
+        for mover in world.list_movers() {
+            let Some(root) = self.root_of[mover.index as usize] else {
+                continue;
+            };
+            let motion = motions.entry(root).or_insert(Motion::Falls);
+            if !falls(world, mover) {
+                *motion = Motion::Driven;
+            }
+        }
+        let mut walking = FxHashSet::default();
+        self.mark::<CharacterMovement>(world, &mut walking);
+        motions.extend(walking.into_iter().map(|root| (root, Motion::Walks)));
+        motions
+    }
+
     fn make_level(
         mut self,
         world: &World,
@@ -921,16 +1105,14 @@ impl Divider {
         scene: &str,
     ) -> (DividedLevel, FarMeshOrder) {
         let local = self.find_local_things(world);
-        let mut moving = FxHashSet::default();
-        self.mark::<CharacterMovement>(world, &mut moving);
-        let movers = world.list_movers().into_iter();
-        moving.extend(movers.filter_map(|it| self.root_of[it.index as usize]));
+        let motions = self.find_motions(world);
 
         let mut measure = ThingMeasure::new(assets);
         let mut cells: BTreeMap<(i64, i64), Unit> = BTreeMap::new();
         let mut alone = Vec::new();
         for (&root, members) in &self.members {
-            let moves = moving.contains(&root);
+            let motion = motions.get(&root).copied().unwrap_or_default();
+            let can_move = motion != Motion::Still;
             if !local.contains(&root) {
                 continue;
             }
@@ -938,7 +1120,7 @@ impl Divider {
                 continue;
             };
             // How long it stays goes by its size, so its light does not count.
-            let bounds = if moves {
+            let bounds = if can_move {
                 measure.measure_solid(world, place, members)
             } else {
                 measure.measure(world, place, members)
@@ -946,11 +1128,12 @@ impl Divider {
             let needs = self.needs.remove(&root).unwrap_or_default();
             let thing = Thing { root, place };
             let size = bounds.max - bounds.min;
-            if moves || size.x > CELL_M || size.z > CELL_M {
+            if can_move || size.x > CELL_M || size.z > CELL_M {
                 alone.push(Unit {
                     things: Rc::new(vec![thing]),
                     bounds,
-                    moves,
+                    motion,
+                    rests_since_sec: None,
                     needs: Rc::new(needs),
                     parked: None,
                     file: None,
@@ -962,7 +1145,8 @@ impl Divider {
             let cell = cell.or_insert_with(|| Unit {
                 things: Rc::default(),
                 bounds,
-                moves,
+                motion,
+                rests_since_sec: None,
                 needs: Rc::default(),
                 parked: None,
                 file: None,
@@ -973,7 +1157,11 @@ impl Divider {
         }
         let units: Vec<_> = cells.into_values().chain(alone).map(Rc::new).collect();
         let mut far_view = FarViewMaker::new(world, assets, scene);
-        for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
+        for (index, unit) in units
+            .iter()
+            .enumerate()
+            .filter(|(_, unit)| !unit.can_move())
+        {
             let things = unit.things.iter().map(|thing| &self.members[&thing.root]);
             let entities: Vec<_> = things.flatten().copied().collect();
             far_view.add_unit(index, unit.bounds, &entities, &mut measure);
@@ -991,7 +1179,11 @@ impl Divider {
 
 fn map_ground(units: &[Rc<Unit>]) -> FxHashMap<(i64, i64), Vec<usize>> {
     let mut ground: FxHashMap<_, Vec<usize>> = FxHashMap::default();
-    for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
+    for (index, unit) in units
+        .iter()
+        .enumerate()
+        .filter(|(_, unit)| !unit.can_move())
+    {
         let (min, max) = (
             unit.bounds.min - GROUND_REACH_M,
             unit.bounds.max + GROUND_REACH_M,

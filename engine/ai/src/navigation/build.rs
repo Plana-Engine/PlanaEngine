@@ -56,8 +56,12 @@ fn collect_ground(
         return physics.collect_standing_shapes(origin);
     };
     // A tile sees a little more than what is in it.
-    let reach_m = area.reach_m + 2.0 * f64::from(NavigationMeshConfig::default().tile_size_m());
-    physics.collect_standing_shapes_around(origin, &area.around, reach_m)
+    let more_m = 2.0 * f64::from(NavigationMeshConfig::default().tile_size_m());
+    let around = area.around.iter();
+    let around: Vec<_> = around
+        .map(|&(place, reach_m)| (place, reach_m + more_m))
+        .collect();
+    physics.collect_standing_shapes_around(origin, &around)
 }
 
 /// A hole in a wall is a new way through.

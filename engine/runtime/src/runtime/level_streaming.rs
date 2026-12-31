@@ -1,4 +1,4 @@
-//! Brings the parts of a large level into the world and parks them as the game goes, and loads their files ahead.
+//! Brings the parts of a level into the world and parks them as the game goes, and loads their files ahead.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -27,7 +27,9 @@ use crate::config::GAME_MANIFEST;
 use crate::far_view::mesh_of;
 use crate::level_file::{Comparison, LevelWriting, ParkedUnit, UnitFile};
 use crate::scene_assets::SceneAssets;
-use crate::streaming::{DividedLevel, UnitNeed, UnitNeeds, find_navigation_area};
+use crate::streaming::{
+    DividedLevel, LevelChange, UnitNeed, UnitNeeds, find_navigation_area, list_navigation_agents,
+};
 
 /// What is loaded for the units of the divided level, by their place in it.
 #[derive(Default)]
@@ -133,7 +135,7 @@ impl Runtime {
         let scene = self.scene.path_or_empty();
         let (level, mut order) = DividedLevel::divide(&mut self.world, &self.assets, scene);
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
-            navigation.set_area(None);
+            navigation.set_area(None, &[]);
         }
         self.world.set_resource(level);
         if self.has_graphics() && self.far_view.ordered != order.all_keys {
@@ -206,9 +208,6 @@ impl Runtime {
     /// Adds to a request what stands in the picture for the parked parts of the level.
     pub(super) fn add_far_view(&self, request: &mut FrameRequest) {
         let level = self.divided_level();
-        if level.is_whole() {
-            return;
-        }
         let viewer = self.viewer_camera();
         let viewer = viewer.pose.as_ref().filter(|_| viewer.enabled);
         let game_camera = || {
@@ -242,10 +241,13 @@ impl Runtime {
         if !play_began {
             self.divide_level();
         }
-        if !self.divided_level().is_whole() {
+        if !self.divided_level().is_empty() {
             let mut change = if play_began {
                 self.let_go_of_what_files_have();
-                self.change_level(DividedLevel::follow_viewers)
+                let game_sec = self.played_time().game_sec;
+                self.change_level(|level, world| level.follow_viewers(world, game_sec))
+            } else if self.scene.level.is_none() && self.divided_level().begins_whole(&self.world) {
+                LevelChange::default()
             } else {
                 self.change_level(DividedLevel::park_everything);
                 self.write_level_file();
@@ -254,10 +256,11 @@ impl Runtime {
             self.level_files.comparing.append(&mut change.to_compare);
             let origin = self.divided_level().navigation_origin();
             let area = find_navigation_area(&self.world, origin.unwrap_or_default(), play_began);
+            let agents = list_navigation_agents(&self.world);
             if let (Some(area), Some(navigation)) =
                 (area, self.world.resource_mut::<NavigationState>())
             {
-                navigation.set_area(Some(area));
+                navigation.set_area(Some(area), &agents);
             }
             self.tell_level_change(&change);
         }
@@ -318,9 +321,6 @@ impl Runtime {
 
     /// Whether the files of all that the next tick has in the world are loaded.
     pub(super) fn load_level_ahead(&mut self) -> bool {
-        if self.divided_level().is_whole() {
-            return true;
-        }
         let play_began = self.has_play_begun_in_scene();
         let level = self.divided_level();
         let needs = level.list_needs(&self.world, play_began, self.is_in_multiplayer_game());

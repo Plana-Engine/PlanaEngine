@@ -1,25 +1,22 @@
-//! Takes the ground of a large level apart, so that it comes and goes with what stands on it.
+//! Takes the ground of a level apart, so that it comes and goes with what stands on it.
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::terrain::is_terrain;
 use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat4, Vec2, Vec3};
-use plana_core::random::RandomStream;
 use plana_core::reflect::NamedEnum as _;
 use plana_core::uuid::Uuid;
 use plana_physics::components::Collider;
-use plana_physics::ground_cover::GroundCover;
+use plana_physics::ground_cover::{CoverArea, GroundCover, GroundCoverRuntime};
 use plana_physics::surface::SurfaceType;
-use plana_world::components::{MaterialOverride, Mesh, Transform, Visibility};
+use plana_render_extract::patch_size_m;
+use plana_world::components::{MaterialOverride, Mesh, RUNTIME_WRITE, Transform, Visibility};
 use plana_world::entity::EntityId;
 use plana_world::pool::{Component, Open};
 use plana_world::world::World;
 
-/// A piece of ground takes about as much time and memory as so many small things.
-const THINGS_PER_PIECE: usize = 40;
 /// As large as the meshes of a terrain.
 const COVER_PIECE_M: f32 = 64.0;
-const MOST_COVER_PER_PIECE: f32 = 1_000_000.0;
 
 /// A mesh of a terrain.
 struct GroundMesh {
@@ -43,17 +40,6 @@ fn list_ground_meshes(assets: &AssetManager, mesh: &Mesh) -> Vec<GroundMesh> {
         })
     });
     meshes.collect()
-}
-
-/// How large a level is, the same before and after its ground is taken apart.
-pub(crate) fn count_things(world: &World, assets: &AssetManager) -> usize {
-    let meshes = world.query::<&Mesh>();
-    let grounds = meshes.iter().filter_map(|mesh| {
-        let path = mesh.mesh_asset_path.as_deref();
-        path.filter(|path| is_terrain(path))?;
-        Some(list_ground_meshes(assets, mesh).len().max(1))
-    });
-    world.entities().count() + THINGS_PER_PIECE * grounds.sum::<usize>()
 }
 
 fn spawn_piece(
@@ -157,26 +143,27 @@ fn take_cover_apart(world: &mut World, whole: EntityId) -> Vec<EntityId> {
     ) else {
         return made;
     };
-    let counts = (cover.size_m / COVER_PIECE_M).ceil().max(Vec2::ONE);
-    let size_m = cover.size_m / counts;
-    // As sparse as the whole is.
-    let least_spacing_m = (cover.size_m.x * cover.size_m.y / MOST_COVER_PER_PIECE).sqrt();
+    let (patch_m, corner_m) = (patch_size_m(&cover), cover.whole_area().min_m);
+    let patches = (cover.size_m / patch_m).round().max(Vec2::ONE);
+    let patches_per_piece = (COVER_PIECE_M / patch_m).floor().max(Vec2::ONE);
+    let counts = (patches / patches_per_piece).ceil();
     for z in 0..counts.y as u32 {
         for x in 0..counts.x as u32 {
-            let middle = (Vec2::new(x as f32, z as f32) + 0.5) * size_m - cover.size_m * 0.5;
-            let own_place = moved(&place, Vec3::new(middle.x, 0.0, middle.y));
-            let Some(entity) = spawn_piece(world, whole, &format!("{x} {z}"), own_place) else {
+            let first = Vec2::new(x as f32, z as f32) * patches_per_piece;
+            let end = (first + patches_per_piece).min(patches);
+            let name = format!("{x} {z}");
+            let Some(entity) = spawn_piece(world, whole, &name, place.clone()) else {
                 continue;
             };
             world.insert(entity, mesh.clone());
-            let keys = [u64::from(cover.seed), u64::from(x), u64::from(z)];
-            let piece = GroundCover {
-                size_m,
-                spacing_m: cover.spacing_m.max(least_spacing_m),
-                seed: RandomStream::from_keys(&keys).next_u64() as u32,
-                ..cover.clone()
-            };
-            world.insert(entity, piece);
+            world.insert(entity, cover.clone());
+            let runtime = world.get_mut_with::<GroundCoverRuntime>(&RUNTIME_WRITE, entity);
+            if let Some(runtime) = runtime {
+                runtime.part = Some(CoverArea {
+                    min_m: corner_m + first * patch_m,
+                    max_m: corner_m + end * patch_m,
+                });
+            }
             made.push(entity);
         }
     }

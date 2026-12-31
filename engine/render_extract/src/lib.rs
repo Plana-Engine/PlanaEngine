@@ -29,7 +29,7 @@ pub use color_lut::{ColorLutCache, parse_cube_lut};
 pub use environment::{Clouds, Fog, SkyAtmosphere, SkyColors};
 pub use extractor::{FrameRequest, HistoryUse, RenderExtractor};
 pub use far_lights::{FarLight, describe_far_light};
-pub use ground_cover::{GroundUnderCover, place_ground_cover};
+pub use ground_cover::{GroundUnderCover, patch_size_m, place_ground_cover};
 pub use meshes::apply_material;
 pub use motion_history::MotionHistory;
 pub use particles::{ParticleEngine, ParticleInstances};

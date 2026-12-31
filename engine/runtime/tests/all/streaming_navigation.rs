@@ -10,7 +10,7 @@ use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 
 use crate::arena::{ARENA, Courier, Disk, Play, TICK_SEC};
-use crate::streaming::{OTHER, ROWS, at, entity, uuid, write_town};
+use crate::streaming::{OTHER, ROWS, at, entity, mind_of, uuid, write_town};
 
 const SPEED_MPS: f64 = 12.0;
 
@@ -122,6 +122,26 @@ fn someone_far_away_walks_on_around_a_wall_that_is_out_of_the_world() {
 }
 
 #[test]
+fn someone_whom_nobody_is_near_to_walks_a_long_way_through_the_town() {
+    // The hero stands still, at 0 m.
+    let mut play = play_errand_between(
+        (0.0, -1500.0),
+        (0.0, -1900.0),
+        vec![mind_of(uuid(OTHER, 1))],
+    );
+    let mut passed_m = Vec::new();
+    for _ in 0..45 {
+        play.frames(60);
+        let (position, agent) = courier(&play);
+        assert_ne!(agent.status, NavigationAgentStatus::Unreachable);
+        passed_m.push(-position.z);
+    }
+    let (_, agent) = courier(&play);
+    assert_eq!(agent.status, NavigationAgentStatus::Arrived, "{passed_m:?}");
+    assert!(play.world.entities().parked_count() > 1000);
+}
+
+#[test]
 fn a_replay_of_an_errand_through_the_town_ends_the_same() {
     let mut play = play_errand(500.0);
     run(&mut play, 1.0, 420.0);
@@ -171,14 +191,24 @@ fn a_town_that_was_baked_ahead_is_only_read_and_plays_the_same() {
 #[test]
 fn a_package_has_the_navigation_of_its_levels_and_none_of_levels_that_are_gone() {
     let surface = json_object! { "NavigationSurface": Json::object() };
-    let ways = vec![entity(uuid(OTHER, 2), "Ways", surface)];
+    let half = Json::from([128.0, 0.5, 128.0].map(Json::from).to_vec());
+    let ground = json_object! {
+        "Transform": at(0.0, -0.5, 0.0), "Collider": json_object! { "half_extents_m": half },
+    };
     let disk = Disk::new();
-    write_town(&disk, 4, ways);
+    write_town(
+        &disk,
+        0,
+        vec![
+            entity(uuid(OTHER, 2), "Ways", surface),
+            entity(uuid(OTHER, 3), "Ground", ground),
+        ],
+    );
     let play = Play::on(disk, |_| {});
     let cooked = play.disk.folder.path().join("package");
     let folder = cooked.join("navigation");
     std::fs::create_dir_all(folder.join("0123456789abcdef")).unwrap();
-    // A level that stays whole has no far view, so nothing asks for the cooker.
+    // Without a mesh there is no far view, so nothing asks for the cooker.
     let first = play.cook_levels("no cooker".as_ref(), &cooked).unwrap();
     assert_eq!(first.far_meshes, 0);
     assert!(first.navigation.baked > 100, "{first:?}");

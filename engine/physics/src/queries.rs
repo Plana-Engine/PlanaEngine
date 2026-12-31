@@ -624,12 +624,14 @@ impl<'w> Physics<'w> {
     pub fn collect_standing_shapes_around(
         &self,
         origin: Option<WorldPosition>,
-        places: &[WorldPosition],
-        reach_m: f64,
+        places: &[(WorldPosition, f64)],
     ) -> StandingShapes {
-        let places: Vec<_> = places.iter().map(|&place| point(place)).collect();
+        let places = places.iter();
+        let places: Vec<_> = places
+            .map(|&(place, reach_m)| (point(place), reach_m))
+            .collect();
         StandingShapes {
-            far: self.physics.standing_far(&places, reach_m),
+            far: self.physics.standing_far(&places),
             ..self.collect_standing_shapes(origin)
         }
     }

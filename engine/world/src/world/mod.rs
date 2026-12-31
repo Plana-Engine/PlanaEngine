@@ -37,7 +37,7 @@ use crate::pool::{AnyPool, Component, Open, Pool};
 use crate::prefab::PrefabLibrary;
 use crate::query::{Query, QueryFilter, ReadOnlyQueryData};
 use crate::view_model::ViewModelSlot;
-use commands::CommandQueue;
+pub use commands::CommandQueue;
 use params::{SystemParam, WorldParts};
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;

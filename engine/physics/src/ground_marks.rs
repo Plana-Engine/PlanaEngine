@@ -13,7 +13,7 @@ use plana_world::time::FixedTime;
 use plana_world::{Resource, SystemParam};
 
 use crate::components::PhysicsKey;
-use crate::ground_cover::GroundCover;
+use crate::ground_cover::{GroundCover, GroundCoverRuntime};
 use crate::queries::{MotionMask, Physics, PhysicsQueryFilter, Raycast};
 use crate::surface::SurfaceType;
 
@@ -461,7 +461,14 @@ pub struct Grounds<'w> {
     physics: Physics<'w>,
     environments: Query<'w, &'static Environment>,
     places: Query<'w, &'static GlobalTransform>,
-    covers: Query<'w, (&'static GroundCover, &'static GlobalTransform)>,
+    covers: Query<
+        'w,
+        (
+            &'static GroundCover,
+            &'static GroundCoverRuntime,
+            &'static GlobalTransform,
+        ),
+    >,
 }
 
 impl Grounds<'_> {
@@ -530,7 +537,7 @@ impl Grounds<'_> {
         if !self
             .covers
             .iter()
-            .any(|(cover, _)| cover.brush_cue.is_some())
+            .any(|(cover, ..)| cover.brush_cue.is_some())
         {
             return None;
         }
@@ -546,10 +553,12 @@ impl Grounds<'_> {
         });
         let ground = hit.and_then(|hit| self.ground_at(hit.entity, hit.position));
         let weights = ground.map_or(Vec4::X, |ground| ground.layer_weights);
-        let share_of = |cover: &GroundCover, place: &GlobalTransform| {
+        let share_of = |cover: &GroundCover,
+                        runtime: &GroundCoverRuntime,
+                        place: &GlobalTransform| {
             let in_cover = place.inverse_transform_point3(at);
-            let is_beside =
-                in_cover.x.abs() > 0.5 * cover.size_m.x || in_cover.z.abs() > 0.5 * cover.size_m.y;
+            let (in_cover, area) = (Vec2::new(in_cover.x, in_cover.z), cover.area(runtime));
+            let is_beside = in_cover.cmplt(area.min_m).any() || in_cover.cmpgt(area.max_m).any();
             if cover.brush_cue.is_none() || is_beside {
                 return 0.0;
             }
@@ -558,7 +567,7 @@ impl Grounds<'_> {
         let shares = self
             .covers
             .iter()
-            .map(|(cover, place)| (share_of(cover, place), cover));
+            .map(|(cover, runtime, place)| (share_of(cover, runtime, place), cover));
         let per_m2 = |(share, cover): &(f32, &GroundCover)| share / cover.spacing_m.powi(2);
         let densest = (shares.filter(|(share, _)| *share > LEAST_SHARE))
             .max_by(|a, b| per_m2(a).total_cmp(&per_m2(b)))?;

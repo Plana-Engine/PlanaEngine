@@ -104,7 +104,7 @@ fn load(commands: &mut EditorCommands, params: Load) -> Result<Json> {
     commands.runtime_mut().load_scene(&path)?;
     let runtime = commands.runtime();
     let world = &runtime.world;
-    let count = world.entities().count();
+    let count = world.entities().count_with_parked();
     info!("Loaded scene '{path}' (alive={count})");
     let mut answer = json_object! {
         "loaded": true, "path": path, "scene_name": &*world.scene_name, "alive_entities": count,
@@ -350,7 +350,7 @@ fn reload(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let discarded = commands.runtime().scene_edits().len();
     commands.runtime_mut().load_scene(&path)?;
     let world = &commands.runtime().world;
-    let count = world.entities().count();
+    let count = world.entities().count_with_parked();
     info!("Reloaded scene '{path}' (alive={count})");
     Ok(json_object! {
         "reloaded": true,

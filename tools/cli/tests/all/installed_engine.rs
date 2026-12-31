@@ -29,7 +29,7 @@ if [ "$1" = --package ]; then
     mkdir -p "$8/Data"
     cp "$6/plana_star" "$8"
 fi
-test ! -f "$2/wrong.png"
+test ! -f "$2/wrong.png" && echo "{}"
 "#;
 const PLAYER: &str = "#!/bin/sh\necho \"$*\" > played.txt\n";
 

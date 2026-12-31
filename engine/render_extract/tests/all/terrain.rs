@@ -9,9 +9,9 @@ use plana_asset::terrain::GroundPoint;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
-use plana_physics::ground_cover::GroundCover;
+use plana_physics::ground_cover::{CoverArea, GroundCover};
 use plana_render::scene::{MeshCopies, MeshCopy, RenderScene};
-use plana_render_extract::{GroundUnderCover, place_ground_cover};
+use plana_render_extract::{GroundUnderCover, patch_size_m, place_ground_cover};
 use plana_world::components::Mesh as MeshComponent;
 
 use crate::is_near;
@@ -86,7 +86,7 @@ fn ground_cover_fills_its_area_at_the_wanted_spacing() {
         size_m: Vec2::new(30.0, 12.0),
         ..square_cover(0.0, 0.5)
     };
-    let placed = place_ground_cover(&cover, &[]);
+    let placed = place_ground_cover(&cover, cover.whole_area(), &[]);
     let count = placed.copies.len() as f32;
     assert!(is_about(count, 30.0 * 12.0 * 4.0, 0.01), "{count}");
     assert!(placed.copies.iter().all(|copy| {
@@ -105,7 +105,7 @@ fn ground_cover_gives_the_same_places_for_the_same_seed_only() {
             seed,
             ..square_cover(8.0, 0.3)
         };
-        place_ground_cover(&cover, &[]).copies[0].position
+        place_ground_cover(&cover, cover.whole_area(), &[]).copies[0].position
     };
     assert_eq!(first_place(1), first_place(1));
     assert_ne!(first_place(1), first_place(2));
@@ -118,7 +118,7 @@ fn a_part_of_a_patch_still_covers_all_of_it_evenly() {
         view_distance_m: 40.0,
         ..square_cover(8.0, 0.36)
     };
-    let MeshCopies { copies, groups } = place_ground_cover(&cover, &[]);
+    let MeshCopies { copies, groups } = place_ground_cover(&cover, cover.whole_area(), &[]);
     let [group] = &groups[..] else {
         panic!("one patch");
     };
@@ -144,7 +144,8 @@ fn a_part_of_a_patch_still_covers_all_of_it_evenly() {
 
 #[test]
 fn ground_cover_never_makes_more_copies_than_its_limit() {
-    let placed = place_ground_cover(&square_cover(500.0, 0.1), &[]);
+    let cover = square_cover(500.0, 0.1);
+    let placed = place_ground_cover(&cover, cover.whole_area(), &[]);
     assert!(is_about(placed.copies.len() as f32, 1.0e6, 0.01));
 }
 
@@ -157,7 +158,7 @@ fn ground_cover_in_clumps_leaves_gaps_and_is_the_same_each_time() {
     };
     // Squares of half a meter in which nothing stands.
     let gaps = |cover: &GroundCover| {
-        let placed = place_ground_cover(cover, &[]);
+        let placed = place_ground_cover(cover, cover.whole_area(), &[]);
         let square = |copy: &MeshCopy| {
             let at = ((copy.position + 10.0) * 2.0).floor();
             (at.x as i32, at.z as i32)
@@ -167,8 +168,8 @@ fn ground_cover_in_clumps_leaves_gaps_and_is_the_same_each_time() {
     };
     assert!(gaps(&clumped) > gaps(&even) * 3 / 2);
     assert_eq!(
-        place_ground_cover(&clumped, &[]).copies,
-        place_ground_cover(&clumped, &[]).copies
+        place_ground_cover(&clumped, clumped.whole_area(), &[]).copies,
+        place_ground_cover(&clumped, clumped.whole_area(), &[]).copies
     );
 }
 
@@ -186,7 +187,7 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
         ..square_cover(40.0, 0.5)
     };
     let flattest = 25.0_f32.to_radians().cos();
-    let everywhere = place_ground_cover(&cover, &[ground]);
+    let everywhere = place_ground_cover(&cover, cover.whole_area(), &[ground]);
     let expected = everywhere.copies.iter().map(|copy| {
         let ground = under(copy.position);
         if ground.normal.y >= flattest {
@@ -199,7 +200,7 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
 
     cover.layer_density_scale = Vec4::new(0.0, 1.0, 0.0, 0.0);
     cover.max_slope_deg = Degrees(25.0);
-    let placed = place_ground_cover(&cover, &[ground]);
+    let placed = place_ground_cover(&cover, cover.whole_area(), &[ground]);
     let count = placed.copies.len();
     assert!(is_about(count as f32, expected, 0.1), "{count} {expected}");
     for copy in &placed.copies {
@@ -232,7 +233,7 @@ fn ground_cover_stands_on_the_highest_of_several_grounds() {
         max_slope_deg: Degrees(90.0),
         ..square_cover(20.0, 0.5)
     };
-    let placed = place_ground_cover(&cover, &grounds);
+    let placed = place_ground_cover(&cover, cover.whole_area(), &grounds);
     assert!(placed.copies.len() > 1000);
     for MeshCopy { position, .. } in placed.copies {
         let below = sample(&low, position.x, position.z).height_m;
@@ -285,4 +286,36 @@ fn only_the_cover_on_edited_ground_is_placed_anew() {
     assert!(Arc::ptr_eq(&edited[0], &first[0]));
     let raised_m = edited[1].copies[0].position.y - first[1].copies[0].position.y;
     assert!(is_near(raised_m, 1.0), "{raised_m}");
+}
+
+#[test]
+fn the_parts_of_a_ground_cover_grow_as_the_whole_does() {
+    let cover = GroundCover {
+        clump_size_m: Some(1.5),
+        size_m: Vec2::new(100.0, 34.0),
+        ..square_cover(0.0, 0.5)
+    };
+    let whole = cover.whole_area();
+    let cut_m = whole.min_m.x + patch_size_m(&cover).x * 2.0;
+    let left = CoverArea {
+        max_m: Vec2::new(cut_m, whole.max_m.y),
+        ..whole
+    };
+    let right = CoverArea {
+        min_m: Vec2::new(cut_m, whole.min_m.y),
+        ..whole
+    };
+    let places_in = |area: CoverArea| {
+        let copies = place_ground_cover(&cover, area, &[]).copies;
+        assert!(copies.len() > 100);
+        let copies = copies.iter();
+        let copies = copies.map(|copy| (copy.position.to_array(), copy.scale));
+        copies.collect::<Vec<_>>()
+    };
+    let mut parts = [places_in(left), places_in(right)].concat();
+    let mut expected = places_in(whole);
+    for places in [&mut parts, &mut expected] {
+        places.sort_by(|a, b| a.partial_cmp(b).expect("places are numbers"));
+    }
+    assert_eq!(parts, expected);
 }

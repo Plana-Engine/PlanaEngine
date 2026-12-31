@@ -7,7 +7,7 @@ use plana_asset::builtin_primitives::build_builtin_mesh;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{DVec3, Mat3, Mat4, Vec3, WorldPosition};
 use plana_physics::components::{Collider, ColliderShapeKind};
-use plana_physics::ground_cover::GroundCover;
+use plana_physics::ground_cover::{GroundCover, GroundCoverRuntime};
 use plana_world::components::{GlobalTransform, Mesh, PointLight, RectLight, SpotLight, Transform};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -163,12 +163,13 @@ impl<'a> ThingMeasure<'a> {
         let mesh = mesh.and_then(|mesh| self.mesh(mesh.mesh_asset_path.as_deref()?));
         let collider = world.get::<Collider>(entity);
         let collider = collider.and_then(|collider| self.collider(collider));
-        let cover = world.get::<GroundCover>(entity).map(|cover| {
-            let [x, z] = (cover.size_m.as_dvec2() * 0.5).to_array();
-            let half = DVec3::new(x, 0.0, z);
+        let cover = world.get::<GroundCover>(entity);
+        let cover = cover.zip(world.get::<GroundCoverRuntime>(entity));
+        let cover = cover.map(|(cover, runtime)| {
+            let area = cover.area(runtime);
             Bounds {
-                min: -half,
-                max: half,
+                min: DVec3::new(area.min_m.x.into(), 0.0, area.min_m.y.into()),
+                max: DVec3::new(area.max_m.x.into(), 0.0, area.max_m.y.into()),
             }
         });
         let local = [mesh, collider, cover].into_iter().flatten();

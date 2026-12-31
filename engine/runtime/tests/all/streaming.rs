@@ -2,11 +2,13 @@
 
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::math::{Quat, Vec3};
 use plana_core::uuid::Uuid;
+use plana_gameplay::kinematic_mover::MoverMoveRequest;
 use plana_physics::components::RigidBody;
 use plana_runtime::config::InputRecording;
 use plana_world::components::{Mesh, Name, Transform};
-use plana_world::entity::EntityId;
+use plana_world::entity::{EntityId, EntityRef};
 use plana_world::scene::SCHEMA_VERSION;
 
 use crate::arena::{Disk, Hero, Play, TICK_SEC, file, write};
@@ -123,14 +125,6 @@ fn hero_z(play: &Play) -> f64 {
 }
 pub fn block_in_row(row: usize) -> Uuid {
     uuid(BLOCK, row * COLUMNS)
-}
-
-#[test]
-fn a_small_level_stays_whole() {
-    let mut play = play_town(30, Vec::new());
-    run(&mut play, 1.0, 60);
-    assert_eq!(play.world.entities().parked_count(), 0);
-    assert!(find(&play, block_in_row(29)).is_some());
 }
 
 #[test]
@@ -402,4 +396,72 @@ fn what_moves_stays_until_it_is_too_small_to_see() {
     assert!(find(&play, large).is_some() && find(&play, small).is_none());
     run(&mut play, 1.0, frames_for(1000.0));
     assert!(play.world.entities().is_parked(large));
+}
+
+/// A lift, which the engine moves for as long as it takes.
+fn lift(place: Json, move_sec: f64) -> Json {
+    json_object! {
+        "Transform": place, "Mesh": boxed(),
+        "RigidBody": json_object! { "motion_kind": "Kinematic" }, "Collider": Json::object(),
+        "KinematicMover": json_object! { "move_duration_sec": move_sec },
+    }
+}
+
+#[test]
+fn what_moves_far_away_goes_on_and_is_parked_once_it_rests() {
+    let far = uuid(OTHER, 1);
+    let mut play = play_town(
+        ROWS,
+        vec![entity(far, "Lift", lift(at(40.0, 5.0, -3000.0), 20.0))],
+    );
+    play.frames(5);
+    let entity = find(&play, far).expect("it may set out");
+    play.world.send_request(MoverMoveRequest {
+        mover: EntityRef::to(far),
+        offset_m: Vec3::Y * 20.0,
+        rotation_offset: Quat::IDENTITY,
+    });
+    play.frames(60 * 21);
+    let height_m = play.world.expect::<Transform>(entity).position.y;
+    assert!((height_m - 25.0).abs() < 0.01, "{height_m}");
+    play.frames(60 * 31);
+    assert!(play.world.entities().is_parked(far));
+}
+
+/// Whoever it steers stays in the world.
+pub fn mind_of(body: Uuid) -> Json {
+    let mind = json_object! { "controlled": body.to_string() };
+    entity(
+        uuid(OTHER, 99),
+        "Mind",
+        json_object! { "AiController": mind },
+    )
+}
+
+#[test]
+fn who_walks_far_away_meets_what_lies_in_the_way() {
+    let walker = json_object! {
+        "Transform": at(-36.0, 0.9, -3004.0), "Mesh": boxed(), "CharacterMovement": Json::object(),
+    };
+    let others = vec![
+        entity(uuid(OTHER, 1), "Walker", walker),
+        mind_of(uuid(OTHER, 1)),
+    ];
+    let mut play = play_town(ROWS, others);
+    play.frames(120);
+    // It stands beside a crate that nobody is near to.
+    let place = |play: &Play, id| {
+        let entity = find(play, id).expect("it is in the world");
+        play.world.expect::<Transform>(entity).position
+    };
+    let walker = place(&play, uuid(OTHER, 1));
+    assert!(walker.y > -0.5, "the ground is there: {walker:?}");
+    let crates = play.world.query::<(&RigidBody, &Transform)>();
+    let is_beside = |place: &Transform| place.position.distance_to(walker) < 40.0;
+    assert!(crates.iter().any(|(_, place)| is_beside(place)));
+    let far = |place: &Transform| (-2900.0..-400.0).contains(&place.position.z);
+    assert!(
+        !crates.iter().any(|(_, place)| far(place)),
+        "the others rest"
+    );
 }
