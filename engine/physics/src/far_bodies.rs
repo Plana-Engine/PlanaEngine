@@ -54,19 +54,18 @@ struct Making {
 struct FarPart {
     bounds: Aabb,
     read: ReadParked,
-    making: Arc<Making>,
 }
 
 /// Parts that another thread can make, as they are now.
 #[derive(Default)]
 pub(crate) struct StandingFar {
-    parts: Vec<(PhysicsWorld, FarPart)>,
+    parts: Vec<(PhysicsWorld, ReadParked, Arc<Making>)>,
 }
 impl StandingFar {
     /// Waits for a thread that is at it already.
     pub fn list_shapes(self) -> Vec<(Uuid, PlacedShape)> {
         let mut shapes = Vec::new();
-        for (world, FarPart { read, making, .. }) in self.parts {
+        for (world, read, making) in self.parts {
             let made = making.made.get_or_init(|| make(world, &read));
             shapes.extend_from_slice(&made.standing);
         }
@@ -77,7 +76,9 @@ impl StandingFar {
 #[derive(Default)]
 pub(crate) struct FarBodies {
     tree: Arc<Bvh>,
-    parts: BTreeMap<u32, FarPart>,
+    parts: Arc<BTreeMap<u32, FarPart>>,
+    /// Of each part, once it is asked for the first time.
+    making: OnceLock<BTreeMap<u32, Arc<Making>>>,
     /// Those that are back in the world, until their bodies are too.
     leaving: Vec<u32>,
 }
@@ -85,19 +86,10 @@ pub(crate) struct FarBodies {
 /// A snapshot has none of the bodies that were made, or it would hold those of all that the game passed.
 impl Clone for FarBodies {
     fn clone(&self) -> Self {
-        let parts = self.parts.iter().map(|(&number, part)| {
-            let making = Arc::default();
-            (
-                number,
-                FarPart {
-                    making,
-                    ..part.clone()
-                },
-            )
-        });
         Self {
             tree: self.tree.clone(),
-            parts: parts.collect(),
+            parts: self.parts.clone(),
+            making: OnceLock::new(),
             leaving: self.leaving.clone(),
         }
     }
@@ -169,25 +161,50 @@ fn make(mut world: PhysicsWorld, read: &ReadParked) -> Made {
 }
 
 impl FarBodies {
-    fn remake(&mut self, is_wrong: impl Fn(&FarPart) -> bool) {
-        for part in self.parts.values_mut().filter(|part| is_wrong(part)) {
-            part.making = Arc::default();
+    fn making(&self) -> &BTreeMap<u32, Arc<Making>> {
+        self.making.get_or_init(|| {
+            let parts = self.parts.keys();
+            parts.map(|&part| (part, Arc::default())).collect()
+        })
+    }
+    fn begin_making(&self, part: u32) -> &Arc<Making> {
+        let making = &self.making()[&part];
+        making.is_begun.store(true, Ordering::Relaxed);
+        making
+    }
+    fn remake(&mut self, is_wrong: impl Fn(&FarPart, &Making) -> bool) {
+        let parts = &self.parts;
+        for (part, making) in self.making.get_mut().into_iter().flatten() {
+            if is_wrong(&parts[part], making) {
+                *making = Arc::default();
+            }
         }
     }
     pub fn remake_all(&mut self) {
-        self.remake(|part| part.making.is_begun.load(Ordering::Relaxed));
+        self.making.take();
     }
     pub fn remake_outdated(&mut self) {
-        self.remake(|part| {
-            let made = part.making.made.get();
+        self.remake(|_, making| {
+            let made = making.made.get();
             made.is_some_and(|made| made.of_meshes.iter().any(ColliderShape::is_outdated))
         });
+    }
+    fn insert(&mut self, number: u32, part: FarPart) {
+        self.leaving.retain(|&leaving| leaving != number);
+        Arc::make_mut(&mut self.tree).insert(part.bounds, number);
+        Arc::make_mut(&mut self.parts).insert(number, part);
+        if let Some(making) = self.making.get_mut() {
+            making.insert(number, Arc::default());
+        }
     }
 
     /// The bodies of what came back are there now.
     pub fn let_go_of_leaving(&mut self) {
         for part in std::mem::take(&mut self.leaving) {
-            self.parts.remove(&part);
+            Arc::make_mut(&mut self.parts).remove(&part);
+            if let Some(making) = self.making.get_mut() {
+                making.remove(&part);
+            }
             Arc::make_mut(&mut self.tree).remove(part);
         }
     }
@@ -224,24 +241,14 @@ impl PhysicsWorld {
     pub fn add_far_part(&mut self, part: u32, bounds: [DVec3; 2], read: ReadParked) {
         let [low, high] = bounds.map(|corner| Vector::new(corner.x, corner.y, corner.z));
         let bounds = Aabb::new(low, high).loosened(MARGIN_M);
-        let making = Arc::default();
-        self.far.leaving.retain(|&leaving| leaving != part);
-        self.far.parts.insert(
-            part,
-            FarPart {
-                bounds,
-                read,
-                making,
-            },
-        );
-        Arc::make_mut(&mut self.far.tree).insert(bounds, part);
+        self.far.insert(part, FarPart { bounds, read });
     }
     pub fn has_far_part(&self, part: u32) -> bool {
         self.far.parts.contains_key(&part) && !self.far.leaving.contains(&part)
     }
     /// For the same values from another place.
     pub fn read_far_part_from(&mut self, part: u32, read: ReadParked) {
-        if let Some(part) = self.far.parts.get_mut(&part) {
+        if let Some(part) = Arc::make_mut(&mut self.far.parts).get_mut(&part) {
             part.read = read;
         }
     }
@@ -265,32 +272,33 @@ impl PhysicsWorld {
             });
             distances.fold(Real::MAX, Real::min)
         };
-        let is_begun = |part: &FarPart| part.making.is_begun.load(Ordering::Relaxed);
+        let is_begun = |making: &Making| making.is_begun.load(Ordering::Relaxed);
         self.far
-            .remake(|part| is_begun(part) && distance_m(part) > LET_GO_M);
-        let parts = self.far.parts.values();
-        let missing = parts.filter(|part| !is_begun(part) && distance_m(part) < READY_M);
-        for part in missing.take(MOST_MADE_AHEAD) {
-            part.making.is_begun.store(true, Ordering::Relaxed);
-            let (world, part) = (self.new_beside(), part.clone());
+            .remake(|part, making| is_begun(making) && distance_m(part) > LET_GO_M);
+        let parts = self.far.parts.iter().zip(self.far.making().values());
+        let missing =
+            parts.filter(|((_, part), making)| !is_begun(making) && distance_m(part) < READY_M);
+        for ((_, part), making) in missing.take(MOST_MADE_AHEAD) {
+            making.is_begun.store(true, Ordering::Relaxed);
+            let (world, read, making) = (self.new_beside(), part.read.clone(), making.clone());
             background::spawn("physics.make_far_bodies", move || {
-                part.making.made.get_or_init(|| make(world, &part.read));
+                making.made.get_or_init(|| make(world, &read));
             });
         }
     }
 
     /// The parts with something so near to these places, seen from above.
     pub(crate) fn standing_far(&self, around: &[Vector], reach_m: Real) -> StandingFar {
-        let is_near = |part: &&FarPart| {
+        let is_near = |(_, part): &(&u32, &FarPart)| {
             around.iter().any(|place| {
                 let nearest = place.clamp(part.bounds.mins, part.bounds.maxs) - *place;
                 nearest.x.hypot(nearest.z) <= reach_m
             })
         };
-        let near = self.far.parts.values().filter(is_near);
-        let parts = near.map(|part| {
-            part.making.is_begun.store(true, Ordering::Relaxed);
-            (self.new_beside(), part.clone())
+        let near = self.far.parts.iter().filter(is_near);
+        let parts = near.map(|(&number, part)| {
+            let making = self.far.begin_making(number).clone();
+            (self.new_beside(), part.read.clone(), making)
         });
         StandingFar {
             parts: parts.collect(),
@@ -299,8 +307,8 @@ impl PhysicsWorld {
 
     /// Waits for a thread that is at it already.
     pub(crate) fn far_part(&self, part: u32) -> &Self {
-        let FarPart { read, making, .. } = &self.far.parts[&part];
-        making.is_begun.store(true, Ordering::Relaxed);
+        let read = &self.far.parts[&part].read;
+        let making = self.far.begin_making(part);
         let made = making.made.get_or_init(|| make(self.new_beside(), read));
         &made.world
     }
