@@ -1,11 +1,16 @@
-//! Which pass the graphics card is at, so that a lost device can say where the card stopped.
+//! Which pass the graphics card is at, so that a lost device can say where the card stopped. Marks take time in every
+//! frame, so there are only some on a machine whose card stopped not long ago.
+//!
 //! Marks are commands of wgpu among the others of the frame. The markers of drivers need a command buffer of their own,
 //! and each one costs more the more buffers and textures there are.
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use plana_core::error::Result;
+use plana_platform::disk::write_file_atomic;
 
 use crate::Gpu;
 use crate::vulkan::Mark;
@@ -16,12 +21,36 @@ const REMEMBERED_FRAMES: usize = 2 * Gpu::FRAMES_IN_FLIGHT;
 /// How many passes that had begun before the last one are named.
 const NAMED_BEFORE: usize = 3;
 
+/// A file that is as old as the last stop of the graphics card.
+pub(crate) struct StopRecord(PathBuf);
+
+impl StopRecord {
+    const REMEMBERED_FOR: Duration = Duration::from_hours(7 * 24);
+
+    pub fn new(folder: &Path) -> Self {
+        Self(folder.join("gpu_stopped"))
+    }
+
+    pub fn is_recent(&self) -> bool {
+        let written = std::fs::metadata(&self.0).and_then(|file| file.modified());
+        let age = written.map(|time| SystemTime::now().duration_since(time).unwrap_or_default());
+        age.is_ok_and(|age| age < Self::REMEMBERED_FOR)
+    }
+
+    pub fn renew(&self) {
+        if let Err(error) = write_file_atomic(&self.0, &[]) {
+            log::warn!(
+                "The next stop of the graphics card will not tell its pass: {}",
+                error.message
+            );
+        }
+    }
+}
+
 #[derive(Default)]
 struct MarkedFrame {
     passes: Vec<&'static str>,
-    /// The places of the passes that have a mark.
-    marked: Vec<usize>,
-    /// For each of these, and maybe more from an earlier frame.
+    /// One for each pass, and maybe more from an earlier frame.
     marks: Vec<Mark>,
 }
 
@@ -47,15 +76,14 @@ impl PassMarks {
             .flatten()
             .unwrap_or_default();
         frame.passes.clear();
-        frame.marked.clear();
         frame
     }
 
     pub fn describe(&self) -> String {
         let frames = self.frames.lock().unwrap_or_else(PoisonError::into_inner);
         let stopped = frames.iter().find_map(|frame| {
-            let mut marks = frame.marked.iter().zip(&frame.marks);
-            let (&begun, _) = marks.find(|(_, mark)| !mark.is_cleared())?;
+            let mut marks = frame.marks.iter().take(frame.passes.len());
+            let begun = marks.position(|mark| !mark.is_cleared())?;
             Some(describe_place(&frame.passes, begun))
         });
         stopped
@@ -101,16 +129,12 @@ impl FrameEncoder {
         }
     }
 
-    /// What was recorded since the last pass was this one. Without a mark it counts as begun when the next one has.
-    pub(crate) fn end_pass(&mut self, pass: &'static str, has_mark: bool) {
+    /// What was recorded since the last pass was this one.
+    pub(crate) fn end_pass(&mut self, pass: &'static str) {
         let Some((_, frame)) = &mut self.marked else {
             return;
         };
-        frame.passes.push(pass);
-        if !has_mark {
-            return;
-        }
-        let place = frame.marked.len();
+        let place = frame.passes.len();
         if place == frame.marks.len() {
             let Ok(Some(mark)) = Mark::new(&self.device) else {
                 return;
@@ -119,7 +143,7 @@ impl FrameEncoder {
         }
         let mark = &frame.marks[place];
         mark.set();
-        frame.marked.push(frame.passes.len() - 1);
+        frame.passes.push(pass);
         self.encoder
             .clear_buffer(&mark.buffer, 0, Some(Mark::BYTES));
     }
@@ -172,6 +196,21 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_is_remembered_for_some_days() {
+        let folder = tempfile::tempdir().unwrap();
+        let record = StopRecord::new(folder.path());
+        assert!(!record.is_recent());
+        record.renew();
+        assert!(record.is_recent());
+        let long_ago = SystemTime::now() - StopRecord::REMEMBERED_FOR;
+        let file = std::fs::File::options().write(true).open(&record.0);
+        file.unwrap().set_modified(long_ago).unwrap();
+        assert!(!record.is_recent());
+        record.renew();
+        assert!(record.is_recent(), "a stop renews it");
+    }
+
+    #[test]
     fn a_frame_that_the_card_did_not_run_is_found() {
         if !can_tests_draw() {
             return;
@@ -179,15 +218,14 @@ mod tests {
         let config = GpuConfig {
             validation: true,
             shaders: ShaderSource::Cooked(Box::new(|_| unreachable!())),
-            pipeline_cache_file: None,
+            cache_folder: None,
         };
         let gpu = Gpu::open(config).unwrap();
         let marks = Arc::new(PassMarks::new(&gpu.device).unwrap().unwrap());
         let record = || {
             let mut encoder = FrameEncoder::new(&gpu.device, Some(Arc::clone(&marks)));
-            encoder.end_pass("culling", false);
-            encoder.end_pass("depth", true);
-            encoder.end_pass("fog", true);
+            encoder.end_pass("depth");
+            encoder.end_pass("fog");
             encoder.finish()
         };
         for _ in 0..2 * REMEMBERED_FRAMES {
@@ -198,7 +236,6 @@ mod tests {
         let forgotten = record();
         let place = marks.describe();
         assert!(place.contains("come to the pass 'depth'"), "{place}");
-        assert!(place.ends_with("before: 'culling'"), "{place}");
         drop(forgotten);
         gpu.check().unwrap();
     }
