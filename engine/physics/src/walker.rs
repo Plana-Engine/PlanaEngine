@@ -126,7 +126,7 @@ impl Obstacles<'_> {
         if collider.is_sensor()
             || !collider.is_enabled()
             || entity == self.entity
-            || collider.parent() == self.left_out
+            || (self.left_out.is_some() && collider.parent() == self.left_out)
         {
             return false;
         }

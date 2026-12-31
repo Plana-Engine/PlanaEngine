@@ -81,6 +81,7 @@ plana_water = { path = "engine/water" }
 plana_world = { path = "engine/world" }
 
 base64 = "0.23"
+backtrace = "0.3"
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 half = { version = "2", features = ["bytemuck"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage", "wrap_help"] }

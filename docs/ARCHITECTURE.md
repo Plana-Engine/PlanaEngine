@@ -145,6 +145,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **OS는 바깥쪽 모듈만 부름**: 시뮬레이션, UI, 소리, 렌더러는 `platform`을 쓰지 않아서 창, 프로세스, 다운로드를 부를 수 없습니다.
   키와 스틱의 상태는 `core`, 바인딩과 버튼 그림은 튜닝이라 `plana_world::input`에 있고, SDL에서 읽는 일만 `platform`에 있습니다.
 - **파일 감시**: 폴더의 변경은 OS가 알려 주고(`FolderWatcher`), 에셋처럼 정해진 파일은 시각과 크기를 비교합니다(`FileWatcher`).
+- **메모리를 쥔 곳**: 프로그램 전체의 할당자(`heap_samples.rs`)가 약 2 MB마다 하나씩 할당한 자리의 콜 스택을 기억합니다.
+  누가 성능을 물을 때부터 기억하므로 그전에 할당한 것은 나오지 않고, 함수 이름은 백그라운드에서 찾습니다.
 - **다른 프로그램**: 시작한 프로그램은 엔진이 꺼지거나 크래시 나도 그 자식까지 함께 끝나고, 엔진보다 오래 살아야 하는 것만 `launch`로 띄웁니다.
 - **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
@@ -374,6 +376,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   속도를 한 번에 바꾸는 일(점프대, 밟고 튀기, 넉백)은 `CharacterLaunchRequest`로 합니다(Unreal `LaunchCharacter`).
   시뮬레이션은 Rapier(f64)이고 기본값과 내장 기능을 그대로 씁니다.
   기본값으로 망가지는 곳만 이유를 적고 바꿉니다.
+  Static 콜라이더는 Rapier에 충돌 모양만 있고 `RigidBody`는 없습니다: 레벨 대부분이 움직이지 않아서, 있으면 되감기 기록이 커집니다.
   캐릭터는 강체가 한 틱 움직인 뒤에 움직이므로, 올라탄 발판의 이번 틱 움직임을 그대로 따라갑니다.
   래그돌은 팔다리마다 각도를 막는 관절과 마찰을 주는 관절을 하나씩 두고, 게임이 정한 요청으로만 시작합니다.
 - **콜리전 모양**: 모델의 콜라이더는 `Mesh` 하나뿐이고, 삼각형을 그대로 쓸지 볼록 껍질을 쓸지 고르는 곳은 없습니다.
@@ -890,7 +893,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
 | 비싼 라이트, 이펙트, 메시, 머티리얼 찾기 (멈춘 한 순간을 하나씩 빼고 다시 그려 비교) | 에이전트의 `perf_costs` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
-| 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` (묻기 시작한 뒤 10분 동안만 재고, 평소에는 프레임과 틱의 시간만 잼) |
+| 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, 모듈과 함수별 프로세스 메모리(`plana_core::heap_use`), GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` (묻기 시작한 뒤 10분 동안만 재고, 평소에는 프레임과 틱의 시간만 잼) |
 | GPU가 그림 하나를 그린 과정을 패스별로 보기 | `renderdoccmd capture --opt-hook-children target/debug/plana --game <이름> --editor`로 시작한 뒤 RenderDoc의 F12, 에이전트는 `renderdoc_capture` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |

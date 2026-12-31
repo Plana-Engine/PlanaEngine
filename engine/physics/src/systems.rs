@@ -573,8 +573,11 @@ fn sync_to_world<'w>(
         else {
             continue;
         };
-        let moved = &simulation.rapier.bodies[body.handle];
-        if body.motion() == BodyMotionKind::Dynamic {
+        if let Some(handle) = body
+            .handle
+            .filter(|_| body.motion() == BodyMotionKind::Dynamic)
+        {
+            let moved = &simulation.rapier.bodies[handle];
             let place = (position_of(moved.translation()), quat_of(moved.rotation()));
             if let Some(mut transform) = transforms.get_mut(entity) {
                 warn_if_moved_by_others(
@@ -589,9 +592,8 @@ fn sync_to_world<'w>(
         }
     }
     for (entity, runtime) in &mut runtimes {
-        let body = simulation.bodies.get(&entity);
-        let moving = body.filter(|body| body.motion() != BodyMotionKind::Static);
-        let moving = moving.map(|body| &simulation.rapier.bodies[body.handle]);
+        let moving = simulation.bodies.get(&entity).and_then(|body| body.handle);
+        let moving = moving.map(|handle| &simulation.rapier.bodies[handle]);
         (
             runtime.linear_velocity_mps,
             runtime.angular_velocity_rad_per_sec,

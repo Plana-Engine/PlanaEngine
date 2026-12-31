@@ -11,7 +11,7 @@ use plana_world::{Resource, write_key};
 
 use super::cooked::CookedTiles;
 use super::navigation_mesh::{
-    Extent, Haste, MeshArea, MeshBuild, MeshParts, NavigationMesh, NavigationMeshConfig,
+    Extent, Haste, KeptMesh, MeshArea, MeshBuild, NavigationMesh, NavigationMeshConfig,
     ObstacleBox, Triangle,
 };
 
@@ -23,20 +23,20 @@ pub(crate) const NAVIGATION_WRITE: NavigationKey = NavigationKey(());
 
 type OpenMesh = Arc<FreedInBackground<NavigationMesh>>;
 
-/// The mesh of the world. A copy holds only its parts: a snapshot is rarely looked at, and each open mesh takes many
-/// megabytes.
+/// The mesh of the world. A copy holds only what it takes to make it again: a snapshot is rarely looked at, and each open
+/// mesh takes many megabytes.
 #[derive(Debug)]
 struct WorldMesh {
-    parts: Arc<MeshParts>,
+    kept: Arc<KeptMesh>,
     opened: OnceLock<OpenMesh>,
     /// That of the original, while it lives.
     shared: Weak<FreedInBackground<NavigationMesh>>,
 }
 
 impl WorldMesh {
-    fn new(mesh: NavigationMesh) -> Self {
+    fn new(mesh: NavigationMesh, cooked: Option<CookedTiles>) -> Self {
         Self {
-            parts: mesh.parts().clone(),
+            kept: Arc::new(KeptMesh::new(mesh.parts(), cooked)),
             opened: OnceLock::from(OpenMesh::new(mesh.into())),
             shared: Weak::new(),
         }
@@ -45,8 +45,8 @@ impl WorldMesh {
     fn open(&self) -> &NavigationMesh {
         self.opened.get_or_init(|| {
             self.shared.upgrade().unwrap_or_else(|| {
-                let mesh = NavigationMesh::open(self.parts.clone());
-                Arc::new(mesh.expect("these parts made a mesh before").into())
+                let mesh = self.kept.open();
+                Arc::new(mesh.expect("these triangles made a mesh before").into())
             })
         })
     }
@@ -56,7 +56,7 @@ impl Clone for WorldMesh {
     fn clone(&self) -> Self {
         let opened = self.opened.get().map(Arc::downgrade);
         Self {
-            parts: self.parts.clone(),
+            kept: self.kept.clone(),
             opened: OnceLock::new(),
             shared: opened.unwrap_or_else(|| self.shared.clone()),
         }
@@ -73,8 +73,9 @@ struct Rebuild {
 }
 
 impl Rebuild {
-    fn finish(&self, made: Result<NavigationMesh>) {
-        let copy = made.map(WorldMesh::new).map(|mesh| {
+    fn finish(&self, made: Result<NavigationMesh>, cooked: Option<CookedTiles>) {
+        let copy = made.map(|mesh| {
+            let mesh = WorldMesh::new(mesh, cooked);
             let copy = mesh.clone();
             *self.opened.lock().unwrap_or_else(PoisonError::into_inner) = mesh.opened.into_inner();
             copy
@@ -228,7 +229,7 @@ impl NavigationState {
             haste: Haste::GameWaits,
         };
         match build.run(triangles) {
-            Ok(mesh) => self.mesh = Some(WorldMesh::new(mesh)),
+            Ok(mesh) => self.mesh = Some(WorldMesh::new(mesh, self.cooked.clone())),
             Err(error) => warn!("No navigation mesh: {error}"),
         }
     }
@@ -243,7 +244,7 @@ impl NavigationState {
                     self.mesh_version += 1;
                     self.urgent_version = self.mesh_version;
                 }
-                self.mesh = Some(WorldMesh::new(changed));
+                self.mesh = Some(WorldMesh::new(changed, self.cooked.clone()));
             }
             Err(error) => warn!("Navigation obstacle update failed: {error}"),
         }
@@ -260,7 +261,7 @@ impl NavigationState {
             opened: Mutex::new(None),
         });
         self.rebuild = Some(rebuild.clone());
-        let previous = self.mesh.as_ref().map(|mesh| mesh.parts.clone());
+        let previous = self.mesh().map(|mesh| mesh.parts().clone());
         let previous = previous.filter(|_| origin == self.origin);
         self.planned_area.clone_from(&self.area);
         let extent = self.extent(origin);
@@ -289,7 +290,7 @@ impl NavigationState {
                     mesh.with_obstacles(boxes)
                 }
             });
-            rebuild.finish(mesh);
+            rebuild.finish(mesh, cooked);
         };
         match haste {
             Haste::GameWaits => rayon::spawn(|| sections::time("navigation.build", work)),
@@ -321,7 +322,7 @@ impl NavigationState {
                     && self
                         .mesh
                         .as_ref()
-                        .is_some_and(|old| mesh.parts.reuses_static_tiles_of(&old.parts));
+                        .is_some_and(|old| mesh.kept.has_static_tiles_of(&old.kept));
                 if is_same {
                     return;
                 }

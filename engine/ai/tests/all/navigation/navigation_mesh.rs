@@ -5,9 +5,10 @@ use plana_ai::navigation::cooked::CookedTiles;
 use plana_ai::navigation::navigation_mesh::{
     NavigationMesh, NavigationMeshConfig, ObstacleBox, Reuse, Triangle,
 };
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
-use plana_core::math::Vec3;
+use plana_core::math::{Vec3, WorldPosition};
 
 use super::{add_box, add_quad, boxes};
 
@@ -353,4 +354,42 @@ fn obstacles_leave_the_floor_above_them_connected() {
     let across = |y| has_way(&wall, Vec3::new(2.0, y, 3.0), Vec3::new(5.0, y, 3.0));
     assert!(!across(0.0));
     assert!(across(4.0));
+}
+
+#[test]
+fn a_copy_reads_its_tiles_again_and_goes_on_as_the_original() {
+    let level = floor_with_wall(3.0);
+    let files = Arc::new(CookedFiles::default());
+    files.cook(&level, &[]);
+    let mut played = NavigationState::default();
+    played.set_cooked_tiles(files.tiles());
+    played.build(WorldPosition::default(), &level);
+    let find_way = |state: &NavigationState| {
+        let mesh = state.mesh().unwrap();
+        mesh.find_path(Vec3::new(-3.0, 0.0, -3.0), Vec3::new(3.0, 0.0, -3.0))
+    };
+    let way = find_way(&played);
+    assert!(way.len() > 2, "around the wall: {way:?}");
+    played.begin_rebuild(WorldPosition::default(), move || level);
+    let saved = played.clone();
+    played.finish_rebuild();
+    let version = played.mesh_version();
+    drop(played);
+
+    let baked_tiles = || {
+        let copy = saved.clone();
+        assert_eq!(find_way(&copy), way);
+        copy.mesh().unwrap().rebuilt_tile_count()
+    };
+    let content = std::mem::take(&mut *files.0.lock().unwrap());
+    // The mesh is freed in the background.
+    while baked_tiles() == 0 {
+        std::thread::yield_now();
+    }
+    *files.0.lock().unwrap() = content;
+    assert_eq!(baked_tiles(), 0, "the file has them");
+    let mut copy = saved.clone();
+    copy.finish_rebuild();
+    assert_eq!(copy.mesh_version(), version);
+    assert_eq!(find_way(&copy), way);
 }

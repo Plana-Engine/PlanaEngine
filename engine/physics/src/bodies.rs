@@ -52,7 +52,8 @@ pub(crate) struct WantedBody {
 
 #[derive(Clone)]
 pub(crate) struct Body {
-    pub handle: RigidBodyHandle,
+    /// A static body has only colliders in Rapier: its bodies are large, and most of a level stands still.
+    pub handle: Option<RigidBodyHandle>,
     pub collider: ColliderHandle,
     /// Those of the other parts of its shape.
     more_colliders: Vec<ColliderHandle>,
@@ -312,10 +313,10 @@ impl Simulation {
     ) {
         let BodySettings { body, locked, .. } = &wanted.settings;
         let place = pose(transform.position, transform.rotation);
-        let mut builder = match body.motion_kind {
-            BodyMotionKind::Static => RigidBodyBuilder::fixed(),
-            BodyMotionKind::Kinematic => RigidBodyBuilder::kinematic_position_based(),
-            BodyMotionKind::Dynamic => RigidBodyBuilder::dynamic(),
+        let mut builder = if body.motion_kind == BodyMotionKind::Dynamic {
+            RigidBodyBuilder::dynamic()
+        } else {
+            RigidBodyBuilder::kinematic_position_based()
         }
         .pose(place)
         .locked_axes(locked_axes(locked))
@@ -345,23 +346,32 @@ impl Simulation {
         }
         let shape = shapes.build(component, transform.scale, body.motion_kind);
         let masses_kg = masses_kg(body, &shape);
+        let is_static = body.motion_kind == BodyMotionKind::Static;
         let make = |(part, &mass_kg): (&ShapePart, &Real)| {
             let tag = Tag {
                 entity,
                 surface: part.surface.unwrap_or(component.surface),
             };
             let material = slide_and_bounce(part, component, &wanted.settings, shapes.surfaces);
-            collider_for(&part.shape, part.pose, tag, material, wanted.groups)
+            let pose = if is_static {
+                place * part.pose
+            } else {
+                part.pose
+            };
+            collider_for(&part.shape, pose, tag, material, wanted.groups)
                 .sensor(wanted.is_sensor)
                 .mass(mass_kg)
         };
         let mut parts = shape.parts.iter().zip(&masses_kg).map(make);
         let first = parts.next().expect("a shape has a part");
-        let (handle, collider) = self.rapier.insert(builder, first);
+        let handle = (!is_static).then(|| self.rapier.insert_body(builder));
+        let collider = self.rapier.insert_collider(first, handle);
         let more_colliders = parts
-            .map(|more| self.rapier.insert_collider(more, Some(handle)))
+            .map(|more| self.rapier.insert_collider(more, handle))
             .collect();
-        stop_along_locked_axes(&mut self.rapier.bodies[handle]);
+        if let Some(handle) = handle {
+            stop_along_locked_axes(&mut self.rapier.bodies[handle]);
+        }
         let body = Body {
             handle,
             collider,
@@ -428,7 +438,13 @@ impl Simulation {
         for collider in body.colliders() {
             self.wake_touching(collider);
         }
-        self.rapier.remove_body(body.handle);
+        if let Some(handle) = body.handle {
+            self.rapier.remove_body(handle);
+        } else {
+            for collider in body.colliders() {
+                self.rapier.remove_collider(collider);
+            }
+        }
     }
 
     pub(crate) fn wake_touching(&mut self, collider: ColliderHandle) {
@@ -453,11 +469,18 @@ impl Simulation {
         body.position = position;
         body.rotation = rotation;
         let (handle, colliders) = (body.handle, body.colliders());
+        let parts: Vec<_> = body.shape.parts.iter().map(|part| part.pose).collect();
         for collider in body.colliders() {
             self.wake_touching(collider);
         }
-        self.rapier.bodies[handle].set_position(pose(position, rotation), true);
-        for collider in colliders {
+        let place = pose(position, rotation);
+        if let Some(handle) = handle {
+            self.rapier.bodies[handle].set_position(place, true);
+        }
+        for (collider, in_body) in colliders.zip(parts) {
+            if handle.is_none() {
+                self.rapier.colliders[collider].set_position(place * in_body);
+            }
             self.show_to_queries(collider);
             self.wake_touching(collider);
         }
@@ -510,6 +533,7 @@ impl Simulation {
     ) {
         let body = &self.bodies[&entity];
         let (handle, wanted) = (body.handle, body.wanted.clone());
+        let place = pose(body.position, body.rotation);
         let before: Vec<ColliderHandle> = body.colliders().collect();
         let mut colliders = Vec::new();
         for &collider in &before {
@@ -519,19 +543,28 @@ impl Simulation {
         for (index, (part, mass_kg)) in shape.parts.iter().zip(masses_kg).enumerate() {
             let surface = part.surface.unwrap_or(component.surface);
             let tag = Tag { entity, surface };
+            let pose = if handle.is_none() {
+                place * part.pose
+            } else {
+                part.pose
+            };
             let collider = if let Some(&collider) = before.get(index) {
                 let changed = &mut self.rapier.colliders[collider];
                 changed.set_shape(part.shape.clone());
                 changed.set_mass(mass_kg);
-                changed.set_position_wrt_parent(part.pose);
+                if handle.is_none() {
+                    changed.set_position(pose);
+                } else {
+                    changed.set_position_wrt_parent(pose);
+                }
                 changed.user_data = tag.to_bits();
                 collider
             } else {
                 let settings = &wanted.settings;
                 let material = (settings.friction, settings.restitution);
-                let more = collider_for(&part.shape, part.pose, tag, material, wanted.groups);
+                let more = collider_for(&part.shape, pose, tag, material, wanted.groups);
                 let more = more.sensor(wanted.is_sensor).mass(mass_kg);
-                self.rapier.insert_collider(more, Some(handle))
+                self.rapier.insert_collider(more, handle)
             };
             colliders.push(collider);
             self.show_to_queries(collider);
@@ -542,7 +575,9 @@ impl Simulation {
             self.rapier.remove_collider(unneeded);
         }
         if let Some(body) = self.bodies.get_mut(&entity).map(Arc::make_mut) {
-            self.rapier.wake_up(body.handle, true);
+            if let Some(handle) = handle {
+                self.rapier.wake_up(handle, true);
+            }
             body.component = component.clone();
             body.scale = scale;
             body.shape = shape;
@@ -560,7 +595,9 @@ impl Simulation {
             changed.set_sensor(wanted.is_sensor);
             self.wake_touching(collider);
         }
-        self.rapier.wake_up(handle, true);
+        if let Some(handle) = handle {
+            self.rapier.wake_up(handle, true);
+        }
     }
 
     /// How the parts of a body slide and bounce.
@@ -596,7 +633,11 @@ impl Simulation {
                 self.rapier.colliders[collider].set_mass(mass_kg);
             }
         }
-        let moved = &mut self.rapier.bodies[body.handle];
+        let Some(handle) = body.handle else {
+            body.wanted = wanted_body;
+            return;
+        };
+        let moved = &mut self.rapier.bodies[handle];
         moved.set_gravity_scale(wanted.gravity_scale.into(), false);
         moved.enable_ccd(wanted.continuous_collision_detection);
         moved.set_linear_damping(wanted.linear_damping_per_sec.into());
@@ -621,19 +662,24 @@ impl Simulation {
         stop_along_locked_axes(moved);
         // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
         if *wanted != last.body || settings.locked != last.locked {
-            self.rapier.wake_up(body.handle, true);
+            self.rapier.wake_up(handle, true);
         }
         body.wanted = wanted_body;
     }
 
     fn follow_transform(&mut self, entity: EntityId, transform: &Transform, delta_sec: f32) {
-        let Some(body) = self.bodies.get_mut(&entity).map(Arc::make_mut) else {
+        let Some(shared) = self.bodies.get_mut(&entity) else {
             return;
         };
-        let has_teleported = transform.teleport_serial != body.teleport_serial;
-        body.teleport_serial = transform.teleport_serial;
+        let has_teleported = transform.teleport_serial != shared.teleport_serial;
         let rotation = transform.rotation.normalize();
-        let is_there = transform.position == body.position && rotation == body.rotation;
+        let is_there = transform.position == shared.position && rotation == shared.rotation;
+        // Snapshots go on to have in common what stays the same.
+        if is_there && !has_teleported {
+            return;
+        }
+        let body = Arc::make_mut(shared);
+        body.teleport_serial = transform.teleport_serial;
         if is_there || body.motion() == BodyMotionKind::Dynamic {
             return;
         }
@@ -641,7 +687,9 @@ impl Simulation {
             body.position = transform.position;
             body.rotation = rotation;
             let target = pose(transform.position, rotation);
-            self.rapier.bodies[body.handle].set_next_kinematic_position(target);
+            if let Some(handle) = body.handle {
+                self.rapier.bodies[handle].set_next_kinematic_position(target);
+            }
         } else {
             self.place(entity, transform.position, rotation);
         }

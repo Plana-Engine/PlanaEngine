@@ -69,8 +69,12 @@ struct NamedPart {
 
 /// What the paths in the components of an entity name.
 struct NamedMesh {
-    path: StringId,
+    model: Arc<NamedModel>,
     material: Option<StringId>,
+}
+
+struct NamedModel {
+    path: StringId,
     builtin: Option<BuiltinMesh>,
     is_skinned: bool,
     parts: Arc<[NamedPart]>,
@@ -82,6 +86,8 @@ pub(crate) struct NamedMeshes {
     seen: SeenChanges,
     manifest_revision: u64,
     by_index: FxHashMap<u32, NamedMesh>,
+    /// Far fewer than entities, of which many come at once in a large level.
+    models: FxHashMap<StringId, Arc<NamedModel>>,
 }
 
 impl NamedMeshes {
@@ -89,6 +95,7 @@ impl NamedMeshes {
         let revision = assets.manager.manifest_revision();
         if std::mem::replace(&mut self.manifest_revision, revision) != revision {
             self.by_index.clear();
+            self.models.clear();
         }
         for block in self.seen.take_changed(&[names]) {
             for index in block.indices() {
@@ -105,16 +112,24 @@ impl NamedMeshes {
         assets: &AssetAccess,
     ) -> &NamedMesh {
         self.by_index.entry(entity.index).or_insert_with(|| {
-            let model = assets.manager.cooked_model(path);
+            let path = StringId::new(path);
+            let model = self.models.entry(path);
             NamedMesh {
-                path: StringId::new(path),
+                model: model.or_insert_with(|| name_model(path, assets)).clone(),
                 material: material_of(material),
-                builtin: BuiltinMesh::from_path(path),
-                is_skinned: model.is_some_and(|model| model.skeleton_path.is_some()),
-                parts: named_parts(assets, path),
             }
         })
     }
+}
+
+fn name_model(path: StringId, assets: &AssetAccess) -> Arc<NamedModel> {
+    let model = assets.manager.cooked_model(path.text());
+    Arc::new(NamedModel {
+        path,
+        builtin: BuiltinMesh::from_path(path.text()),
+        is_skinned: model.is_some_and(|model| model.skeleton_path.is_some()),
+        parts: named_parts(assets, path.text()),
+    })
 }
 
 fn material_of(material: Option<&MaterialOverride>) -> Option<StringId> {
@@ -181,7 +196,7 @@ impl RigidMeshes<'_> {
             let drawn_place = frame.drawn_at(entity, place);
             let id = entity.to_bits();
             let named = names.get(entity, path, material, make.assets);
-            let shape = ObjectShape::Cooked(named.path);
+            let shape = ObjectShape::Cooked(named.model.path);
             let mut object = SceneObject {
                 cast_shadows: mesh.cast_shadows,
                 material: named.material,
@@ -213,7 +228,7 @@ impl RigidMeshes<'_> {
                 object.source_of_light = source.light;
             }
 
-            if let Some(builtin) = named.builtin {
+            if let Some(builtin) = named.model.builtin {
                 let is_checker = object
                     .material
                     .is_some_and(|material| material.text() == CHECKER_MATERIAL_PATH);
@@ -230,7 +245,7 @@ impl RigidMeshes<'_> {
             }
             object.lod_distance_scale = make.detail.lod_distance_scale;
             object.forced_lod = make.detail.forced_lod;
-            if named.is_skinned {
+            if named.model.is_skinned {
                 make.problems.report(format!(
                     "Entity '{}' draws the skinned model '{path}' with a Mesh alone: add a SkinnedMesh (its \
                      skeleton_asset_path) to pose it; it is not drawn until then",
@@ -238,7 +253,7 @@ impl RigidMeshes<'_> {
                 ));
                 continue;
             }
-            for (index, part) in (0..).zip(&*named.parts) {
+            for (index, part) in (0..).zip(&*named.model.parts) {
                 let mut object = part.place(&object);
                 make.motion.track(&mut object, index);
                 cooked.push(object);

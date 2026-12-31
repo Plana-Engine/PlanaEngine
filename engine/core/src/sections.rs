@@ -279,22 +279,14 @@ impl Sections {
 mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::mpsc::channel;
-    use std::sync::{RwLock, RwLockReadGuard};
     use std::thread::sleep;
 
     use super::*;
-
-    /// Not in the test that measures nothing.
-    static MEASURES: RwLock<()> = RwLock::new(());
-
-    fn measure() -> (RwLockReadGuard<'static, ()>, Measuring) {
-        let turn = MEASURES.read().unwrap_or_else(PoisonError::into_inner);
-        (turn, Measuring::start())
-    }
+    use crate::measuring::in_tests::{measure, measure_nothing};
 
     #[test]
     fn nothing_is_measured_while_nobody_asks() {
-        let _alone = MEASURES.write().unwrap_or_else(PoisonError::into_inner);
+        let _alone = measure_nothing();
         time("unasked", || {
             let measuring = Measuring::start();
             time("asked", || drop(measuring));
