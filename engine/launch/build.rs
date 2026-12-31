@@ -1,4 +1,4 @@
-//! Icon and code page of every program that links this crate: `plana` and the games that players get.
+//! Icon, code page and heap of every program that links this crate: `plana` and the games that players get.
 
 fn main() {
     // The libraries of the game lie beside `plana_player`. Windows looks there by itself.

@@ -7,7 +7,7 @@ fn main() {
     let windows = "../../engine/launch/windows";
     winresource::WindowsResource::new()
         .set_icon(&format!("{windows}/plana.ico"))
-        .set_manifest_file(&format!("{windows}/utf8_code_page.manifest"))
+        .set_manifest_file(&format!("{windows}/plana.manifest"))
         .compile()
         .expect("the icon can be linked");
     println!("cargo::rerun-if-changed={windows}");
