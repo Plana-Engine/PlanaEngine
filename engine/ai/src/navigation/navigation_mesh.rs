@@ -1,8 +1,12 @@
 //! Where an agent can walk: tiles made from triangles, and paths over them.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::io::Read;
+use std::sync::{Arc, OnceLock, Weak};
 
+use bytemuck::{cast_slice, pod_read_unaligned};
+use flate2::Compression;
+use flate2::read::{DeflateDecoder, DeflateEncoder};
 use log::warn;
 use navmesh_rs::detour::{DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef, Status};
 use plana_core::angle::Degrees;
@@ -88,9 +92,111 @@ pub(crate) enum Haste {
 #[derive(Debug, Default)]
 pub(crate) struct Tile {
     pub triangles: Vec<Triangle>,
+    /// The triangles, for a mesh that is kept.
+    pub packed: OnceLock<Arc<[u8]>>,
     /// Without obstacles; `None` when nothing in it is walkable.
     pub baked: Option<BakedTile>,
     pub cooked_layers: Option<Arc<Vec<HeightLayer>>>,
+    pub is_from_file: bool,
+}
+
+fn pack(triangles: &[Triangle]) -> Vec<u8> {
+    let mut packed = Vec::new();
+    let mut encoder = DeflateEncoder::new(cast_slice(triangles), Compression::fast());
+    let done = encoder.read_to_end(&mut packed);
+    done.expect("memory can be read");
+    packed
+}
+fn unpack(packed: &[u8]) -> Vec<Triangle> {
+    let mut bytes = Vec::new();
+    let done = DeflateDecoder::new(packed).read_to_end(&mut bytes);
+    done.expect("this is what was packed");
+    let (triangles, _) = bytes.as_chunks::<{ size_of::<Triangle>() }>();
+    let triangles = triangles.iter();
+    triangles.map(|it| pod_read_unaligned(it)).collect()
+}
+
+#[derive(Debug)]
+struct KeptTile {
+    triangles: Arc<[u8]>,
+    baked: Kept,
+}
+#[derive(Debug)]
+enum Kept {
+    Whole(Arc<Tile>),
+    /// Read again once nobody has it.
+    InFile(Weak<Tile>),
+}
+
+/// What it takes to make a mesh again, in little memory.
+#[derive(Debug)]
+pub(crate) struct KeptMesh {
+    config: NavigationMeshConfig,
+    cooked: Option<CookedTiles>,
+    tiles: BTreeMap<TileKey, KeptTile>,
+    obstacles: Vec<ObstacleBox>,
+    carved: BTreeMap<TileKey, Arc<CarvedTile>>,
+}
+
+impl KeptMesh {
+    pub fn new(parts: &MeshParts, cooked: Option<CookedTiles>) -> Self {
+        let keep = |(&key, tile): (&TileKey, &Arc<Tile>)| {
+            let baked = if tile.is_from_file && cooked.is_some() {
+                Kept::InFile(Arc::downgrade(tile))
+            } else {
+                Kept::Whole(tile.clone())
+            };
+            let triangles = tile.packed.get_or_init(|| pack(&tile.triangles).into());
+            let triangles = triangles.clone();
+            (key, KeptTile { triangles, baked })
+        };
+        Self {
+            config: parts.config,
+            tiles: parts.tiles.iter().map(keep).collect(),
+            cooked,
+            obstacles: parts.obstacles.clone(),
+            carved: parts.carved.clone(),
+        }
+    }
+
+    pub fn open(&self) -> Result<NavigationMesh> {
+        let mut known = Tiles::new();
+        let mut gone = Grid::new();
+        for (&key, kept) in &self.tiles {
+            let baked = match &kept.baked {
+                Kept::Whole(tile) => Some(tile.clone()),
+                Kept::InFile(tile) => tile.upgrade(),
+            };
+            match baked {
+                Some(tile) => drop(known.insert(key, tile)),
+                None => drop(gone.insert(key, unpack(&kept.triangles))),
+            }
+        }
+        let cooked = self.cooked.as_ref();
+        let read = cooked.map(|cooked| cooked.restore(&self.config, gone.iter()));
+        let read = read.unwrap_or_default();
+        // The files can be others by now.
+        let (mut tiles, rebuilt_tile_count) =
+            make_tiles(gone, &[&read], &self.config, Haste::GameWaits)?;
+        tiles.append(&mut known);
+        NavigationMesh::open(Arc::new(MeshParts {
+            config: self.config,
+            tiles,
+            obstacles: self.obstacles.clone(),
+            carved: self.carved.clone(),
+            rebuilt_tile_count,
+        }))
+    }
+
+    /// Whether both are made of the same triangles, obstacles aside.
+    pub fn has_static_tiles_of(&self, other: &Self) -> bool {
+        let same = |a: &KeptTile, b: &KeptTile| {
+            Arc::ptr_eq(&a.triangles, &b.triangles) || a.triangles == b.triangles
+        };
+        self.tiles.len() == other.tiles.len()
+            && (self.tiles.iter().zip(&other.tiles))
+                .all(|((key, tile), (other_key, other))| key == other_key && same(tile, other))
+    }
 }
 
 /// A tile with obstacles cut out.
@@ -306,8 +412,10 @@ pub(crate) fn make_tiles(
     for ((key, triangles), baked) in dirty.into_iter().zip(baked) {
         let tile = Tile {
             triangles,
+            packed: OnceLock::new(),
             baked,
             cooked_layers: None,
+            is_from_file: false,
         };
         tiles.insert(key, Arc::new(tile));
     }
@@ -357,12 +465,6 @@ impl MeshBuild<'_> {
 }
 
 impl MeshParts {
-    pub fn reuses_static_tiles_of(&self, previous: &Self) -> bool {
-        let pairs = || self.tiles.iter().zip(&previous.tiles);
-        self.tiles.len() == previous.tiles.len()
-            && pairs().all(|((key, tile), (old_key, old))| key == old_key && Arc::ptr_eq(tile, old))
-    }
-
     pub fn obstacles(&self) -> &[ObstacleBox] {
         &self.obstacles
     }

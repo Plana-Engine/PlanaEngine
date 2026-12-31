@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Read as _;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bytemuck::{Pod, Zeroable, bytes_of, cast_slice, pod_read_unaligned};
 use flate2::Compression;
@@ -340,12 +340,14 @@ fn read_tiles(mut reader: Reader, config: &NavigationMeshConfig, wanted: &Wanted
         };
         let tile = Tile {
             triangles: triangles.clone(),
+            packed: OnceLock::new(),
             baked: if data.is_empty() {
                 None
             } else {
                 Some(read_baked(key, data)?)
             },
             cooked_layers: (!layers.is_empty()).then(|| Arc::new(layers)),
+            is_from_file: true,
         };
         if tiles.insert(key, Arc::new(tile)).is_some() {
             return None;

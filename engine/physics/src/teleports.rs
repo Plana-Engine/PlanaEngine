@@ -174,7 +174,7 @@ impl Simulation {
     }
 
     fn set_velocity(&mut self, entity: EntityId, linear: Option<Vec3>, angular: Option<Vec3>) {
-        let body = self.bodies.get(&entity).map(|body| body.handle);
+        let body = self.bodies.get(&entity).and_then(|body| body.handle);
         let Some(body) = body.and_then(|body| self.rapier.bodies.get_mut(body)) else {
             return;
         };

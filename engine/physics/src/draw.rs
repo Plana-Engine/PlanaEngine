@@ -140,8 +140,8 @@ impl Pen<'_> {
     fn velocities(&mut self, physics: &PhysicsWorld) {
         let simulation = &physics.simulation;
         for body in simulation.bodies.values() {
-            if body.motion() != BodyMotionKind::Static {
-                let moved = &simulation.rapier.bodies[body.handle];
+            if let Some(handle) = body.handle {
+                let moved = &simulation.rapier.bodies[handle];
                 self.velocity(body.position, moved.linvel().as_vec3());
             }
         }

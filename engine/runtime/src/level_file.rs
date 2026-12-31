@@ -1,6 +1,7 @@
 //! A large level as its first tick divides it, in files: an index of all entities, and the values of each unit at a
 //! place of its own. So a play begins with what is near, and what is far and unchanged needs no memory.
 
+use std::cell::{Ref, RefCell};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -338,7 +339,10 @@ impl Drop for LevelWriting {
 
 /// The files of a level, read except for the values.
 pub(crate) struct LevelFile {
-    pub index: Json,
+    index_text: Vec<u8>,
+    /// Empty between two starts of a play: that of a large level takes hundreds of megabytes.
+    index: RefCell<Json>,
+    scene_text: Place,
     values: Arc<ValuesFile>,
 }
 
@@ -355,7 +359,8 @@ impl LevelFile {
             return None;
         }
         let open = || -> Result<Option<Self>> {
-            let index = files.read_json(&path)?;
+            let index_text = files.read(&path)?;
+            let index = Json::parse(&index_text)?;
             // Nothing changes in a package.
             let is_in_package = files.find_loose_file(&path).is_none();
             if !is_in_package && index.str_or("stamp", "") != stamp().to_text() {
@@ -363,7 +368,12 @@ impl LevelFile {
             }
             let file = files.open_file(&format!("{folder}{}", index.str_or("file", "")))?;
             let values = Arc::new(ValuesFile { file, forms });
-            Ok(Some(Self { index, values }))
+            Ok(Some(Self {
+                scene_text: Place::read(&index["scene_text"])?,
+                index_text,
+                index: RefCell::new(index),
+                values,
+            }))
         };
         let opened = open().context(path.clone());
         opened.unwrap_or_else(|error| {
@@ -372,9 +382,21 @@ impl LevelFile {
         })
     }
 
+    pub fn index(&self) -> Ref<'_, Json> {
+        if self.index.borrow().is_null() {
+            // It was read when the file was opened.
+            let index = Json::parse(&self.index_text);
+            self.index.replace(index.unwrap_or_default());
+        }
+        self.index.borrow()
+    }
+    pub fn forget_index(&self) {
+        self.index.replace(Json::Null);
+    }
+
     /// The scene as one document.
     pub fn read_scene_text(&self) -> Result<String> {
-        let place = Place::read(&self.index["scene_text"])?;
+        let place = &self.scene_text;
         let text = self
             .values
             .file
@@ -385,11 +407,13 @@ impl LevelFile {
 
     /// Of all units, and at the end of what is always there. `entities` are all, in the order of the index.
     pub fn list_units(&self, entities: &[(EntityId, Uuid)]) -> Result<Vec<Arc<UnitFile>>> {
-        let units = self.index["values"].elements().iter();
+        let index = self.index();
+        let units = index["values"].elements().iter();
         units.map(|unit| self.unit(unit, entities)).collect()
     }
     pub fn always_there(&self, entities: &[(EntityId, Uuid)]) -> Result<Arc<UnitFile>> {
-        let units = self.index["values"].elements();
+        let index = self.index();
+        let units = index["values"].elements();
         let always = units.last();
         self.unit(always.unwrap_or(&Json::Null), entities)
     }

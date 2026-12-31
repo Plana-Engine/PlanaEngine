@@ -381,10 +381,10 @@ impl DividedLevel {
         let need = |(index, unit): (usize, &Rc<Unit>)| {
             let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
             let (load_m, unload_m) = unit.loads_at_m();
-            if is_in(unit, distance_m) || ground.contains(&index) {
+            if is_in(unit, distance_m) || ground[index] {
                 UnitNeed::Now(unit.needs.clone())
             } else if distance_m < load_m
-                || next_ground.contains(&index)
+                || next_ground[index]
                 || nearest_m(&unit.bounds, &starts) < STILL.in_m
             {
                 UnitNeed::Soon(unit.needs.clone())
@@ -425,7 +425,7 @@ impl DividedLevel {
         bring_in_where(self, world, &|index| near[index] && moves[index]);
         let carries = self.find_units_under_movers(world);
         bring_in_where(self, world, &|index| {
-            near[index] || (!moves[index] && carries.contains(&index))
+            near[index] || (!moves[index] && carries[index])
         });
         LevelChange {
             parked: self.parked().cloned().collect(),
@@ -492,10 +492,10 @@ impl DividedLevel {
             }
             let distance_m = nearest_m(&unit.bounds, viewers);
             if unit.parked.is_none() {
-                if distance_m > STILL.out_m && !carries.contains(&index) {
+                if distance_m > STILL.out_m && !carries[index] {
                     far.push((distance_m, index));
                 }
-            } else if distance_m < STILL.in_at_once_m || carries.contains(&index) {
+            } else if distance_m < STILL.in_at_once_m || carries[index] {
                 change.back.extend(self.bring_in(world, index));
             } else if distance_m < STILL.in_m && next_in.is_none_or(|(least, _)| distance_m < least)
             {
@@ -513,22 +513,21 @@ impl DividedLevel {
     }
 
     /// The still units near whatever moves, so that nothing falls out of the level.
-    fn find_units_under_movers(&self, world: &World) -> FxHashSet<usize> {
+    fn find_units_under_movers(&self, world: &World) -> Vec<bool> {
         self.find_ground_under(&find_movers(world), GROUND_REACH_M)
     }
 
     /// The still units so near to one of the places.
-    fn find_ground_under(&self, places: &[DVec3], reach_m: f64) -> FxHashSet<usize> {
-        let mut found = FxHashSet::default();
+    fn find_ground_under(&self, places: &[DVec3], reach_m: f64) -> Vec<bool> {
+        let mut found = vec![false; self.units.len()];
         // `map_ground` has the first of it.
         let more_m = reach_m - GROUND_REACH_M;
         for place in places {
             for x in square_of(place.x - more_m)..=square_of(place.x + more_m) {
                 for z in square_of(place.z - more_m)..=square_of(place.z + more_m) {
                     for &index in self.ground.get(&(x, z)).into_iter().flatten() {
-                        if level_distance_m(&self.units[index].bounds, *place) <= reach_m {
-                            found.insert(index);
-                        }
+                        found[index] = found[index]
+                            || level_distance_m(&self.units[index].bounds, *place) <= reach_m;
                     }
                 }
             }
@@ -719,7 +718,7 @@ impl DividedLevel {
 
     /// `entities` are all of the index. Every unit is parked.
     pub fn from_file(file: &LevelFile, entities: &[(EntityId, Uuid)]) -> Result<Self> {
-        let index = &file.index;
+        let index = &*file.index();
         let units = index["units"]
             .elements()
             .iter()

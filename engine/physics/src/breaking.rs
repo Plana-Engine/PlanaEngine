@@ -256,8 +256,8 @@ impl Simulation {
     ) {
         let mut velocity = (Vector::ZERO, Vector::ZERO);
         let (position, rotation) = (transform.position, transform.rotation);
-        if let Some(body) = self.bodies.get(&entity) {
-            let moved = &self.rapier.bodies[body.handle];
+        if let Some(handle) = self.bodies.get(&entity).and_then(|body| body.handle) {
+            let moved = &self.rapier.bodies[handle];
             velocity = (moved.linvel(), moved.angvel());
         }
         self.remove_body(entity, None);

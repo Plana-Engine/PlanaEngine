@@ -39,7 +39,7 @@ fn is_far_mesh(key: &str) -> bool {
 /// Spawns what the scene file has, all of it parked but what is always there.
 pub(super) fn begin_scene(world: &mut World, level: &LevelFile) -> Result<()> {
     world.clear();
-    let index = &level.index;
+    let index = &*level.index();
     index
         .str_or("scene_name", "")
         .clone_into(&mut world.scene_name);
@@ -128,10 +128,10 @@ impl Runtime {
         let stamp = || self.stamp_level(self.stamp_scene(scene).unwrap_or(0), &of_forms);
         let level = LevelFile::open(&self.files, &folder, forms, stamp)?;
         let is_cooked = |mesh| self.assets.cooked_kind(mesh).is_some();
-        if self.has_graphics() && !level.index["far_meshes"].texts().all(is_cooked) {
+        if self.has_graphics() && !level.index()["far_meshes"].texts().all(is_cooked) {
             return None;
         }
-        for prefab in level.index["prefabs"].elements() {
+        for prefab in level.index()["prefabs"].elements() {
             let path = PrefabPath::from_text(prefab.str_or("path", ""));
             let read = self.world.load_prefab(&path).ok()?;
             if Some(read.content_hash) != prefab["hash"].as_u64() {
@@ -152,8 +152,11 @@ impl Runtime {
         match self.read_divided_level(level) {
             Ok(divided) => {
                 self.world.set_resource(divided);
-                let far_meshes = level.index["far_meshes"].texts();
+                let index = level.index();
+                let far_meshes = index["far_meshes"].texts();
                 self.far_view.ordered = far_meshes.map(str::to_owned).collect();
+                drop(index);
+                level.forget_index();
             }
             Err(error) => {
                 error!("The level file is not used: {}", error.message);
@@ -164,7 +167,7 @@ impl Runtime {
     }
 
     fn read_divided_level(&mut self, level: &LevelFile) -> Result<DividedLevel> {
-        let index = &level.index;
+        let index = &*level.index();
         let uuids = read_uuids(&index["entities"])?;
         let pieces = index["ground_pieces"].as_usize().unwrap_or(0);
         let (of_scene, pieces) = uuids.split_at(uuids.len().saturating_sub(pieces));

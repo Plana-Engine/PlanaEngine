@@ -206,7 +206,7 @@ impl Simulation {
         for (entity, water) in waters {
             let (bodies, density) = match (self.ragdolls.get(entity), self.bodies.get(entity)) {
                 (Some(ragdoll), _) => (ragdoll.limbs.to_vec(), Some(PERSON_KG_PER_M3)),
-                (None, Some(body)) => (vec![body.handle], None),
+                (None, Some(body)) => (body.handle.into_iter().collect(), None),
                 (None, None) => continue,
             };
             for handle in bodies {

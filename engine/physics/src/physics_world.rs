@@ -1,7 +1,6 @@
 //! The bodies of a world and what a tick does with them.
 
 use std::collections::BTreeSet;
-use std::slice::from_ref;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,7 +17,9 @@ use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
-use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
+use rapier3d_f64::prelude::{
+    Collider, ColliderHandle, PhysicsWorld as RapierWorld, RigidBodyHandle,
+};
 
 use crate::bodies::{Simulation, groups_of};
 use crate::breaking::Broken;
@@ -305,7 +306,7 @@ impl PhysicsWorld {
     }
     fn body_of(&self, entity: EntityId) -> Option<&rapier3d_f64::prelude::RigidBody> {
         let body = self.simulation.bodies.get(&entity)?;
-        self.rapier().bodies.get(body.handle)
+        self.rapier().bodies.get(body.handle?)
     }
 
     pub fn add_impulse(&mut self, entity: EntityId, impulse_ns: Vec3) {
@@ -314,7 +315,7 @@ impl PhysicsWorld {
         }
         let simulation = &mut *self.simulation;
         let body = simulation.bodies.get(&entity);
-        let body = body.and_then(|body| simulation.rapier.bodies.get_mut(body.handle));
+        let body = body.and_then(|body| simulation.rapier.bodies.get_mut(body.handle?));
         match body.filter(|body| body.is_dynamic()) {
             Some(body) => body.apply_impulse(vector(impulse_ns), true),
             None => warn!(
@@ -336,25 +337,32 @@ impl PhysicsWorld {
     /// One for each limb of an active ragdoll, hips first; none for an entity without a body.
     pub fn body_bounds(&self, entity: EntityId) -> impl Iterator<Item = BodyBounds> {
         let simulation = &self.simulation;
-        let bodies = match (
+        let of_body = |body: RigidBodyHandle| {
+            let colliders = self.rapier().bodies[body].colliders().to_vec();
+            (Some(body), colliders)
+        };
+        let bodies: Vec<(Option<RigidBodyHandle>, Vec<ColliderHandle>)> = match (
             simulation.ragdolls.get(&entity),
             simulation.characters.get(&entity),
         ) {
-            (Some(ragdoll), _) => &ragdoll.limbs[..],
-            (None, Some(character)) => from_ref(&character.body),
+            (Some(ragdoll), _) => ragdoll.limbs.iter().map(|limb| of_body(*limb)).collect(),
+            (None, Some(character)) => vec![of_body(character.body)],
             (None, None) => {
-                (simulation.bodies.get(&entity)).map_or(&[][..], |body| from_ref(&body.handle))
+                let body = simulation.bodies.get(&entity).into_iter();
+                body.map(|body| (body.handle, body.colliders().collect()))
+                    .collect()
             }
         };
-        let bodies = bodies.iter().map(|body| &self.rapier().bodies[*body]);
-        bodies.filter_map(|body| {
-            let colliders = body.colliders().iter();
-            let bounds = colliders.map(|it| self.rapier().colliders[*it].compute_aabb());
+        bodies.into_iter().filter_map(|(body, colliders)| {
+            let bounds = colliders
+                .iter()
+                .map(|it| self.rapier().colliders[*it].compute_aabb());
             let bounds = bounds.reduce(|all, part| all.merged(&part))?;
+            let body = body.map(|body| &self.rapier().bodies[body]);
             Some(BodyBounds {
                 center: position_of(bounds.center()),
                 half_extents_m: bounds.half_extents().as_vec3(),
-                linear_velocity_mps: body.linvel().as_vec3(),
+                linear_velocity_mps: body.map_or(Vec3::ZERO, |body| body.linvel().as_vec3()),
             })
         })
     }
@@ -363,7 +371,9 @@ impl PhysicsWorld {
         self.last_step
     }
     pub fn total_body_count(&self) -> usize {
-        self.rapier().bodies.len()
+        let still = self.simulation.bodies.values();
+        let still = still.filter(|body| body.handle.is_none());
+        self.rapier().bodies.len() + still.count()
     }
     pub fn active_body_count(&self) -> usize {
         self.rapier().active_bodies().count()

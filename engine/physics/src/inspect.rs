@@ -70,14 +70,16 @@ impl PhysicsWorld {
             "name": world.get::<Name>(entity).map_or("", |name| name.name.as_str()),
         };
         if let Some(body) = simulation.bodies.get(&entity) {
-            let moved = &simulation.rapier.bodies[body.handle];
+            let moved = body.handle.map(|handle| &simulation.rapier.bodies[handle]);
+            let velocity = moved.map_or(Vec3::ZERO, |moved| moved.linvel().as_vec3());
+            let spin = moved.map_or(Vec3::ZERO, |moved| moved.angvel().as_vec3());
             let surface = Tag::of(&simulation.rapier.colliders[body.collider]).surface;
             let body = json_object! {
                 "active": self.is_body_active(entity),
                 "layer": body.wanted.layer.text(),
                 "surface": surface.name(),
-                "linear_velocity": numbers(moved.linvel().as_vec3()),
-                "angular_velocity": numbers(moved.angvel().as_vec3()),
+                "linear_velocity": numbers(velocity),
+                "angular_velocity": numbers(spin),
             };
             shown.set("RigidBody", body);
         }
