@@ -387,6 +387,9 @@ impl NavigationState {
                     mesh.with_obstacles(boxes)
                 }
             });
+            if let Ok(mesh) = &mesh {
+                mesh.find_islands();
+            }
             rebuild.finish(mesh, cooked);
         };
         match haste {
