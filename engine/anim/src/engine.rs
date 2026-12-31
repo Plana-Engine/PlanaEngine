@@ -624,6 +624,9 @@ impl<'a> Character<'a> {
         });
         self.run.only_seen_small =
             self.mesh_run.looks_small && !self.hosts_socket && self.can_wait();
+        if self.run.only_seen_small {
+            self.stop_swinging();
+        }
         self.next = self.plan_pose(tick);
     }
 
@@ -786,10 +789,19 @@ impl<'a> Character<'a> {
         }
     }
 
+    fn stop_swinging(&mut self) {
+        if let Some(run) = self.spring_run.as_mut()
+            && run.simulation.initialized
+        {
+            run.simulation.reset();
+        }
+        self.spring = None;
+    }
+
     fn follow_spring_rig(&mut self, bound: &Arc<BoundSkeleton>, tuning: &SpringBoneTuning) {
-        let Some(run) = self.spring_run.as_mut() else {
+        if self.spring_run.is_none() {
             return;
-        };
+        }
         let springs = bound
             .avatar
             .as_ref()
@@ -797,10 +809,7 @@ impl<'a> Character<'a> {
             .filter(|springs| !springs.springs.is_empty());
         let is_enabled = tuning.enabled && self.spring.is_some_and(|spring| spring.enabled);
         let Some(springs) = springs.filter(|_| is_enabled) else {
-            if run.simulation.initialized {
-                run.simulation.reset();
-            }
-            self.spring = None;
+            self.stop_swinging();
             return;
         };
         let max_joints = tuning.max_joints_per_entity;

@@ -1,7 +1,7 @@
-use plana_anim::components::{AnimationMontageRequest, Animator, MontageSlot};
+use plana_anim::components::{AnimationMontageRequest, Animator, MontageSlot, SpringBone};
 use plana_anim::engine::AnimationEngine;
 use plana_anim::locomotion_adjustment::FootLock;
-use plana_anim::runtime::{AnimationWorldState, SkinnedMeshRuntime};
+use plana_anim::runtime::{AnimationWorldState, SkinnedMeshRuntime, SpringBoneRuntime};
 use plana_core::angle::Degrees;
 use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
@@ -12,7 +12,7 @@ use plana_world::entity::EntityId;
 
 use crate::TICK_SEC;
 use crate::mannequin::Mannequin;
-use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage};
+use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
 
 fn inspected(stage: &Stage, key: &str) -> u64 {
     let engine: &AnimationEngine = stage.world.service().unwrap();
@@ -216,5 +216,24 @@ fn what_a_character_walked_while_it_was_hidden_is_not_one_ticks_motion() {
                 "tick {tick}: a foot is {off_m} m off its place"
             );
         }
+    }
+}
+
+#[test]
+fn hair_swings_only_where_it_is_large_enough_to_see() {
+    let mut stage = Stage::new();
+    let camera = stage.world.spawn("Camera");
+    stage.world.insert(camera, Transform::default());
+    stage.world.insert(camera, Camera::default());
+    stage.world.insert(camera, Projection::default());
+    let heroine = stage.spawn_with_graph("Heroine", VROID, BLEND_SPACE_GRAPH);
+    stage.world.insert(heroine, SpringBone::default());
+    stage.world.update_active_camera();
+    for (distance_m, swings) in [(5.0, true), (100.0, false), (5.0, true)] {
+        stage.place(heroine, WorldPosition::new(0.0, 0.0, distance_m), 0.0);
+        stage.world.sync_transforms();
+        stage.ticks(10);
+        let spring = stage.world.expect::<SpringBoneRuntime>(heroine);
+        assert_eq!(spring.simulation.initialized, swings, "{distance_m}");
     }
 }
