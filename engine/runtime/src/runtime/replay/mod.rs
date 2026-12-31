@@ -44,9 +44,8 @@ const MAX_UNREPLAYABLE_CHANGES: usize = 64;
 const MAX_NAMED_DIFFERENCES: usize = 10;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
 const KEYFRAME_EVERY_SEC: f64 = 2.0;
-/// Two keyframes are at most this part of their age apart: each costs tens of MB in a large level, and people mostly
-/// go back a little. An hour of play keeps about 20.
-const MAX_GAP_PER_AGE: f64 = 0.5;
+/// Each costs tens of MB in a large level.
+const MOST_KEYFRAMES: usize = 12;
 
 pub(super) struct Keyframe {
     /// How many ticks and changes of the recording came before it.
@@ -81,20 +80,24 @@ impl Keyframes {
     }
     fn add(&mut self, keyframe: Keyframe) {
         self.kept.push(Rc::new(keyframe));
-        while let Some(index) = find_spare(&self.kept, |keyframe| keyframe.time_sec) {
-            self.dropped.push(self.kept.remove(index));
+        if self.kept.len() > MOST_KEYFRAMES {
+            let spare = find_spare(&self.kept, |keyframe| keyframe.time_sec);
+            self.dropped.push(self.kept.remove(spare));
         }
     }
 }
 
-/// One whose neighbours are close enough for their age without it.
-fn find_spare<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> Option<usize> {
-    let now_sec = time_sec(kept.last()?);
-    let is_spare = |around: &[T]| {
+/// The one whose neighbours are the closest for their age without it: people mostly go back a little, and need the near
+/// past the most. The first one and the newest stay.
+fn find_spare<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> usize {
+    let now_sec = kept.last().map_or(0.0, &time_sec);
+    let gap_per_age = |around: &[T]| {
         let (before_sec, after_sec) = (time_sec(&around[0]), time_sec(&around[2]));
-        after_sec - before_sec <= (now_sec - before_sec) * MAX_GAP_PER_AGE
+        (after_sec - before_sec) / (now_sec - before_sec)
     };
-    kept.windows(3).position(is_spare).map(|index| index + 1)
+    let gaps = kept.windows(3).map(gap_per_age).enumerate();
+    let closest = gaps.min_by(|a, b| a.1.total_cmp(&b.1));
+    closest.map_or(0, |(before, _)| before + 1)
 }
 
 struct Recording {
@@ -688,14 +691,20 @@ mod tests {
         while now_sec < MAX_RECORDING_SEC {
             now_sec += KEYFRAME_EVERY_SEC;
             kept.push(now_sec);
-            while let Some(index) = find_spare(&kept, |sec| *sec) {
-                kept.remove(index);
+            if kept.len() > MOST_KEYFRAMES {
+                kept.remove(find_spare(&kept, |sec| *sec));
             }
-            assert!(kept.len() <= 24, "{kept:?}");
+            assert!(kept.len() <= MOST_KEYFRAMES);
             assert_eq!(kept[0], KEYFRAME_EVERY_SEC);
-            for pair in kept.windows(2) {
-                let gap = (now_sec - pair[0]) * MAX_GAP_PER_AGE;
-                assert!(pair[1] - pair[0] <= gap.max(KEYFRAME_EVERY_SEC), "{kept:?}");
+            for back_sec in [10.0, 60.0, 600.0] {
+                let wanted_sec = now_sec - back_sec;
+                if let Some(from_sec) = kept.iter().rfind(|sec| **sec <= wanted_sec) {
+                    let replayed_sec = wanted_sec - from_sec;
+                    assert!(
+                        replayed_sec <= back_sec * 2.5,
+                        "{back_sec} s back: {kept:?}"
+                    );
+                }
             }
         }
     }
