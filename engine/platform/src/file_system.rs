@@ -679,32 +679,22 @@ impl FileSystem {
     /// size and time of all with the list of the folder; to ask for each file opens it, which takes seconds for a large
     /// level.
     pub fn stamp_folder(&self, folder: &str, suffix: &str) -> u64 {
-        enum Found {
-            InPak(u64, u64),
-            OnDisk(DirEntry),
-        }
-        let in_pak = |entry: &PakEntry| Found::InPak(entry.offset_bytes, entry.size_bytes);
-        let files = self.find_files(folder, suffix, true, in_pak, Found::OnDisk);
-        let files: Vec<_> = files.into_iter().collect();
-        let stamp = |(path, found): &(String, Found)| match found {
-            Found::InPak(offset_bytes, size_bytes) => {
-                hash_string64(&format!("{path} {offset_bytes} {size_bytes}"))
-            }
-            Found::OnDisk(entry) => {
-                let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
-                let metadata = if is_link {
-                    std::fs::metadata(entry.path())
-                } else {
-                    entry.metadata()
-                };
-                let place = metadata.ok().map(|it| (it.len(), it.modified().ok()));
-                hash_string64(&format!("{path} {place:?}"))
-            }
+        let in_pak = |entry: &PakEntry| Some((entry.offset_bytes, entry.size_bytes, None));
+        let on_disk = |entry: DirEntry| {
+            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+            let metadata = if is_link {
+                std::fs::metadata(entry.path())
+            } else {
+                entry.metadata()
+            };
+            let metadata = metadata.ok()?;
+            Some((0, metadata.len(), metadata.modified().ok()))
         };
-        let stamps: Vec<_> = files.par_iter().map(stamp).collect();
-        stamps
-            .into_iter()
-            .fold(0, |all, stamp| mix_bits(all ^ stamp))
+        let files = self.find_files(folder, suffix, true, in_pak, on_disk);
+        let stamps = files
+            .iter()
+            .map(|(path, place)| hash_string64(&format!("{path} {place:?}")));
+        stamps.fold(0, |all, stamp| mix_bits(all ^ stamp))
     }
 
     pub fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<()> {

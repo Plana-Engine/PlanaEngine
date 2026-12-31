@@ -94,7 +94,11 @@ impl WatchedContent {
 
     /// The files of the scene, and those that others add to it. Lets go of files that it no longer has.
     pub fn watch_scene_files(&mut self, files: &FileSystem, scene: &str) {
-        if let (Some(watcher), Some(folder)) = (&mut self.watcher, entity_folder_of(scene)) {
+        // Else each file of a large level would be looked up for nothing.
+        let Some(watcher) = &mut self.watcher else {
+            return;
+        };
+        if let Some(folder) = entity_folder_of(scene) {
             watcher.unwatch_folder(&folder);
         }
         for path in list_files_of(files, scene) {
