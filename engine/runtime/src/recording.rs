@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use plana_core::bail;
-use plana_core::error::{Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
+use plana_core::hash::hash_bytes64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::person_id::PersonId;
@@ -21,13 +22,17 @@ use plana_world::scene::edits::SceneEditSet;
 use crate::input_log::{InputLog, OtherPlayersLog};
 use crate::level_file::LevelFile;
 
-const SCHEMA_VERSION: u64 = 6;
+const SCHEMA_VERSION: u64 = 7;
 
 /// Who plays where no profile says it, so that such runs come out the same.
 pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
     high: 0x9A0C_5F2E_7B1D_4C38,
     low: 0x8E61_D3A4_F05B_2C97,
 });
+
+pub(crate) fn hash_to_text(hash: u64) -> String {
+    format!("fnv1a64:{hash:016x}")
+}
 
 /// The text of a scene with all its entities: in memory, or in the file of the level that the play began from.
 #[derive(Clone)]
@@ -42,6 +47,9 @@ impl SceneText {
             Self::InMemory(text) => Ok(text.clone()),
             Self::InLevel(level) => level.read_scene_text().map(Arc::new),
         }
+    }
+    fn hash(&self) -> Result<String> {
+        Ok(hash_to_text(hash_bytes64(self.read()?.as_bytes())))
     }
 }
 impl SceneText {
@@ -95,6 +103,48 @@ impl KeptScene {
     }
 }
 
+/// A scene file as it was, and the edits it did not have yet.
+#[derive(Clone, Debug)]
+pub struct SceneAndEdits {
+    /// `None` for a scene made empty.
+    pub path: Option<String>,
+    /// Of a scene made empty; that of a file is in the file.
+    pub name: String,
+    pub(crate) text: SceneText,
+    pub edits: SceneEditSet,
+}
+
+impl SceneAndEdits {
+    /// `read_file` gives the text of a scene as its file has it now.
+    fn read(
+        reader: &JsonObjectReader,
+        read_file: impl FnOnce(&str) -> Result<SceneText>,
+    ) -> Result<Self> {
+        let path: String = reader.required("scene_path")?;
+        let path = Some(path).filter(|path| !path.is_empty());
+        let hash: String = reader.required("start_scene_hash")?;
+        let edits = SceneEditSet::from_json(&object(reader, "start_scene_edits")?)
+            .map_err(|error| reader.error("start_scene_edits", error))?;
+        let text = match &path {
+            Some(path) => read_file(path).context("replay file: scene_path")?,
+            None => SceneText::default(),
+        };
+        if text.hash()? != hash {
+            let path = path.unwrap_or_default();
+            return Err(Error::refused(format!(
+                "scene '{path}' changed since the replay was recorded, and a replay runs only in the scene it was \
+                 recorded in; bring back that version of the scene, or record the play again"
+            )));
+        }
+        Ok(Self {
+            path,
+            name: reader.get_or_default("start_scene_name")?,
+            text,
+            edits,
+        })
+    }
+}
+
 /// What the world was made from when the recording began.
 #[derive(Clone, Debug)]
 pub struct RecordedStart {
@@ -102,10 +152,7 @@ pub struct RecordedStart {
     pub game_sec: f64,
     /// Of the scene, whose Fast Restart may have been loaded.
     pub scene_ticks: u32,
-    /// `None` for a scene made empty.
-    pub scene_path: Option<String>,
-    /// With the edits that the world had.
-    pub scene: Rc<KeptScene>,
+    pub scene: SceneAndEdits,
     /// The save game or Fast Restart that was loaded into the scene.
     pub save: Option<Json>,
     pub ui_screens: Vec<String>,
@@ -159,8 +206,6 @@ pub struct PlayRecording {
     /// By path, as 16 hexadecimal digits.
     pub prefab_hashes: Json,
     pub end_state_hash: Option<String>,
-    /// What the hash was made of, to name what a replay ends with instead.
-    pub end_state: Option<Json>,
 }
 
 pub fn unreplayable_changes_to_json(changes: &[AtTick<String>]) -> Json {
@@ -215,12 +260,14 @@ fn object(reader: &JsonObjectReader, key: &str) -> Result<Json> {
 }
 
 impl RecordedStart {
-    fn read(reader: &JsonObjectReader) -> Result<Self> {
+    fn read(
+        reader: &JsonObjectReader,
+        read_file: impl FnOnce(&str) -> Result<SceneText>,
+    ) -> Result<Self> {
         let name = |key| -> Result<Option<StringId>> {
             let name: Option<String> = reader.get(key)?;
             Ok(name.and_then(|name| StringId::named(&name)))
         };
-        let scene_path: String = reader.required("scene_path")?;
         let local_players = reader.get_or("start_local_players", 1)?;
         if !(0..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
             let expected = format!("must be 0 to {MAX_PLAYER_SLOTS}");
@@ -240,12 +287,7 @@ impl RecordedStart {
             tick: check_tick(reader, "start_tick", reader.required("start_tick")?)?,
             game_sec: reader.get_or_default("start_game_sec")?,
             scene_ticks: reader.get_or_default("start_scene_ticks")?,
-            scene_path: Some(scene_path).filter(|path| !path.is_empty()),
-            scene: Rc::new(KeptScene {
-                text: object(reader, "start_scene")?.to_canonical_text().into(),
-                instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
-                    .map_err(|error| reader.error("start_instance_edits", error))?,
-            }),
+            scene: SceneAndEdits::read(reader, read_file)?,
             save: reader
                 .find("start_save")
                 .filter(|save| !save.is_null())
@@ -273,9 +315,10 @@ impl PlayRecording {
         let replayed = self.replayed_changes.iter();
         let mut root = json_object! {
             "schema_version": SCHEMA_VERSION,
-            "scene_path": start.scene_path.as_deref().unwrap_or_default(),
-            "start_scene": start.scene.read()?,
-            "start_instance_edits": start.scene.instance_edits.to_json(),
+            "scene_path": start.scene.path.as_deref().unwrap_or_default(),
+            "start_scene_name": &start.scene.name,
+            "start_scene_hash": start.scene.text.hash()?,
+            "start_scene_edits": start.scene.edits.to_json(),
             "start_save": start.save.clone().unwrap_or(Json::Null),
             "start_ui_screens": start.ui_screens.clone(),
             "tuning": start.tuning.clone(),
@@ -294,7 +337,6 @@ impl PlayRecording {
             "tick_count": self.ticks.tick_count(),
             "game_module": self.game.as_deref().unwrap_or_default(),
             "end_state_hash": self.end_state_hash.as_deref().unwrap_or_default(),
-            "end_state": self.end_state.clone().unwrap_or(Json::Null),
             "unreplayable_changes": unreplayable_changes_to_json(&self.unreplayable_changes),
             "replayed_changes": Json::Array(replayed.map(AtTick::to_json).collect()),
             "ticks": self.ticks.to_json(self.tick_sec),
@@ -307,7 +349,10 @@ impl PlayRecording {
         Ok(root)
     }
 
-    pub fn from_json(root: &Json) -> Result<Self> {
+    pub(crate) fn from_json(
+        root: &Json,
+        read_file: impl FnOnce(&str) -> Result<SceneText>,
+    ) -> Result<Self> {
         read_object_allowing_unknown(root, "replay file", |reader| {
             let version: u64 = reader.required("schema_version")?;
             if version != SCHEMA_VERSION {
@@ -330,7 +375,7 @@ impl PlayRecording {
                 None => OtherPlayersLog::default(),
             };
             Ok(Self {
-                start: RecordedStart::read(reader)?,
+                start: RecordedStart::read(reader, read_file)?,
                 ticks,
                 other_players,
                 replayed_changes: reader.array("replayed_changes", AtTick::read)?,
@@ -348,10 +393,6 @@ impl PlayRecording {
                 end_state_hash: reader
                     .get::<String>("end_state_hash")?
                     .filter(|hash| !hash.is_empty()),
-                end_state: reader
-                    .find("end_state")
-                    .filter(|state| state.is_object())
-                    .cloned(),
             })
         })
     }

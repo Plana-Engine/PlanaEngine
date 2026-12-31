@@ -7,11 +7,13 @@ use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_runtime::config::InputRecording;
+use plana_runtime::runtime::{StateDifference, find_state_differences};
 use plana_world::input::actions::ResolvedInputActions;
+use plana_world::scene::edits::SceneEditSet;
 use plana_world::time::{FixedTime, FrameTime};
 use plana_world::tuning_file::find_unsaved_tuning_fields;
 
-use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, uuid, write};
+use crate::arena::{ARENA, CAVE, CRATE, POST, Play, TICK_SEC, at, file, uuid, write};
 
 fn warnings(play: &mut Play, recording: &Json) -> String {
     let started = play.start_replay(recording, Some(0.0)).unwrap();
@@ -38,7 +40,7 @@ fn a_replay_ends_in_the_recorded_state() {
     assert!(hash.starts_with("fnv1a64:"));
     assert_eq!(play.phase(), "idle");
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording["schema_version"].as_i64(), Some(6));
+    assert_eq!(recording["schema_version"].as_i64(), Some(7));
     assert_eq!(recording["tick_count"].as_u64(), Some(150));
     assert_eq!(recording.str_or("end_state_hash", ""), hash);
     assert!(recording["unreplayable_changes"].is_empty());
@@ -77,44 +79,82 @@ fn a_replay_that_ends_differently_names_the_fields() {
     play.walk(0, 60);
     let recording = play.build_replay().unwrap();
     let crate_uuid = uuid(CRATE).to_string();
-    let result_with = |change: &dyn Fn(&mut Json)| {
-        let other = with(&recording, |recording| {
-            recording.set("end_state_hash", "fnv1a64:0");
-            change(recording.entry_object("end_state").entry_object("entities"));
-        });
-        let text = other.to_canonical_text();
-        let mut play = Play::new();
-        play.start_replay(&Json::parse(text.as_bytes()).unwrap(), None)
-            .unwrap();
-        play.watch();
-        assert_eq!(play.matches_recording(), Some(false));
-        play.inspect_replay()["result"].clone()
+    let other_end = with(&recording, |file| file.set("end_state_hash", "fnv1a64:0"));
+    let mut replay = Play::new();
+    replay.start_replay(&other_end, None).unwrap();
+    replay.watch();
+    assert_eq!(replay.matches_recording(), Some(false));
+
+    let (hash, recorded) = play.simulation_state();
+    let (replayed_hash, replayed) = replay.simulation_state();
+    assert_eq!(hash, replayed_hash);
+    assert_eq!(hash, play.simulation_state_hash());
+    let differences_with = |change: &dyn Fn(&mut Json)| {
+        let recorded = with(&recorded, |state| change(state.entry_object("entities")));
+        find_state_differences(&recorded, &replayed, 10)
     };
+    assert_eq!(differences_with(&|_| {}), (0, Vec::new()));
 
-    let same = result_with(&|_| {});
-    assert_eq!(same["different_fields"].as_u64(), Some(0));
-
-    let moved = result_with(&|entities| {
+    let (count, differences) = differences_with(&|entities| {
         let entity = entities.entry_object(&crate_uuid);
         let place = entity.entry_object("components").entry_object("Transform");
         let mut moved = place["position"].elements().to_vec();
         moved[0] = 7.5.into();
         place.set("position", moved);
     });
-    let differences = moved["differences"].elements();
-    assert_eq!(moved["different_fields"].as_u64(), Some(1));
+    let uuid_of = |difference: &StateDifference| difference.entity.clone().unwrap().1;
+    let number = |value: &Option<Json>| value.as_ref().and_then(Json::as_f64).unwrap();
+    assert_eq!(count, 1);
     let first = &differences[0];
-    assert_eq!(first.str_or("uuid", ""), crate_uuid);
-    assert_eq!(first.str_or("field", ""), "Transform.position[0]");
-    assert_eq!(first["recorded"].as_f64(), Some(7.5));
-    assert!((first["replayed"].as_f64().unwrap() - 6.0).abs() < 1.0e-6);
+    assert_eq!(uuid_of(first), crate_uuid);
+    assert_eq!(first.field, "Transform.position[0]");
+    assert_eq!(number(&first.recorded), 7.5);
+    assert!((number(&first.replayed) - 6.0).abs() < 1.0e-6);
 
-    let new = result_with(&|entities| entities.remove(&crate_uuid));
-    assert_eq!(new["different_fields"].as_u64(), Some(1));
-    let first = &new["differences"].elements()[0];
-    assert_eq!(first.str_or("uuid", ""), crate_uuid);
-    assert_eq!(first.str_or("field", "?"), "");
-    assert!(first["recorded"].is_null() && !first["replayed"].is_empty());
+    let (count, new) = differences_with(&|entities| entities.remove(&crate_uuid));
+    assert_eq!(count, 1);
+    assert_eq!(uuid_of(&new[0]), crate_uuid);
+    assert_eq!(new[0].field, "");
+    assert!(new[0].recorded.is_none() && new[0].replayed.is_some());
+}
+
+#[test]
+fn a_replay_file_holds_the_edits_but_not_the_scene() {
+    let mut play = Play::new();
+    play.edit_x(CRATE, 6.0);
+    play.walk(0, 30);
+    let recording = play.build_replay().unwrap();
+    let text = recording.to_canonical_text();
+    assert!(text.contains(&uuid(CRATE).to_string()));
+    assert!(!text.contains(&uuid(POST).to_string()), "{text}");
+
+    let path = play.disk.game().join("scenes/arena.scene.json");
+    let mut scene = Json::parse(&std::fs::read(&path).unwrap()).unwrap();
+    scene.set("scene_name", "Another arena");
+    std::fs::write(&path, scene.to_canonical_text()).unwrap();
+    let hash = play.simulation_state_hash();
+    refused(play.start_replay(&recording, None), "changed since");
+    assert_eq!(play.simulation_state_hash(), hash);
+}
+
+#[test]
+fn a_replay_of_a_scene_made_empty_brings_back_its_entities() {
+    let mut play = Play::new();
+    let lamp = json_object! {
+        "uuid": uuid(77).to_string(), "name": "Lamp", "components": json_object! { "Transform": at(2.0) },
+    };
+    let spawned = json_object! { "uuid": uuid(77).to_string(), "spawned": true, "header": lamp };
+    let edits = json_object! { "entities": vec![spawned] };
+    let edits = SceneEditSet::from_json(&edits).unwrap();
+    play.open_scene_with_edits(None, edits).unwrap();
+    play.set_paused(false);
+    play.walk(0, 10);
+    let recording = play.build_replay().unwrap();
+    let mut other = Play::new();
+    other.start_replay(&recording, None).unwrap();
+    other.watch();
+    assert_eq!(other.matches_recording(), Some(true));
+    assert_eq!(other.count_named("Lamp"), 1);
 }
 
 #[test]
@@ -242,9 +282,9 @@ fn a_replay_changes_the_tuning_again_at_its_tick() {
     let broken = with(&recording, |file| file.set("replayed_changes", "none"));
     refused(play.start_replay(&broken, None), "replayed_changes");
     let broken = with(&recording, |file| {
-        file.set("start_scene", json_object! { "entities": "none" });
+        file.set("start_scene_edits", json_object! { "entities": "none" });
     });
-    refused(play.start_replay(&broken, None), "start_scene");
+    refused(play.start_replay(&broken, None), "start_scene_edits");
     assert_eq!(play.speed(), 5.0);
 }
 
@@ -299,7 +339,7 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
     );
     refused(play.start_replay(&Json::array(), None), "must be an object");
     let broken: [(&str, Option<Json>, &str); 8] = [
-        ("start_scene", None, "start_scene"),
+        ("start_scene_hash", None, "start_scene_hash"),
         ("schema_version", Some(Json::from(99)), "schema_version 99"),
         (
             "fixed_timestep_sec",
@@ -309,9 +349,9 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
         ("start_tick", Some(Json::from(u64::MAX)), "start_tick"),
         ("ticks", Some(Json::array()), "no ticks"),
         ("ticks", Some(parse(r#"[{"count": 0}]"#)), "ticks[0].count"),
-        ("start_instance_edits", None, "start_instance_edits"),
+        ("start_scene_edits", None, "start_scene_edits"),
         (
-            "start_instance_edits",
+            "start_scene_edits",
             Some(edits_of_nothing),
             "is not in the scene",
         ),

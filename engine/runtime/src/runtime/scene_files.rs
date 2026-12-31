@@ -173,7 +173,7 @@ impl Runtime {
     pub(super) fn scene_with_edits(&self, edits: &SceneEditSet) -> Result<EditedScene> {
         Ok(self.put_edits(self.scene_as_last_read()?, edits))
     }
-    fn put_edits(&self, file: SceneFile, edits: &SceneEditSet) -> EditedScene {
+    pub(super) fn put_edits(&self, file: SceneFile, edits: &SceneEditSet) -> EditedScene {
         put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone())
     }
 

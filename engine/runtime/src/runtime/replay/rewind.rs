@@ -165,36 +165,30 @@ impl Runtime {
         let end_tick = recorded.ticks.count_ticks_until(wanted_sec);
         self.world.begin_tuning_replay();
 
-        let mut warnings = Vec::new();
         let keyframe = self.restore_keyframe_before(end_tick);
-        if keyframe.is_none() {
+        let (warnings, scene) = if let Some(from) = &keyframe {
+            (Vec::new(), from.scene.clone())
+        } else {
             let edits = self.scene.edits.clone();
             let text = self.scene.text.clone();
             let restored = self.restore_recorded_start(&recorded);
             self.scene.edits = edits;
             self.scene.text = text;
-            match restored {
-                Ok(problems) => warnings = problems,
-                Err(error) => {
-                    self.rewind = None;
-                    self.go_back_to_live_tunings();
-                    return Err(error);
-                }
-            }
-            if let Some(rewind) = &mut self.rewind {
+            if restored.is_err() {
+                self.rewind = None;
+                self.go_back_to_live_tunings();
+            } else if let Some(rewind) = &mut self.rewind {
                 rewind.scene_generation = self.scene.generation;
             }
-        }
+            restored?
+        };
         let next_tick = keyframe.as_ref().map_or(0, |from| from.recorded_ticks);
         self.run_replay(RunningReplay {
             next_tick,
             next_change: keyframe.as_ref().map_or(0, |from| from.replayed_changes),
             fast_until_tick: end_tick,
             end_tick,
-            rewind: Some(match &keyframe {
-                Some(from) => from.scene.clone(),
-                None => recorded.start.scene.clone(),
-            }),
+            rewind: Some(scene),
             recorded: recorded.clone(),
         });
         Ok(StartedRewind {

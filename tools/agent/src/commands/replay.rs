@@ -18,8 +18,9 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::control(
             "replay_save",
             "Save the input the engine recorded since the scene last started (load, reload or replay; up to an hour) \
-             as a .replay.json file, with the start state (scene with its unsaved changes, tuning) and the current \
-             simulation state hash as the expected end. Use it when the person says something just looked wrong, then \
+             as a .replay.json file, with the start state (unsaved scene changes, tuning) and the current simulation \
+             state hash as the expected end. The scene itself is not in the file: once its files change, also by \
+             saving those changes, the replay is refused. Use it when the person says something just looked wrong, then \
              replay_play it to see it again. 'path' is a logical path ending in .replay.json (default \
              capture/replays/replay_<time>.replay.json)",
             save,
@@ -38,8 +39,7 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::query(
             "replay_inspect",
             "Replay progress and result (phase idle / playing / finished / stopped, tick, matches with expected and \
-             actual state hash; where it does not match, different_fields and the first of them in Differences: \
-             entity, field, recorded and replayed value) and what is being recorded now (start tick, ticks, changes a replay would not repeat)",
+             actual state hash) and what is being recorded now (start tick, ticks, changes a replay would not repeat)",
             inspect,
         ),
         EditorCommand::control(

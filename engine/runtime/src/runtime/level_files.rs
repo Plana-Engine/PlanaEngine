@@ -7,9 +7,10 @@ use log::{error, info};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_core::asset_path::{PrefabPath, SCENE_SUFFIX};
 use plana_core::error::{Error, Result};
+use plana_core::hash::mix_bits;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::scene_files::list_files_of;
+use plana_core::scene_files::{ENTITY_SUFFIX, entity_folder_of};
 use plana_core::uuid::Uuid;
 use plana_world::entity::EntityId;
 use plana_world::scene::edits::SceneEditSet;
@@ -107,7 +108,9 @@ impl Runtime {
     /// Of a scene file and the files of its entities.
     pub(super) fn stamp_scene(&self, scene: &str) -> Option<u64> {
         level_folder_of(scene)?;
-        Some(self.files.stamp_files(&list_files_of(&*self.files, scene)))
+        let entities = entity_folder_of(scene)?;
+        let entities = self.files.stamp_folder(&entities, ENTITY_SUFFIX);
+        Some(mix_bits(self.files.stamp_file(scene) ^ entities))
     }
 
     pub(super) fn stamp_level(&self, scene: u64, forms: &ParkedFiles) -> LevelStamp {
@@ -121,8 +124,15 @@ impl Runtime {
     /// The level file of a scene, if a play can begin from it. In a multiplayer game more of the things are shared than
     /// the file knows.
     pub(super) fn open_level_file(&mut self, scene: &str) -> Option<Rc<LevelFile>> {
-        let begins_alone = !self.simulation.paused && self.multiplayer.is_none();
-        let folder = level_folder_of(scene).filter(|_| begins_alone)?;
+        if self.simulation.paused {
+            return None;
+        }
+        self.open_level_file_unpaused(scene)
+    }
+
+    /// For what lets the game run once the level is loaded, though it may be paused now.
+    fn open_level_file_unpaused(&mut self, scene: &str) -> Option<Rc<LevelFile>> {
+        let folder = level_folder_of(scene).filter(|_| self.multiplayer.is_none())?;
         let forms = self.world.parked_files();
         let of_forms = forms.clone();
         let stamp = || self.stamp_level(self.stamp_scene(scene).unwrap_or(0), &of_forms);
@@ -139,6 +149,14 @@ impl Runtime {
             }
         }
         Some(Rc::new(level))
+    }
+
+    /// The text of a scene as its files have it now. That of a large level is in one file beside them, if it was played.
+    pub(super) fn read_text_to_replay(&mut self, scene: &str) -> Result<SceneText> {
+        match self.open_level_file_unpaused(scene) {
+            Some(level) => Ok(SceneText::InLevel(level)),
+            None => Ok(self.read_scene(scene)?.text),
+        }
     }
 
     /// The units, and far things in place of those that are parked.

@@ -3,7 +3,6 @@
 use std::fmt;
 
 use plana_core::json::Json;
-use plana_core::json_object;
 
 /// One field that two plays ended with differently.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,20 +14,6 @@ pub struct StateDifference {
     /// `None` where the play did not have it; for a whole entity the names of its components.
     pub recorded: Option<Json>,
     pub replayed: Option<Json>,
-}
-
-impl StateDifference {
-    pub(super) fn to_json(&self) -> Json {
-        let value = |value: &Option<Json>| value.clone().unwrap_or(Json::Null);
-        let mut json = json_object! {
-            "field": &*self.field, "recorded": value(&self.recorded), "replayed": value(&self.replayed),
-        };
-        if let Some((name, uuid)) = &self.entity {
-            json.set("entity", name.as_str());
-            json.set("uuid", uuid.as_str());
-        }
-        json
-    }
 }
 
 impl fmt::Display for StateDifference {

@@ -9,7 +9,6 @@ use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::background;
-use plana_core::json::Json;
 use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
@@ -294,15 +293,6 @@ impl Runtime {
 
     pub(super) fn list_level_entities(&self) -> FxHashSet<EntityId> {
         self.divided_level().list_entities(&self.world)
-    }
-
-    /// As `entity_to_json` writes them with all fields.
-    pub(super) fn list_parked_entities(&self) -> Vec<Json> {
-        let parked = self.divided_level().parked();
-        parked
-            .filter_map(ParkedUnit::read)
-            .flat_map(|parked| self.world.parked_to_json(&parked))
-            .collect()
     }
 
     /// For what a game does with the entities of the whole level at once. What was parked is parked again after it.

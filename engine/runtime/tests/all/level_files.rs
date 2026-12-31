@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use plana_core::files::Files as _;
 use plana_core::json_object;
 use plana_core::math::Quat;
 use plana_core::string_id::StringId;
@@ -12,7 +13,7 @@ use plana_runtime::config::InputRecording;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 
-use crate::arena::{Disk, Play, wait_until};
+use crate::arena::{ARENA, Disk, Play, wait_until};
 use crate::streaming::{
     COLUMNS, CRATE, FAST_MPS, OTHER, ROWS, at, block_in_row, boxed, entity, find, frames_for,
     play_town, run, uuid, write_town,
@@ -84,6 +85,27 @@ fn a_play_from_the_file_is_the_same_play() {
         assert_eq!(second.matches_recording(), Some(true));
         assert_eq!(second.simulation_state_hash(), hash);
     }
+}
+
+#[test]
+fn a_replay_begins_from_the_file_unless_the_scene_changed() {
+    let mut play = play_on(disk_with_file(Vec::new()));
+    drive(&mut play);
+    let recording = play.build_replay().unwrap();
+    let mut watcher = play_on(play.disk);
+    watcher.set_paused(true);
+    watcher.frames(1);
+    watcher.start_replay(&recording, Some(0.0)).unwrap();
+    assert!(began_from_file(&watcher));
+    watcher.watch();
+    assert_eq!(watcher.matches_recording(), Some(true));
+
+    let mut scene = watcher.runtime.files().read_json(ARENA).unwrap();
+    scene.set("scene_name", "Another town");
+    let text = scene.to_canonical_text();
+    watcher.runtime.files().write(ARENA, &text).unwrap();
+    let refused = watcher.start_replay(&recording, None).err().unwrap();
+    assert!(refused.message.contains("changed since"), "{refused}");
 }
 
 /// A town that has its file.
