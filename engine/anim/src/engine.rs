@@ -154,14 +154,17 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn sees_small(&self, transform: &Transform, skeleton_size_m: f32) -> bool {
-        // 40 pixels of a 1080-pixel view: a running pose held for one tick is then about 2 pixels off.
-        const SMALL_VIEW_FRACTION: f32 = 40.0 / 1080.0;
+    /// A pose is held for as long as a running character is then about 2 pixels off, in a view 1080 pixels high.
+    fn ticks_per_pose(&self, transform: &Transform, skeleton_size_m: f32) -> u64 {
+        const HELD_ONCE_FRACTION: f32 = 40.0 / 1080.0;
+        const MOST_TICKS: u64 = 8;
         let distance_m = transform.position.distance_to(self.position) as f32;
         let view_height_m = self.view_height_m + distance_m * self.view_height_per_m;
         let Vec3 { x, y, z } = transform.scale;
         let scale = x.abs().max(y.abs()).max(z.abs());
-        skeleton_size_m * scale <= SMALL_VIEW_FRACTION * view_height_m
+        let size_m = skeleton_size_m * scale;
+        let ticks_held = HELD_ONCE_FRACTION * view_height_m / size_m;
+        (ticks_held as u64 + 1).min(MOST_TICKS)
     }
 }
 
@@ -370,6 +373,7 @@ struct Character<'a> {
     /// It is shown, or another entity looks at its pose.
     needs_pose: bool,
     hosts_socket: bool,
+    ticks_per_pose: u64,
     next: Next,
 }
 
@@ -549,6 +553,7 @@ impl<'a> Character<'a> {
             leader: None,
             needs_pose: false,
             hosts_socket: false,
+            ticks_per_pose: 1,
             next: Next::Nothing,
         }
     }
@@ -619,11 +624,16 @@ impl<'a> Character<'a> {
         }
         self.follow_spring_rig(&bound, &tick.spring_tuning);
 
-        self.mesh_run.looks_small = self.transform.is_some_and(|transform| {
-            (tick.viewer.as_ref()).is_some_and(|viewer| viewer.sees_small(transform, bound.size_m))
-        });
+        self.ticks_per_pose = match (&tick.viewer, self.transform) {
+            (Some(viewer), Some(transform)) => viewer.ticks_per_pose(transform, bound.size_m),
+            _ => 1,
+        };
+        self.mesh_run.looks_small = self.ticks_per_pose > 1;
         self.run.only_seen_small =
             self.mesh_run.looks_small && !self.hosts_socket && self.can_wait();
+        if self.run.only_seen_small {
+            self.stop_swinging();
+        }
         self.next = self.plan_pose(tick);
     }
 
@@ -786,10 +796,19 @@ impl<'a> Character<'a> {
         }
     }
 
+    fn stop_swinging(&mut self) {
+        if let Some(run) = self.spring_run.as_mut()
+            && run.simulation.initialized
+        {
+            run.simulation.reset();
+        }
+        self.spring = None;
+    }
+
     fn follow_spring_rig(&mut self, bound: &Arc<BoundSkeleton>, tuning: &SpringBoneTuning) {
-        let Some(run) = self.spring_run.as_mut() else {
+        if self.spring_run.is_none() {
             return;
-        };
+        }
         let springs = bound
             .avatar
             .as_ref()
@@ -797,10 +816,7 @@ impl<'a> Character<'a> {
             .filter(|springs| !springs.springs.is_empty());
         let is_enabled = tuning.enabled && self.spring.is_some_and(|spring| spring.enabled);
         let Some(springs) = springs.filter(|_| is_enabled) else {
-            if run.simulation.initialized {
-                run.simulation.reset();
-            }
-            self.spring = None;
+            self.stop_swinging();
             return;
         };
         let max_joints = tuning.max_joints_per_entity;
@@ -849,7 +865,7 @@ impl<'a> Character<'a> {
         }
         self.run.since_last_pose_sec += delta_sec;
         let turn = u64::from(self.entity.index) + tick.state.steps_executed;
-        if self.run.only_seen_small && !turn.is_multiple_of(2) {
+        if self.run.only_seen_small && !turn.is_multiple_of(self.ticks_per_pose) {
             return Next::Evaluate {
                 posing: Posing::NextTick,
                 since_last_pose_sec: 0.0,
