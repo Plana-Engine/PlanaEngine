@@ -7,7 +7,7 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{PartRole, ShadingModel, toon_flag, vertex_flag};
 use plana_core::math::{Mat3, Mat4, Quat, Vec3, Vec4, WorldPosition, safe_normalize};
 use plana_core::reflect::NamedEnum;
-use plana_rhi::Gpu;
+use plana_rhi::{Gpu, RayTriangles};
 use rustc_hash::FxHashMap;
 
 use crate::assets::GpuAssets;
@@ -416,6 +416,8 @@ pub struct InstanceLists {
 pub struct Instances {
     pub data: Vec<GpuInstanceData>,
     pub particle_meshes: Vec<ParticleMeshes>,
+    /// The parts of `RenderScene::coming_meshes` that are on the graphics card and look the same from any distance.
+    pub coming: Vec<RayTriangles>,
     /// Rays miss copies, so their shadows come from the shadow maps.
     pub has_copies_with_shadows: bool,
     /// Of the drawn level of detail of each instance.
@@ -498,6 +500,17 @@ impl Instances {
             let coming = assets.mesh(source.gpu, source.manager, *path, None, winding, urgency);
             for part in coming.iter().flat_map(|mesh| mesh.parts.iter()) {
                 assets.materials.need(part.material_index, f32::INFINITY);
+                let flags = assets.materials.get(part.material_index).material_flags;
+                let [level] = part.lods() else { continue };
+                if flags & MATERIAL_FLAG_ALPHA_BLEND == 0 {
+                    filler.instances.coming.push(RayTriangles {
+                        first_vertex: part.base_vertex,
+                        vertex_count: level.vertex_count,
+                        first_index: level.first_index,
+                        index_count: level.index_count,
+                        opaque: flags & MATERIAL_FLAG_ALPHA_MASK == 0,
+                    });
+                }
             }
         }
         filler.instances

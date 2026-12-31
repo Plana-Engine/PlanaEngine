@@ -20,6 +20,8 @@ use crate::gpu_types::{
 use crate::instances::{Instances, ParticleMeshes};
 
 const FRAMES_BEFORE_RELEASE: u64 = 60;
+/// Of what is about to come into the picture. A fast graphics card builds this many in about half a millisecond.
+const TRIANGLES_AHEAD_PER_FRAME: u32 = 16 * 1024;
 /// Between two searches for meshes that nothing uses.
 const FRAMES_BETWEEN_SEARCHES: u64 = 16;
 /// In the shaders.
@@ -41,6 +43,14 @@ impl Part {
             index_count: instance.index_count,
             cut_out: instance.flags & INSTANCE_FLAG_ALPHA_MASK != 0,
             deformed: is_deformed(instance),
+        }
+    }
+    fn of_triangles(triangles: &RayTriangles) -> Self {
+        Self {
+            first_index: triangles.first_index,
+            index_count: triangles.index_count,
+            cut_out: !triangles.opaque,
+            deformed: false,
         }
     }
 }
@@ -268,8 +278,31 @@ impl SceneRays {
             }
             first_instance += parts.len();
         }
+        self.prepare(gpu, &instances.coming)?;
         self.scene.place(gpu, &placed);
         self.placed = placed;
+        Ok(())
+    }
+
+    /// A far mesh for many blocks takes the graphics card milliseconds, too long for the frame that first shows it.
+    fn prepare(&mut self, gpu: &Gpu, coming: &[RayTriangles]) -> Result<()> {
+        let mut triangles_left = i64::from(TRIANGLES_AHEAD_PER_FRAME);
+        for triangles in coming.iter().filter(|part| part.index_count > 0) {
+            match self.rigid.entry(Part::of_triangles(triangles)) {
+                Entry::Occupied(known) => {
+                    let known = known.into_mut();
+                    known.last_used_frame = self.frame;
+                    self.scene.make_smaller(gpu, &mut known.mesh)?;
+                }
+                Entry::Vacant(place) if triangles_left > 0 => {
+                    triangles_left -= i64::from(triangles.index_count / 3);
+                    self.has_new_rigid = true;
+                    let motion = RayMeshMotion::Rigid;
+                    place.insert(KnownMesh::new(gpu, vec![*triangles], motion, self.frame)?);
+                }
+                Entry::Vacant(_) => {}
+            }
+        }
         Ok(())
     }
 
