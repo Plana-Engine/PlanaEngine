@@ -3,8 +3,8 @@
 use plana_core::asset_path::UiScreenPath;
 use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::string_id::StringId;
+use plana_input::{InputActions, InputAxes};
 use plana_world::Component;
-use plana_world::input::actions::{InputActions, InputAxes};
 use plana_world::pool::Open;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, System, SystemRef, SystemStage, WhilePaused};

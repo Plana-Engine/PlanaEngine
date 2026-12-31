@@ -1,6 +1,6 @@
 use plana_render::settings::{GiSettings, ScreenReflectionQuality, ScreenReflectionSettings};
 use plana_render_extract::RenderTuning;
-use plana_world::player_settings::{GraphicsQuality, GraphicsSettings, GraphicsSettingsRequest};
+use plana_settings::{GraphicsQuality, GraphicsSettings, GraphicsSettingsRequest};
 use plana_world::system::SystemStage;
 use plana_world::world::World;
 

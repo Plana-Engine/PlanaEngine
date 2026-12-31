@@ -25,6 +25,7 @@ use plana_core::scene_files::{read_scene, scene_of_entity_file};
 use plana_core::string_id::StringId;
 use plana_gameplay::input_names::InputActionNames;
 use plana_gameplay::interaction::{Interactable, InteractionActionNames};
+use plana_input::actions::InputBindingsParams;
 use plana_particles::effect::Effect;
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{Collider, Sensor};
@@ -34,7 +35,6 @@ use plana_ui::components::{Button, ButtonShortcut, InputPrompt, KeyButton, Text}
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
 use plana_world::components::ParticleEffect;
 use plana_world::entity::EntityId;
-use plana_world::input::actions::InputBindingsParams;
 use plana_world::prefab::PrefabTemplate;
 use plana_world::scene::load_scene;
 use plana_world::tuning_file::{check_tuning_file, find_tuning_by_file_path, tuning_file_path};

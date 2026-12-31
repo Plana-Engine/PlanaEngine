@@ -7,8 +7,8 @@ use plana_gameplay::save_game::{LoadGameRequest, SaveGameRequest};
 use plana_gameplay::scene_loading::SceneReadyMessage;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_runtime::config::{HeadlessClock, InputRecording};
+use plana_settings::SoundSettings;
 use plana_world::components::{Name, Transform};
-use plana_world::player_settings::SoundSettings;
 use plana_world::scene::SCHEMA_VERSION;
 
 use crate::arena::{CRATE, Disk, Play, TICK_SEC, at, entity, file, uuid, write};

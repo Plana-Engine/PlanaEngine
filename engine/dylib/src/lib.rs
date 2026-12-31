@@ -9,8 +9,8 @@ macro_rules! crates_of_games {
     };
 }
 crates_of_games! {
-    plana_ai plana_anim plana_asset plana_core plana_gameplay plana_particles plana_physics plana_platform plana_ui
-    plana_water plana_world
+    plana_ai plana_anim plana_asset plana_core plana_gameplay plana_input plana_particles plana_physics plana_platform
+    plana_settings plana_ui plana_water plana_world
 }
 
 pub use plana_gameplay::game::Game;

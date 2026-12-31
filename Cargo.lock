@@ -1125,6 +1125,7 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
+ "plana_input",
  "plana_physics",
  "plana_playtest",
  "plana_render_extract",
@@ -3308,6 +3309,7 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
+ "plana_input",
  "plana_net",
  "plana_particles",
  "plana_physics",
@@ -3452,9 +3454,11 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_gameplay",
+ "plana_input",
  "plana_particles",
  "plana_physics",
  "plana_platform",
+ "plana_settings",
  "plana_ui",
  "plana_water",
  "plana_world",
@@ -3471,6 +3475,7 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
+ "plana_input",
  "plana_particles",
  "plana_physics",
  "plana_pictures",
@@ -3494,7 +3499,19 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_derive",
+ "plana_input",
  "plana_physics",
+ "plana_world",
+]
+
+[[package]]
+name = "plana_input"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_core",
+ "plana_derive",
+ "plana_platform",
  "plana_world",
 ]
 
@@ -3596,7 +3613,7 @@ dependencies = [
  "memory-stats",
  "notify",
  "plana_core",
- "plana_world",
+ "plana_input",
  "process-wrap",
  "raw-window-handle",
  "rayon",
@@ -3668,9 +3685,11 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
+ "plana_input",
  "plana_particles",
  "plana_physics",
  "plana_render",
+ "plana_settings",
  "plana_water",
  "plana_world",
  "rayon",
@@ -3722,6 +3741,7 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
+ "plana_input",
  "plana_net",
  "plana_particles",
  "plana_physics",
@@ -3731,6 +3751,7 @@ dependencies = [
  "plana_render",
  "plana_render_extract",
  "plana_rhi",
+ "plana_settings",
  "plana_ui",
  "plana_water",
  "plana_world",
@@ -3744,6 +3765,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_settings"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_input",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_ui"
 version = "0.1.0"
 dependencies = [
@@ -3751,6 +3781,7 @@ dependencies = [
  "log",
  "parley",
  "plana_core",
+ "plana_input",
  "plana_world",
  "rustc-hash 2.1.5",
  "skrifa",
@@ -3779,7 +3810,6 @@ dependencies = [
  "log",
  "plana_core",
  "plana_derive",
- "plana_platform",
  "rustc-hash 2.1.5",
 ]
 
@@ -4738,10 +4768,12 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
+ "plana_input",
  "plana_physics",
  "plana_playtest",
  "plana_render_extract",
  "plana_runtime",
+ "plana_settings",
  "plana_ui",
  "plana_world",
  "rayon",
@@ -5309,8 +5341,10 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
+ "plana_input",
  "plana_physics",
  "plana_playtest",
+ "plana_settings",
  "plana_world",
 ]
 
@@ -5344,6 +5378,7 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
+ "plana_input",
  "plana_physics",
  "plana_playtest",
  "plana_render",

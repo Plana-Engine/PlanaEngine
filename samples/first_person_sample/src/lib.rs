@@ -9,10 +9,11 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_input::{InputActions, InputAxes};
 use plana_world::entity::EntityRef;
 use plana_world::system::SystemStage;
 use plana_world::world::{Message, SharedBy};
-use plana_world::{Component, InputActions, InputAxes, Reflect};
+use plana_world::{Component, Reflect};
 
 pub struct FirstPersonSample;
 

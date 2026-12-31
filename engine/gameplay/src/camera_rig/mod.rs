@@ -9,13 +9,13 @@ use plana_core::angle::{Degrees, Radians};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{FloatExt, Vec3, WorldPosition, smoothing_blend, yaw_rad_of};
+use plana_input::actions::{InputBindingsParams, InputMouseMode};
 use plana_physics::queries::Physics;
 use plana_world::components::{
     Camera, CameraRuntime, ChildOf, FollowLagRuntime, GAMEPLAY_WRITE, GameplayKey, GlobalTransform,
     Projection, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
-use plana_world::input::actions::{InputBindingsParams, InputMouseMode};
 use plana_world::query::{Query, With};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{ScopeOrder, SystemStage, WhilePaused};

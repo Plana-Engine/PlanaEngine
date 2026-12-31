@@ -5,12 +5,13 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::Players;
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_input::{InputActions, InputAxes};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
 use plana_world::world::Commands;
-use plana_world::{Component, InputActions, InputAxes, Reflect};
+use plana_world::{Component, Reflect};
 
 pub struct ThirdPersonSample;
 

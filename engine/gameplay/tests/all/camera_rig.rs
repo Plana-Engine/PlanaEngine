@@ -6,10 +6,10 @@ use plana_gameplay::camera_rig::{
     CameraAimRequest, FirstPersonCamera, FirstPersonCameraRuntime, FixedAngleCamera,
     ThirdPersonCamera, ThirdPersonCameraRuntime, inspect_camera_rigs, wants_mouse_lock,
 };
+use plana_input::actions::InputBindingsParams;
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_world::components::{Camera, ChildOf, FollowLag, FollowLagRuntime, Projection};
 use plana_world::entity::EntityId;
-use plana_world::input::actions::InputBindingsParams;
 use plana_world::world::TuningOwner;
 
 use crate::{LookingGame, Session};

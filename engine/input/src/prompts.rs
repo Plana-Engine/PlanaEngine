@@ -7,7 +7,7 @@ use plana_core::Reflect;
 use plana_core::asset_path::UiImagePath;
 use plana_core::string_id::StringId;
 
-use crate::input::actions::{InputBindingsParams, InputContextBindings};
+use crate::actions::{InputBindingsParams, InputContextBindings};
 use plana_core::input::{GamepadFamily, InputFrame, KeyCode};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]

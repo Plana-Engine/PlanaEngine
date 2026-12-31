@@ -23,6 +23,7 @@ use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_gameplay::save_game::{
     LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
 };
+use plana_input::{InputActions, InputAxes};
 use plana_physics::character::CharacterMovementRuntime;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
@@ -36,7 +37,7 @@ use plana_world::system::SystemStage::{Gameplay, Input};
 use plana_world::time::FixedTime;
 use plana_world::world::Commands;
 use plana_world::world::params::{Messages, Res, ResMut, Sender};
-use plana_world::{Component, InputActions, InputAxes, Reflect, Resource};
+use plana_world::{Component, Reflect, Resource};
 use tempfile::TempDir;
 
 use crate::arena::{cook_model, engine_content, write};

@@ -2,8 +2,8 @@ use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::input_names::InputActionNames;
-use plana_world::input::actions::InputBindingsParams;
-use plana_world::{InputActions, InputAxes};
+use plana_input::actions::InputBindingsParams;
+use plana_input::{InputActions, InputAxes};
 
 use crate::Session;
 

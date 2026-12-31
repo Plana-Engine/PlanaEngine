@@ -3,7 +3,7 @@
 
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{Actions, UiActions, UiOption};
-use plana_world::player_settings::{GraphicsQuality, GraphicsSettings, GraphicsSettingsRequest};
+use plana_settings::{GraphicsQuality, GraphicsSettings, GraphicsSettingsRequest};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, ResMut, Sender};

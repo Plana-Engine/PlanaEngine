@@ -41,8 +41,8 @@ pub use render_tuning::RenderTuning;
 pub use toon::Toon;
 pub use viewer_camera::{FlightInput, FlightKeys, ViewerCamera};
 
+use plana_settings::{GraphicsSettings, GraphicsSettingsRequest};
 use plana_world::components::RENDER_EXTRACT_WRITE;
-use plana_world::player_settings::{GraphicsSettings, GraphicsSettingsRequest};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::world::params::{ResMut, Taker};
