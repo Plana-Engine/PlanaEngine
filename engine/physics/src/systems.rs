@@ -248,6 +248,7 @@ fn sync_from_world<'w>(
     }
     physics.warn_of_second_shapes(second_shapes);
     prepare_breakables(&mut physics, &changed, &breakables, &transforms);
+    physics.far.let_go_of_leaving();
 }
 
 pub(crate) fn has_body(collider: &Collider, body: Option<&RigidBody>) -> bool {

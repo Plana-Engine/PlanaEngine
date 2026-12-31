@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_world::SystemParam;
 use plana_world::entity::EntityId;
 use plana_world::world::params::Res;
@@ -16,6 +17,7 @@ use rapier3d_f64::prelude::{
 
 use crate::components::BodyMotionKind;
 use crate::convert::{point, pose, position_of, vector};
+use crate::far_bodies::StandingFar;
 use crate::layers::{LayerMask, Layers};
 use crate::physics_world::PhysicsWorld;
 use crate::shapes::append_triangles;
@@ -158,14 +160,25 @@ pub struct OverlapHit {
     pub is_sensor: bool,
 }
 
+pub(crate) type PlacedShape = (SharedShape, Pose);
+
 /// The shapes of everything that stands still. Their triangles can be made on another thread.
 pub struct StandingShapes {
     /// What the triangles count from.
     pub origin: WorldPosition,
     /// In the order of the ids of their entities, which is the same in every run.
-    shapes: Vec<(SharedShape, Pose)>,
+    shapes: Vec<(Uuid, PlacedShape)>,
+    far: StandingFar,
 }
 impl StandingShapes {
+    /// Also those of what is out of the world, which can take a while.
+    #[must_use]
+    pub fn with_far(mut self) -> Self {
+        self.shapes
+            .extend(std::mem::take(&mut self.far).list_shapes());
+        self.shapes.sort_by_key(|(entity, _)| *entity);
+        self
+    }
     pub fn triangles(&self) -> Vec<[Vec3; 3]> {
         self.list_triangles(self.shapes.iter())
     }
@@ -175,11 +188,11 @@ impl StandingShapes {
     }
     fn list_triangles<'a>(
         &self,
-        shapes: impl Iterator<Item = &'a (SharedShape, Pose)>,
+        shapes: impl Iterator<Item = &'a (Uuid, PlacedShape)>,
     ) -> Vec<[Vec3; 3]> {
         let origin = point(self.origin);
         let mut triangles = Vec::new();
-        for (shape, place) in shapes {
+        for (_, (shape, place)) in shapes {
             append_triangles(shape, place, origin, &mut triangles);
         }
         triangles
@@ -196,7 +209,7 @@ impl StandingShapes {
         let origin = point(self.origin);
         let index_of = |value: f64| (value / f64::from(size_m)).floor() as i32;
         let mut squares: BTreeMap<_, Vec<usize>> = BTreeMap::new();
-        for (index, (shape, place)) in self.shapes.iter().enumerate() {
+        for (index, (_, (shape, place))) in self.shapes.iter().enumerate() {
             let bounds = shape.compute_aabb(place);
             let border = Vector::splat(border_m.into());
             let (low, high) = (bounds.mins - origin - border, bounds.maxs - origin + border);
@@ -287,7 +300,9 @@ impl<'w> Physics<'w> {
         };
         let entity = Tag::of(collider).entity;
         filter.motions.0 & motion.0 != 0
-            && (self.entities.is_alive(entity) || !std::ptr::eq(world, &*self.physics))
+            && (self.entities.is_alive(entity)
+                || (!std::ptr::eq(world, &raw const *self.physics)
+                    && self.entities.uuid_with_parked(entity).is_some()))
             && !filter.ignore.contains(&entity)
     }
 
@@ -594,7 +609,6 @@ impl<'w> Physics<'w> {
             shapes.push((self.entities.expect_uuid(Tag::of(collider).entity), shape));
         }
         shapes.sort_by_key(|(entity, _)| *entity);
-        let shapes = shapes.into_iter().map(|(_, shape)| shape).collect();
         let of_shapes = || {
             let (low, high) = middle?;
             let grid = NAVIGATION_ORIGIN_GRID_M;
@@ -603,6 +617,20 @@ impl<'w> Physics<'w> {
         StandingShapes {
             origin: origin.or_else(of_shapes).unwrap_or_default(),
             shapes,
+            far: StandingFar::default(),
+        }
+    }
+    /// With what is out of the world so near to these places, once `with_far` made it.
+    pub fn collect_standing_shapes_around(
+        &self,
+        origin: Option<WorldPosition>,
+        places: &[WorldPosition],
+        reach_m: f64,
+    ) -> StandingShapes {
+        let places: Vec<_> = places.iter().map(|&place| point(place)).collect();
+        StandingShapes {
+            far: self.physics.standing_far(&places, reach_m),
+            ..self.collect_standing_shapes(origin)
         }
     }
 }

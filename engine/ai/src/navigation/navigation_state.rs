@@ -99,7 +99,7 @@ const AREA_DELAY_SEC: f32 = 1.0;
 /// The mesh follows whenever the area has moved so far.
 const AREA_STEP_M: f64 = 16.0;
 
-/// Where a very large level has a mesh: only so near to some places. All ground there has to be in the world.
+/// Where a very large level has a mesh: only so near to some places.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NavigationArea {
     pub around: Vec<WorldPosition>,
@@ -170,6 +170,9 @@ impl NavigationState {
     /// Whether the mesh is only where the game is played.
     pub(crate) fn has_area(&self) -> bool {
         self.area.is_some()
+    }
+    pub(crate) fn area(&self) -> Option<&NavigationArea> {
+        self.area.as_ref()
     }
     /// Whether the scene was looked at, also when nothing in it is walkable.
     pub fn is_built(&self) -> bool {

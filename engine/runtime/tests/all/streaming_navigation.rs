@@ -16,24 +16,30 @@ const SPEED_MPS: f64 = 12.0;
 
 /// The courier starts beside the hero and has to go `distance_m` through the town.
 fn play_errand(distance_m: f64) -> Play {
+    play_errand_between((0.0, 20.0), (0.0, -distance_m), Vec::new())
+}
+
+/// Between places on the ground.
+fn play_errand_between(from: (f64, f64), to: (f64, f64), mut others: Vec<Json>) -> Play {
     let courier = json_object! {
-        "Transform": at(0.0, 0.9, 20.0),
+        "Transform": at(from.0, 0.9, from.1),
+        "Mesh": json_object! { "mesh_asset_path": "engine://primitives/capsule" },
         "CharacterMovement": Json::object(),
         "CharacterMoveInput": Json::object(),
         "NavigationAgent": Json::object(),
         "Courier": json_object! {
-            "to_m": Json::from(vec![Json::from(0.0), Json::from(0.0), Json::from(-distance_m)]),
+            "to_m": Json::from(vec![Json::from(to.0), Json::from(0.0), Json::from(to.1)]),
             "speed_mps": SPEED_MPS,
         },
     };
-    let others = vec![
+    others.extend([
         entity(uuid(OTHER, 1), "Courier", courier),
         entity(
             uuid(OTHER, 2),
             "Ways",
             json_object! { "NavigationSurface": Json::object() },
         ),
-    ];
+    ]);
     let disk = Disk::new();
     write_town(&disk, ROWS, others);
     let mut play = Play::on(disk, |config| {
@@ -81,6 +87,38 @@ fn a_courier_walks_on_through_cells_that_were_not_there_when_they_set_out() {
     assert!((position.z + 600.0).abs() < 4.0, "{passed_m:?}");
     // What is behind the hero went with its cells.
     assert!(mesh_size(&play) < at_start * 5 / 2);
+}
+
+#[test]
+fn someone_far_away_walks_on_around_a_wall_that_is_out_of_the_world() {
+    let wall = uuid(OTHER, 3);
+    let half = Json::from([0.5, 2.0, 14.0].map(Json::from).to_vec());
+    let components = json_object! {
+        "Transform": at(-12.0, 2.0, -400.0), "Collider": json_object! { "half_extents_m": half },
+    };
+    let others = vec![entity(wall, "Wall", components)];
+    // The hero stands still, at 0 m.
+    let mut play = play_errand_between((40.0, -400.0), (-50.0, -400.0), others);
+    play.frames(3);
+    assert!(play.world.entities().is_parked(wall));
+    let (_, agent) = courier(&play);
+    let goes_around = |corner: &WorldPosition| (corner.z + 400.0).abs() > 14.0;
+    assert!(agent.corners.iter().any(goes_around), "{:?}", agent.corners);
+
+    let mut heights_m = Vec::new();
+    for _ in 0..12 {
+        play.frames(60);
+        heights_m.push(courier(&play).0.y);
+    }
+    let (position, agent) = courier(&play);
+    assert_eq!(agent.status, NavigationAgentStatus::Arrived, "{position:?}");
+    let stays_on_ground = |height: &f64| height.abs() < 0.5;
+    assert!(heights_m.iter().all(stays_on_ground), "{heights_m:?}");
+
+    let recording = play.build_replay().unwrap();
+    play.start_replay(&recording, Some(0.0)).unwrap();
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
 }
 
 #[test]

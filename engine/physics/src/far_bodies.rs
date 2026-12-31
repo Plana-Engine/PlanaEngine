@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use plana_core::background;
 use plana_core::math::DVec3;
+use plana_core::uuid::Uuid;
 use plana_world::components::{Mesh, Transform};
 use plana_world::entity::EntityId;
 use plana_world::pool::Component;
@@ -19,6 +20,7 @@ use crate::breakable::BreakableRuntime;
 use crate::breakable_step::BreakableParts;
 use crate::components::{Collider, LockedAxes, RigidBody, Sensor};
 use crate::physics_world::PhysicsWorld;
+use crate::queries::PlacedShape;
 use crate::shapes::ColliderShape;
 use crate::systems::{has_body, read_wanted};
 use crate::tag::Tag;
@@ -39,6 +41,7 @@ struct Made {
     world: PhysicsWorld,
     /// Those that a change on disk can make outdated.
     of_meshes: Vec<ColliderShape>,
+    standing: Vec<(Uuid, PlacedShape)>,
 }
 
 #[derive(Default)]
@@ -55,11 +58,30 @@ struct FarPart {
     making: Arc<Making>,
 }
 
+/// Parts that another thread can make, as they are now.
+#[derive(Default)]
+pub(crate) struct StandingFar {
+    parts: Vec<(PhysicsWorld, FarPart)>,
+}
+impl StandingFar {
+    /// Waits for a thread that is at it already.
+    pub fn list_shapes(self) -> Vec<(Uuid, PlacedShape)> {
+        let mut shapes = Vec::new();
+        for (world, FarPart { read, making, .. }) in self.parts {
+            let made = making.made.get_or_init(|| make(world, &read));
+            shapes.extend_from_slice(&made.standing);
+        }
+        shapes
+    }
+}
+
 /// Copied into each snapshot.
 #[derive(Clone, Default)]
 pub(crate) struct FarBodies {
     tree: Arc<Bvh>,
     parts: Arc<BTreeMap<u32, FarPart>>,
+    /// Those that are back in the world, until their bodies are too.
+    leaving: Vec<u32>,
 }
 
 fn by_entity<T: Component>(parked: &ParkedEntities) -> BTreeMap<EntityId, &T> {
@@ -72,6 +94,7 @@ fn make(mut world: PhysicsWorld, read: &ReadParked) -> Made {
         return Made {
             world,
             of_meshes: Vec::new(),
+            standing: Vec::new(),
         };
     };
     let transforms = by_entity::<Transform>(&parked);
@@ -113,7 +136,17 @@ fn make(mut world: PhysicsWorld, read: &ReadParked) -> Made {
     let bodies = world.simulation.bodies.values();
     let of_meshes = bodies.filter(|body| body.shape.has_meshes());
     let of_meshes = of_meshes.map(|body| body.shape.clone()).collect();
-    Made { world, of_meshes }
+    let uuids: BTreeMap<_, _> = parked.with_uuids().iter().copied().collect();
+    let standing = world.standing_colliders().map(|collider| {
+        let shape = (collider.shared_shape().clone(), *collider.position());
+        (uuids[&Tag::of(collider).entity], shape)
+    });
+    let standing = standing.collect();
+    Made {
+        world,
+        of_meshes,
+        standing,
+    }
 }
 
 impl FarBodies {
@@ -133,6 +166,14 @@ impl FarBodies {
             let made = part.making.made.get();
             made.is_some_and(|made| made.of_meshes.iter().any(ColliderShape::is_outdated))
         });
+    }
+
+    /// The bodies of what came back are there now.
+    pub fn let_go_of_leaving(&mut self) {
+        for part in std::mem::take(&mut self.leaving) {
+            Arc::make_mut(&mut self.parts).remove(&part);
+            Arc::make_mut(&mut self.tree).remove(part);
+        }
     }
 
     fn list(&self, may_be_in: impl Fn(&Aabb) -> bool) -> impl Iterator<Item = u32> {
@@ -169,6 +210,7 @@ impl PhysicsWorld {
         let bounds = Aabb::new(low, high).loosened(MARGIN_M);
         let known = Arc::make_mut(&mut self.far.parts);
         let making = Arc::default();
+        self.far.leaving.retain(|&leaving| leaving != part);
         known.insert(
             part,
             FarPart {
@@ -180,7 +222,7 @@ impl PhysicsWorld {
         Arc::make_mut(&mut self.far.tree).insert(bounds, part);
     }
     pub fn has_far_part(&self, part: u32) -> bool {
-        self.far.parts.contains_key(&part)
+        self.far.parts.contains_key(&part) && !self.far.leaving.contains(&part)
     }
     /// For the same values from another place.
     pub fn read_far_part_from(&mut self, part: u32, read: ReadParked) {
@@ -188,10 +230,10 @@ impl PhysicsWorld {
             part.read = read;
         }
     }
+    /// For what is back in the world. Queries go on to meet it here until the next tick of the physics has its bodies.
     pub fn remove_far_part(&mut self, part: u32) {
         if self.has_far_part(part) {
-            Arc::make_mut(&mut self.far.parts).remove(&part);
-            Arc::make_mut(&mut self.far.tree).remove(part);
+            self.far.leaving.push(part);
         }
     }
 
@@ -219,6 +261,24 @@ impl PhysicsWorld {
             background::spawn("physics.make_far_bodies", move || {
                 part.making.made.get_or_init(|| make(world, &part.read));
             });
+        }
+    }
+
+    /// The parts with something so near to these places, seen from above.
+    pub(crate) fn standing_far(&self, around: &[Vector], reach_m: Real) -> StandingFar {
+        let is_near = |part: &&FarPart| {
+            around.iter().any(|place| {
+                let nearest = place.clamp(part.bounds.mins, part.bounds.maxs) - *place;
+                nearest.x.hypot(nearest.z) <= reach_m
+            })
+        };
+        let near = self.far.parts.values().filter(is_near);
+        let parts = near.map(|part| {
+            part.making.is_begun.store(true, Ordering::Relaxed);
+            (self.new_beside(), part.clone())
+        });
+        StandingFar {
+            parts: parts.collect(),
         }
     }
 

@@ -55,19 +55,25 @@ const STILL: Reach = Reach {
     out_m: 288.0,
 };
 pub(crate) const STILL_IN_M: f64 = STILL.in_at_once_m;
-/// Less than `STILL`, so that whatever moves has the ground around it.
-const MOVING: Reach = Reach {
-    in_at_once_m: 192.0,
-    in_m: 192.0,
-    out_m: 224.0,
-};
-/// What moves outside of these keeps the cells this near to it.
+/// What moves goes once its longest side is as small as this many pixels of a picture 1080 pixels high.
+const LEAST_SEEN_PX: f64 = 4.0;
+/// Of 1 m, 1 m away, in that picture with a view of 60 degrees.
+const PX_AT_1_M: f64 = 935.0;
+/// So near, even the smallest is there.
+const LEAST_OUT_M: f64 = 224.0;
+/// It comes back this much nearer.
+const IN_PER_OUT: f64 = 6.0 / 7.0;
+/// What moves keeps the cells this near to it.
 const GROUND_REACH_M: f64 = 32.0;
+/// The files of the cells this near to it begin to load.
+const GROUND_LOAD_M: f64 = 96.0;
 /// The files of a unit begin to load here, and are given back past the second distance.
 const LOAD_M: f64 = 384.0;
 const UNLOAD_M: f64 = 448.0;
-/// NPCs find their way this near. All that touches the ground there is in the world.
-const NAVIGATION_REACH_M: f64 = STILL.in_at_once_m - 16.0;
+/// What moves can begin farther away: its files have this way to load.
+const LOAD_AHEAD_M: f64 = LOAD_M - STILL.in_m;
+/// NPCs find their way this near, a little farther than one of the size of a man is in the world.
+const NAVIGATION_REACH_M: f64 = 448.0;
 const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 /// A still thing that the game carried away leaves its cell.
 const CARRIED_AWAY_M: f64 = 1.0;
@@ -118,8 +124,23 @@ struct Unit {
 }
 
 impl Unit {
-    fn reach(&self) -> &'static Reach {
-        if self.moves { &MOVING } else { &STILL }
+    fn reach(&self) -> Reach {
+        if !self.moves {
+            return STILL;
+        }
+        let longest_m = (self.bounds.max - self.bounds.min).max_element();
+        let out_m = (longest_m * PX_AT_1_M / LEAST_SEEN_PX).max(LEAST_OUT_M);
+        let in_m = out_m * IN_PER_OUT;
+        Reach {
+            in_at_once_m: in_m,
+            in_m,
+            out_m,
+        }
+    }
+    /// Its files begin to load here, and are given back past the second distance.
+    fn loads_at_m(&self) -> (f64, f64) {
+        let load_m = (self.reach().in_m + LOAD_AHEAD_M).max(LOAD_M);
+        (load_m, load_m + UNLOAD_M - LOAD_M)
     }
     fn bounds_now(&self, world: &World) -> Bounds {
         let mover = self
@@ -206,6 +227,16 @@ fn list_controlled(world: &World) -> Vec<Uuid> {
     });
     players
         .filter_map(|(_, player)| Some(player.controlled.as_ref()?.id))
+        .collect()
+}
+
+/// Where everything is that moves by itself.
+fn find_movers(world: &World) -> Vec<DVec3> {
+    let characters = world.query::<(EntityId, &CharacterMovement)>();
+    let characters = characters.iter().map(|(entity, _)| entity);
+    let movers = world.list_movers().into_iter().chain(characters);
+    movers
+        .filter_map(|entity| place_of(world, entity))
         .collect()
 }
 
@@ -319,25 +350,50 @@ impl DividedLevel {
         } else {
             Vec::new()
         };
-        let need = |unit: &Unit| {
-            let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
-            let reach = unit.reach();
-            let is_in = if play_began {
-                unit.parked.is_none() || distance_m < reach.in_m
+        let is_in = |unit: &Unit, distance_m: f64| {
+            if play_began {
+                unit.parked.is_none() || distance_m < unit.reach().in_m
             } else {
-                distance_m <= reach.out_m || viewers.is_empty()
+                distance_m <= unit.reach().out_m || viewers.is_empty()
+            }
+        };
+        let mut movers = if play_began {
+            find_movers(world)
+        } else {
+            Vec::new()
+        };
+        let mut coming = Vec::new();
+        for unit in self.units.iter().filter(|unit| unit.moves) {
+            let Some(place) = unit.things.first().map(|thing| thing.place) else {
+                continue;
             };
-            if is_in {
+            let distance_m = nearest_m(&unit.bounds, &viewers);
+            if (unit.parked.is_some() || !play_began) && is_in(unit, distance_m) {
+                movers.push(place);
+            } else if unit.parked.is_some() && distance_m < unit.loads_at_m().0 {
+                coming.push(place);
+            }
+        }
+        let ground = self.find_ground_under(&movers, GROUND_REACH_M);
+        coming.append(&mut movers);
+        let next_ground = self.find_ground_under(&coming, GROUND_LOAD_M);
+        let need = |(index, unit): (usize, &Unit)| {
+            let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
+            let (load_m, unload_m) = unit.loads_at_m();
+            if is_in(unit, distance_m) || ground.contains(&index) {
                 UnitNeed::Now(unit.needs.clone())
-            } else if distance_m < LOAD_M || nearest_m(&unit.bounds, &starts) < STILL.in_m {
+            } else if distance_m < load_m
+                || next_ground.contains(&index)
+                || nearest_m(&unit.bounds, &starts) < STILL.in_m
+            {
                 UnitNeed::Soon(unit.needs.clone())
-            } else if distance_m < UNLOAD_M {
+            } else if distance_m < unload_m {
                 UnitNeed::Kept
             } else {
                 UnitNeed::None
             }
         };
-        self.units.iter().map(need).collect()
+        self.units.iter().enumerate().map(need).collect()
     }
 
     /// Takes out of the world whatever comes and goes.
@@ -413,9 +469,10 @@ impl DividedLevel {
                 continue;
             }
             let distance_m = nearest_m(&unit.bounds_now(world), viewers);
-            if unit.parked.is_some() && distance_m < MOVING.in_m {
+            let reach = unit.reach();
+            if unit.parked.is_some() && distance_m < reach.in_m {
                 change.back.extend(self.bring_in(world, index));
-            } else if unit.parked.is_none() && distance_m > MOVING.out_m {
+            } else if unit.parked.is_none() && distance_m > reach.out_m {
                 far.push(index);
             }
         }
@@ -455,15 +512,22 @@ impl DividedLevel {
 
     /// The still units near whatever moves, so that nothing falls out of the level.
     fn find_units_under_movers(&self, world: &World) -> FxHashSet<usize> {
-        let characters = world.query::<(EntityId, &CharacterMovement)>();
-        let characters = characters.iter().map(|(entity, _)| entity);
-        let movers = world.list_movers().into_iter().chain(characters);
+        self.find_ground_under(&find_movers(world), GROUND_REACH_M)
+    }
+
+    /// The still units so near to one of the places.
+    fn find_ground_under(&self, places: &[DVec3], reach_m: f64) -> FxHashSet<usize> {
         let mut found = FxHashSet::default();
-        for place in movers.filter_map(|entity| place_of(world, entity)) {
-            let square = (square_of(place.x), square_of(place.z));
-            for &index in self.ground.get(&square).into_iter().flatten() {
-                if level_distance_m(&self.units[index].bounds, place) <= GROUND_REACH_M {
-                    found.insert(index);
+        // `map_ground` has the first of it.
+        let more_m = reach_m - GROUND_REACH_M;
+        for place in places {
+            for x in square_of(place.x - more_m)..=square_of(place.x + more_m) {
+                for z in square_of(place.z - more_m)..=square_of(place.z + more_m) {
+                    for &index in self.ground.get(&(x, z)).into_iter().flatten() {
+                        if level_distance_m(&self.units[index].bounds, *place) <= reach_m {
+                            found.insert(index);
+                        }
+                    }
                 }
             }
         }
@@ -488,7 +552,7 @@ impl DividedLevel {
             }
             let alone = |thing: &&Thing| Unit {
                 things: Rc::new(vec![**thing]),
-                bounds: Bounds::around(thing.place, 1.0),
+                bounds: Bounds::around(thing.place, 0.5),
                 moves: true,
                 needs: Rc::default(),
                 parked: None,
@@ -856,7 +920,12 @@ impl Divider {
             let Some(place) = place_of(world, root) else {
                 continue;
             };
-            let bounds = measure.measure(world, place, members);
+            // How long it stays goes by its size, so its light does not count.
+            let bounds = if moves {
+                measure.measure_solid(world, place, members)
+            } else {
+                measure.measure(world, place, members)
+            };
             let needs = self.needs.remove(&root).unwrap_or_default();
             let thing = Thing { root, place };
             let size = bounds.max - bounds.min;
