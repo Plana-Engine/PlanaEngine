@@ -9,12 +9,12 @@ use std::path::Path;
 use plana_asset::builtin_primitives::{PrimitiveVertex, build_builtin_mesh};
 use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
 use plana_asset::mesh::Mesh;
-use plana_asset::uv_stretch::meters_per_uv;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::read_file;
 use rayon::prelude::*;
 
+use crate::before_simplified::face_of;
 use crate::files::{
     cooked_path_of, load_manifest, manifest_asset_entry, manifest_path_in, update_manifest,
     write_cooked_file,
@@ -109,6 +109,63 @@ impl Placer {
     }
 }
 
+/// What is left of a part of a mesh.
+struct Simplified {
+    indices: Vec<u32>,
+    /// A corner takes the direction of its triangle where its own normal is of another side, which has collapsed.
+    turns_normals: bool,
+}
+
+/// Whether the light falls on it as on the side of a triangle that faces there.
+fn is_lit_as(normal: Vec3, face: Vec3) -> bool {
+    const COS_60_DEG: f32 = 0.5;
+    normal.dot(face) > COS_60_DEG
+}
+
+/// Not so for leaves, which are lit like the round crown that they are of.
+fn is_lit_by_faces(mesh: &Mesh, submesh: &SubmeshRecord) -> bool {
+    let finest = submesh.lods[0];
+    let first = finest.first_index as usize;
+    let indices = &mesh.indices[first..first + finest.index_count as usize];
+    let triangles = indices.as_chunks::<3>().0;
+    let fits = triangles.iter().filter(|corners| {
+        let corners = corners.map(|index| &mesh.vertices[(submesh.base_vertex + index) as usize]);
+        let face = face_of(corners.map(|corner| corner.position.into()));
+        corners
+            .iter()
+            .all(|corner| is_lit_as(corner.normal.direction(), face))
+    });
+    10 * fits.count() >= 9 * triangles.len()
+}
+
+/// How much of a surface one unit of the texture coordinates covers, on most of it. 0 without a texture.
+fn usual_uv_size_m(indices: &[u32], vertices: &[RawVertex]) -> f32 {
+    let of_triangle = |corners: &[u32; 3]| {
+        let [a, b, c] = corners.map(|index| &vertices[index as usize]);
+        let area = {
+            let [a, b, c] = [a, b, c].map(|corner| Vec3::from(corner.position));
+            (b - a).cross(c - a).length()
+        };
+        let [a, b, c] = [a, b, c].map(|corner| Vec2::from(corner.uv0));
+        let uv_area = (b - a).perp_dot(c - a).abs();
+        // The sides of a hole often have no picture of their own.
+        (area > 0.0 && uv_area > 1e-6 * area).then(|| ((area / uv_area).sqrt(), area))
+    };
+    let mut sizes: Vec<_> = indices
+        .as_chunks()
+        .0
+        .iter()
+        .filter_map(of_triangle)
+        .collect();
+    sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut left = 0.5 * sizes.iter().map(|(_, area)| area).sum::<f32>();
+    let middle = sizes.iter().find(|(_, area)| {
+        left -= area;
+        left <= 0.0
+    });
+    middle.map_or(0.0, |(size, _)| *size)
+}
+
 /// The triangles of a part of a mesh, as few as `allowed_m` allows, for each thing alone: together a thin layer in front
 /// of a wall would sink into it. Both lengths are in units of the mesh.
 fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<u32>> {
@@ -118,8 +175,10 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
         return Ok(Vec::new());
     }
     let level = choose_level(submesh, 0.5 * allowed_m);
-    let first = level.first_index as usize;
-    let indices = &mesh.indices[first..first + level.index_count as usize];
+    let [indices, finest] = [level, submesh.lods[0]].map(|level| {
+        let first = level.first_index as usize;
+        &mesh.indices[first..first + level.index_count as usize]
+    });
     if level.index_count < LEAST_INDICES_TO_SIMPLIFY {
         return Ok(indices.to_vec());
     }
@@ -138,13 +197,8 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
     let as_it_is = Placer::new(Mat4::IDENTITY);
     let vertices = vertices.iter().map(|it| as_it_is.vertex(it, Vec2::ONE));
     let vertices: Vec<_> = vertices.collect();
-    let corner = |index: u32| {
-        let vertex = &vertices[index as usize];
-        (vertex.position.into(), vertex.uv0.into())
-    };
-    let triangles = indices.as_chunks::<3>().0.iter();
-    let uv_size_m = meters_per_uv(triangles.map(|corners| corners.map(corner))).unwrap_or(0.0);
-    let fewer = simplify_to_error(indices, &vertices, &colors, left_m, uv_size_m)?;
+    let uv_size_m = usual_uv_size_m(finest, &vertices);
+    let fewer = simplify_to_error(indices, finest, &vertices, &colors, left_m, uv_size_m)?;
     // Many loose pieces, like leaves, either stay or vanish all together. Then only the rough shape is kept.
     let most = usize::max(12, (0.5 * size_m / allowed_m).powi(2) as usize);
     if fewer.is_empty() || fewer.len() > 3 * most {
@@ -162,15 +216,21 @@ struct Surface {
 }
 
 impl Surface {
-    /// `indices` count from the first vertex of the submesh.
-    fn add(&mut self, mesh: &Mesh, submesh: &SubmeshRecord, indices: &[u32], part: &FarPart) {
+    /// The indices count from the first vertex of the submesh.
+    fn add(&mut self, mesh: &Mesh, submesh: &SubmeshRecord, left: &Simplified, part: &FarPart) {
         let placer = Placer::new(part.to_far_mesh);
         let flags = mesh.header.vertex_flags;
         let mut place_of = HashMap::new();
-        let mut take = |corner: u32| {
-            *place_of.entry(corner).or_insert_with(|| {
+        let vertex_of = |corner: u32| &mesh.vertices[(submesh.base_vertex + corner) as usize];
+        let mut take = |corner: u32, face: Option<Vec3>| {
+            let key = (corner, face.map(|face| face.to_array().map(f32::to_bits)));
+            *place_of.entry(key).or_insert_with(|| {
                 let index = (submesh.base_vertex + corner) as usize;
-                let vertex = placer.vertex(&mesh.vertices[index], part.uv_scale);
+                let mut vertex = placer.vertex(&mesh.vertices[index], part.uv_scale);
+                if let Some(face) = face {
+                    let normal = placer.normals * face;
+                    vertex.normal = normal.normalize_or(Vec3::Y).to_array();
+                }
                 let own = mesh.extra_vertices.get(index);
                 let has = |flag| own.filter(|_| flags & flag != 0);
                 let color = has(vertex_flag::HAS_COLOR0).map_or(Vec4::ONE, |own| {
@@ -188,13 +248,23 @@ impl Surface {
                 self.vertices.len() as u32 - 1
             })
         };
-        for &[a, b, c] in indices.as_chunks::<3>().0 {
+        for &[a, b, c] in left.indices.as_chunks::<3>().0 {
+            let face = face_of([a, b, c].map(|corner| vertex_of(corner).position.into()));
+            if face == Vec3::ZERO {
+                continue;
+            }
+            let turned = |corner: u32| {
+                let normal = vertex_of(corner).normal.direction();
+                let is_wrong = left.turns_normals && !is_lit_as(normal, face);
+                is_wrong.then_some(face)
+            };
             let corners = if placer.is_mirrored {
                 [a, c, b]
             } else {
                 [a, b, c]
             };
-            self.indices.extend(corners.map(&mut take));
+            self.indices
+                .extend(corners.map(|corner| take(corner, turned(corner))));
         }
     }
 }
@@ -205,7 +275,7 @@ fn gather_surfaces<'a>(
 ) -> Result<BTreeMap<&'a str, Surface>> {
     let mut surfaces: BTreeMap<&str, Surface> = BTreeMap::new();
     // The same thing often stands in many places.
-    let mut simplified: HashMap<(u32, usize, u32), Vec<u32>> = HashMap::new();
+    let mut simplified: HashMap<(u32, usize, u32), Simplified> = HashMap::new();
     for part in &description.parts {
         let Some(mesh) = meshes.get(&description.meshes[part.mesh as usize]) else {
             continue;
@@ -215,15 +285,14 @@ fn gather_surfaces<'a>(
         let scale = axes.map(|axis| axis.truncate().length());
         let scale = scale.into_iter().fold(1e-6, f32::max);
         for (index, submesh) in mesh.submeshes.iter().enumerate() {
-            let indices = match simplified.entry((part.mesh, index, scale.to_bits())) {
+            let left = match simplified.entry((part.mesh, index, scale.to_bits())) {
                 Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(new) => new.insert(simplify(
-                    mesh,
-                    submesh,
-                    description.allowed_error_m / scale,
-                )?),
+                Entry::Vacant(new) => new.insert(Simplified {
+                    indices: simplify(mesh, submesh, description.allowed_error_m / scale)?,
+                    turns_normals: is_lit_by_faces(mesh, submesh),
+                }),
             };
-            if indices.is_empty() {
+            if left.indices.is_empty() {
                 continue;
             }
             let own = mesh.material_paths.get(submesh.material_slot as usize);
@@ -232,7 +301,7 @@ fn gather_surfaces<'a>(
                 None => own.map_or("", String::as_str),
             };
             let surface = surfaces.entry(material).or_default();
-            surface.add(mesh, submesh, indices, part);
+            surface.add(mesh, submesh, left, part);
         }
     }
     Ok(surfaces)
