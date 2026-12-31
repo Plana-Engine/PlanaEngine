@@ -48,6 +48,7 @@ pub(crate) fn register_world_components(world: &mut World) {
     world.register::<MaterialOverride>();
     world.register::<Visibility>();
     world.register::<GlobalVisibility>();
+    world.register::<GlobalOutOfSight>();
     world.register::<Environment>();
     world.register::<Camera>();
     world.register::<CameraRuntime>();
@@ -281,6 +282,12 @@ pub struct GlobalVisibility {
     #[field(default = true)]
     pub visible: bool,
 }
+
+/// Too small to see from every player and the camera, by level streaming (runtime only): it is not drawn nor posed, and a
+/// character walks its way without physics
+#[derive(Clone, Debug, PartialEq, Reflect, Component)]
+#[component(key = RuntimeKey, runtime_only, by_value)]
+pub struct GlobalOutOfSight {}
 
 /// Split-Sum IBL sky environment and look profiles
 #[derive(Clone, Debug, Reflect, Component)]

@@ -2,12 +2,12 @@
 
 use log::warn;
 use plana_core::angle::Radians;
-use plana_core::math::{Vec2, WorldPosition};
+use plana_core::math::{Quat, Vec2, WorldPosition, yaw_rad_of};
 use plana_physics::character::{
     CharacterCapsule, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
     CharacterMovementState,
 };
-use plana_world::components::GlobalTransform;
+use plana_world::components::{GlobalOutOfSight, GlobalTransform, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::{Query, With};
 use plana_world::time::FixedTime;
@@ -18,8 +18,8 @@ use super::components::{
     NavigationAgent, NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
     NavigationStopRequest, NavigationSurface,
 };
-use super::navigation_mesh::{NavigationMesh, NavigationMeshConfig};
-use super::navigation_state::NavigationState;
+use super::navigation_mesh::{Heights, NavigationMesh, NavigationMeshConfig};
+use super::navigation_state::{MOST_OUTPOST_REACH_M, NavigationState, OUTPOST_REACH_M};
 
 /// Corners stand off the walls by the agent's radius, so turning this early keeps it off them.
 const CORNER_REACHED_M: f32 = 0.3;
@@ -41,6 +41,7 @@ type Agents<'w> = Query<
         &'static GlobalTransform,
         Option<&'static mut CharacterMoveInput>,
         Option<&'static CharacterMovementRuntime>,
+        Option<&'static GlobalOutOfSight>,
     ),
 >;
 
@@ -85,7 +86,7 @@ pub(crate) fn follow_paths(
     }
     for request in stops.take() {
         let agent = find_agent(&agents, &request.agent, "NavigationStopRequest");
-        if let Some((_, _, agent, _, input, _)) = agent.and_then(|agent| agents.get_mut(agent)) {
+        if let Some((_, _, agent, _, input, ..)) = agent.and_then(|agent| agents.get_mut(agent)) {
             agent.corners.clear();
             stop(agent, input, NavigationAgentStatus::Idle);
         }
@@ -93,7 +94,7 @@ pub(crate) fn follow_paths(
 
     let waits_for_mesh = !surfaces.is_empty() && (!navigation.is_built() || navigation.has_area());
     let mut new_ways_left = NEW_WAYS_IN_A_TICK;
-    for (entity, settings, agent, place, input, character) in &mut agents {
+    for (entity, settings, agent, place, input, character, out_of_sight) in &mut agents {
         if steering.is_elsewhere(entity) {
             continue;
         }
@@ -105,7 +106,14 @@ pub(crate) fn follow_paths(
         let can_wait = agent
             .planned_mesh_version
             .is_some_and(|version| navigation.is_still_good(version));
-        let finds_new_way = is_under_way && is_way_old && (!can_wait || new_ways_left > 0);
+        let is_out_of_sight = out_of_sight.is_some();
+        // Its way stays good without a mesh around it, so a mesh is there only when it needs another one.
+        let wants_way = if is_out_of_sight && can_wait {
+            !agent.follows_ground || (is_way_old && agent.is_way_ending(place.position))
+        } else {
+            is_way_old
+        };
+        let finds_new_way = is_under_way && wants_way && (!can_wait || new_ways_left > 0);
         new_ways_left -= u32::from(finds_new_way && can_wait);
         if agent.status == NavigationAgentStatus::Unreachable && finds_new_way {
             agent.status = NavigationAgentStatus::Moving;
@@ -131,6 +139,7 @@ pub(crate) fn follow_paths(
             is_in_the_air: character.is_some_and(is_in_the_air),
             delta_sec: time.delta_sec,
             finds_new_way,
+            is_out_of_sight,
         };
         steer(agent, input, &navigation, mesh, &step);
     }
@@ -144,6 +153,7 @@ struct Step {
     is_in_the_air: bool,
     delta_sec: f32,
     finds_new_way: bool,
+    is_out_of_sight: bool,
 }
 
 fn stop(
@@ -192,6 +202,37 @@ fn ground_offset(from: WorldPosition, to: WorldPosition) -> Vec2 {
     Vec2::new(offset.x, offset.z)
 }
 
+/// Up to where the mesh ends for now, when the destination is not on it.
+fn find_way(
+    agent: &mut NavigationAgentRuntime,
+    navigation: &NavigationState,
+    mesh: &NavigationMesh,
+    step: &Step,
+) {
+    let origin = navigation.origin();
+    let on_mesh = |position: WorldPosition| position.offset_from(origin).as_vec3();
+    let (from, to) = (on_mesh(step.position), on_mesh(agent.destination));
+    let heights = if step.is_out_of_sight {
+        Heights::AllAlong
+    } else {
+        Heights::AtCorners
+    };
+    agent.ends_early = navigation.may_get_ground_at(agent.destination);
+    let mut way = if agent.ends_early {
+        Vec::new()
+    } else {
+        mesh.find_way(from, to, heights)
+    };
+    if way.is_empty() {
+        agent.ends_early |= navigation.may_have_gap_between(step.position, agent.destination);
+        if agent.ends_early {
+            way = mesh.find_way_toward(from, to, heights);
+        }
+    }
+    let corners = way.iter().map(|&corner| origin.translated(corner));
+    agent.corners = corners.collect();
+}
+
 fn steer(
     agent: &mut NavigationAgentRuntime,
     input: Option<&mut CharacterMoveInput>,
@@ -212,28 +253,25 @@ fn steer(
             .corners
             .get(agent.next_corner as usize)
             .map(|&corner| agent.progress_from_m - ground_offset(step.position, corner).length());
-        let origin = navigation.origin();
-        let on_mesh = |position: WorldPosition| position.offset_from(origin).as_vec3();
-        let (from, to) = (on_mesh(step.position), on_mesh(agent.destination));
-        if navigation.may_get_ground_at(step.position) {
+        let has_mesh = !navigation.may_get_ground_at(step.position);
+        let has_way = (agent.next_corner as usize) < agent.corners.len();
+        if has_mesh {
+            find_way(agent, navigation, mesh, step);
+            agent.next_corner = 1;
+            if agent.corners.is_empty() {
+                return stop(agent, input, NavigationAgentStatus::Unreachable);
+            }
+            agent.mesh_reach_m = if agent.is_way_ending(step.position) {
+                (agent.mesh_reach_m * 2.0).min(MOST_OUTPOST_REACH_M)
+            } else {
+                OUTPOST_REACH_M
+            };
+            is_new_corner = true;
+        } else if !(step.is_out_of_sight && has_way) {
             agent.start_anew();
             return stop(agent, input, NavigationAgentStatus::Moving);
         }
-        agent.ends_early = navigation.may_get_ground_at(agent.destination);
-        let path = if agent.ends_early {
-            mesh.find_path_toward(from, to)
-        } else {
-            mesh.find_path(from, to)
-        };
-        agent.corners = path
-            .iter()
-            .map(|&corner| origin.translated(corner))
-            .collect();
-        agent.next_corner = 1;
-        if agent.corners.is_empty() {
-            return stop(agent, input, NavigationAgentStatus::Unreachable);
-        }
-        is_new_corner = true;
+        agent.follows_ground = step.is_out_of_sight;
     }
     let offset = loop {
         let next = agent.next_corner as usize;
@@ -288,7 +326,70 @@ fn steer(
     input.move_input = Vec2::new(direction.x, -direction.y);
 }
 
+/// Takes those along whom nobody can see and physics leaves alone.
+pub(crate) fn walk_out_of_sight(
+    steering: Steering,
+    time: Res<FixedTime>,
+    mut agents: Query<
+        (
+            EntityId,
+            &NavigationAgentRuntime,
+            &CharacterMoveInput,
+            &mut Transform,
+        ),
+        With<GlobalOutOfSight>,
+    >,
+) {
+    for (entity, agent, input, mut place) in &mut agents {
+        let share = input.move_input.length().min(1.0);
+        let step_m = input.move_speed_mps * share * time.delta_sec;
+        let corner = agent.corners.get(agent.next_corner as usize);
+        let is_walking = agent.status == NavigationAgentStatus::Moving && step_m > 0.0;
+        let Some(&corner) = corner.filter(|_| is_walking && !steering.is_elsewhere(entity)) else {
+            continue;
+        };
+        let to_corner_m = ground_offset(place.position, corner).length();
+        if to_corner_m <= 0.0 {
+            continue;
+        }
+        let offset = corner.offset_from(place.position).as_vec3();
+        let share = (step_m / to_corner_m).min(1.0);
+        place.edit(|place| {
+            place.position = place.position.translated(offset * share);
+            place.rotation = Quat::from_rotation_y(yaw_rad_of(offset));
+        });
+    }
+}
+
 impl NavigationAgentRuntime {
+    /// Whether somebody out of sight needs a mesh around it to go on.
+    pub fn waits_for_mesh(&self, position: WorldPosition) -> bool {
+        self.status == NavigationAgentStatus::Moving && self.is_way_ending(position)
+    }
+
+    /// Where a mesh of its reach holds the most of the way, and some ground behind it for a way around.
+    pub fn middle_of_next_way(&self, position: WorldPosition) -> WorldPosition {
+        const MOST_AHEAD: f64 = 0.6;
+        let way = self.destination.offset_from(position);
+        let ahead_m = (way.length() / 2.0).min(self.mesh_reach_m * MOST_AHEAD);
+        position.translated((way.normalize_or_zero() * ahead_m).as_vec3())
+    }
+
+    /// Early enough that a new way is there before it stops.
+    fn is_way_ending(&self, position: WorldPosition) -> bool {
+        const LOOK_AHEAD_M: f64 = 32.0;
+        let left = self.corners.get(self.next_corner as usize..);
+        let Some(left) = left.filter(|left| !left.is_empty()) else {
+            return true;
+        };
+        if !self.ends_early {
+            return false;
+        }
+        let from = std::iter::once(&position).chain(left);
+        let steps_m = from.zip(left).map(|(from, to)| from.distance_to(*to));
+        steps_m.sum::<f64>() < LOOK_AHEAD_M
+    }
+
     /// Forgets its way, and with it that it could not get on.
     fn start_anew(&mut self) {
         self.corners.clear();

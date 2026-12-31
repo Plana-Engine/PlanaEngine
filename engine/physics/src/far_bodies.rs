@@ -2,7 +2,7 @@
 //! if they were there. They are made for a query that comes near, or before that in the background.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use plana_core::background;
@@ -31,6 +31,8 @@ pub type ReadParked = Arc<dyn Fn() -> Option<Arc<ParkedEntities>> + Send + Sync>
 /// The bodies this near to a viewer are made ahead, and let go of past the second distance.
 const READY_M: Real = 1024.0;
 const LET_GO_M: Real = 1152.0;
+/// Who walks far away looks around in every tick: what a query met stays as long after it.
+const KEPT_FOR_TICKS: u64 = 600;
 /// So few begin in a tick that the background has room for what the level needs next.
 const MOST_MADE_AHEAD: usize = 8;
 /// Things of a part can have been pushed a little out of it.
@@ -48,6 +50,8 @@ struct Made {
 struct Making {
     made: OnceLock<Made>,
     is_begun: AtomicBool,
+    /// By the ticks of `FarBodies`.
+    asked_at: AtomicU64,
 }
 
 #[derive(Clone)]
@@ -81,6 +85,7 @@ pub(crate) struct FarBodies {
     making: OnceLock<BTreeMap<u32, Arc<Making>>>,
     /// Those that are back in the world, until their bodies are too.
     leaving: Vec<u32>,
+    ticks: u64,
 }
 
 /// A snapshot has none of the bodies that were made, or it would hold those of all that the game passed.
@@ -91,6 +96,7 @@ impl Clone for FarBodies {
             parts: self.parts.clone(),
             making: OnceLock::new(),
             leaving: self.leaving.clone(),
+            ticks: 0,
         }
     }
 }
@@ -170,6 +176,7 @@ impl FarBodies {
     fn begin_making(&self, part: u32) -> &Arc<Making> {
         let making = &self.making()[&part];
         making.is_begun.store(true, Ordering::Relaxed);
+        making.asked_at.store(self.ticks, Ordering::Relaxed);
         making
     }
     fn remake(&mut self, is_wrong: impl Fn(&FarPart, &Making) -> bool) {
@@ -273,8 +280,14 @@ impl PhysicsWorld {
             distances.fold(Real::MAX, Real::min)
         };
         let is_begun = |making: &Making| making.is_begun.load(Ordering::Relaxed);
+        self.far.ticks += 1;
+        let ticks = self.far.ticks;
+        let is_forgotten = |making: &Making| {
+            let asked_at = making.asked_at.load(Ordering::Relaxed);
+            is_begun(making) && ticks > asked_at + KEPT_FOR_TICKS
+        };
         self.far
-            .remake(|part, making| is_begun(making) && distance_m(part) > LET_GO_M);
+            .remake(|part, making| is_forgotten(making) && distance_m(part) > LET_GO_M);
         let parts = self.far.parts.iter().zip(self.far.making().values());
         let missing =
             parts.filter(|((_, part), making)| !is_begun(making) && distance_m(part) < READY_M);

@@ -5,12 +5,14 @@ use plana_ai::navigation::navigation_state::NavigationState;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
+use plana_physics::character::CharacterMovementRuntime;
+use plana_physics::components::RigidBody;
 use plana_runtime::config::InputRecording;
-use plana_world::components::Transform;
+use plana_world::components::{GlobalOutOfSight, Transform};
 use plana_world::entity::EntityId;
 
 use crate::arena::{ARENA, Courier, Disk, Play, TICK_SEC};
-use crate::streaming::{OTHER, ROWS, at, entity, mind_of, uuid, write_town};
+use crate::streaming::{OTHER, ROWS, at, entity, find, mind_of, uuid, write_town};
 
 const SPEED_MPS: f64 = 12.0;
 
@@ -139,6 +141,91 @@ fn someone_whom_nobody_is_near_to_walks_a_long_way_through_the_town() {
     let (_, agent) = courier(&play);
     assert_eq!(agent.status, NavigationAgentStatus::Arrived, "{passed_m:?}");
     assert!(play.world.entities().parked_count() > 1000);
+}
+
+#[test]
+fn who_is_too_far_to_see_holds_nothing_in_the_world_and_comes_back_onto_the_ground() {
+    let mut play = play_errand_between((0.0, -900.0), (0.0, -200.0), Vec::new());
+    let is_out_of_sight = |play: &Play| {
+        let entity = find(play, uuid(OTHER, 1)).expect("the courier is in the world");
+        play.world.has::<GlobalOutOfSight>(entity)
+    };
+    let near_courier = |play: &Play| {
+        let courier = courier(play).0;
+        let bodies = play.world.query::<(&RigidBody, &Transform)>();
+        let near = |place: &Transform| place.position.distance_to(courier) < 40.0;
+        bodies.iter().filter(|(_, place)| near(place)).count()
+    };
+    play.frames(120);
+    assert!(is_out_of_sight(&play));
+    assert_eq!(near_courier(&play), 0);
+    let set_out_z = courier(&play).0.z;
+    play.frames(60);
+    let passed_m = courier(&play).0.z - set_out_z;
+    assert!((passed_m - SPEED_MPS).abs() < 0.5, "{passed_m}");
+
+    let hash = play.simulation_state_hash();
+    let length_sec = play.rewind_position().length_sec;
+    for time_sec in [length_sec * 0.4, length_sec] {
+        play.rewind(time_sec);
+    }
+    assert_eq!(play.simulation_state_hash(), hash);
+
+    play.set_paused(false);
+    let mut stood = 0;
+    for _ in 0..60 * 65 {
+        play.frames(1);
+        if is_out_of_sight(&play) {
+            continue;
+        }
+        let entity = find(&play, uuid(OTHER, 1)).unwrap();
+        let runtime = play.world.expect::<CharacterMovementRuntime>(entity);
+        assert!(runtime.is_grounded, "{:?}", courier(&play).0);
+        let height_m = play.world.expect::<Transform>(entity).position.y;
+        assert!(height_m.abs() < 0.1, "{height_m}");
+        stood += 1;
+    }
+    assert!(stood > 300, "{stood}");
+    let (position, agent) = courier(&play);
+    assert_eq!(agent.status, NavigationAgentStatus::Arrived, "{position:?}");
+}
+
+#[test]
+fn more_people_far_away_than_can_get_a_mesh_at_once_all_find_their_way() {
+    const PEOPLE: usize = 150;
+    let courier = |index: usize| {
+        let (x, z) = (
+            (index % 5) as f64 * 40.0 - 80.0,
+            -500.0 - (index / 5) as f64 * 80.0,
+        );
+        let components = json_object! {
+            "Transform": at(x, 0.0, z),
+            "CharacterMovement": Json::object(),
+            "CharacterMoveInput": Json::object(),
+            "NavigationAgent": Json::object(),
+            "Courier": json_object! {
+                "to_m": Json::from([x, 0.0, z - 150.0].map(Json::from).to_vec()),
+                "speed_mps": SPEED_MPS,
+            },
+        };
+        entity(
+            uuid(OTHER, 100 + index),
+            &format!("Courier {index}"),
+            components,
+        )
+    };
+    let mut play = play_errand_between((0.0, 20.0), (0.0, 0.0), (0..PEOPLE).map(courier).collect());
+    play.frames(60 * 50);
+    let people = play
+        .world
+        .query::<(&NavigationAgentRuntime, &GlobalOutOfSight)>();
+    let has_arrived =
+        |agent: &NavigationAgentRuntime| agent.status == NavigationAgentStatus::Arrived;
+    let arrived = people
+        .iter()
+        .filter(|(agent, _)| has_arrived(agent))
+        .count();
+    assert_eq!(arrived, PEOPLE);
 }
 
 #[test]

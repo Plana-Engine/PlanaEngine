@@ -6,8 +6,8 @@ use super::params::SrvMut;
 use super::{Entities, MAX_PARENT_DEPTH, Service, WORLD_WRITE, World, WorldKey};
 use crate::changes::{Changing, SeenChanges};
 use crate::components::{
-    BoneSocketRuntime, ChildOf, FollowLagRuntime, GlobalTransform, GlobalVisibility, Transform,
-    Visibility, VisibilityMode,
+    BoneSocketRuntime, ChildOf, FollowLagRuntime, GlobalOutOfSight, GlobalTransform,
+    GlobalVisibility, Transform, Visibility, VisibilityMode,
 };
 use crate::entity::EntityId;
 use crate::query::Query;
@@ -30,6 +30,7 @@ pub struct TransformSync<'w> {
     sockets: Query<'w, &'static BoneSocketRuntime>,
     lags: Query<'w, &'static FollowLagRuntime>,
     own_visibility: Query<'w, &'static Visibility>,
+    out_of_sight: Query<'w, &'static GlobalOutOfSight>,
     globals: Query<'w, &'static mut GlobalTransform>,
     shown: Query<'w, &'static mut GlobalVisibility>,
     cache: SrvMut<'w, TransformSyncCache>,
@@ -43,7 +44,8 @@ impl TransformSync<'_> {
             .own_visibility
             .get(entity)
             .map_or(VisibilityMode::Inherited, |own| own.value);
-        let mut visible = own != VisibilityMode::Hidden;
+        let is_seen = !self.out_of_sight.contains(entity);
+        let mut visible = is_seen && own != VisibilityMode::Hidden;
         let mut global = GlobalTransform::of_root(local);
         if let Some((parent_global, parent_visible)) = self.place_parent(entity, depth) {
             global = parent_global.of_child(local, self.sockets.get(entity));
@@ -51,7 +53,7 @@ impl TransformSync<'_> {
                 global.position = global.position.translated(lag.behind_m);
             }
             if own == VisibilityMode::Inherited {
-                visible = parent_visible;
+                visible = is_seen && parent_visible;
             }
         }
         if let Some(mut stored) = self.globals.get_mut(entity) {
@@ -84,12 +86,13 @@ impl TransformSync<'_> {
 
     /// Those that changed, those that hang on them, and those whose parent did not live at the last sync.
     fn find_waiting(&mut self) {
-        let sources: [&dyn Changing; 5] = [
+        let sources: [&dyn Changing; 6] = [
             &self.locals,
             &self.parents,
             &self.sockets,
             &self.lags,
             &self.own_visibility,
+            &self.out_of_sight,
         ];
         let cache = &mut *self.cache;
         let slots = self.entities.slot_count();
@@ -153,7 +156,7 @@ impl TransformSync<'_> {
 #[derive(Default)]
 pub struct TransformSyncCache {
     /// How often each input had changed at the last sync; the same numbers mean that nothing has moved.
-    revisions: Option<[u64; 5]>,
+    revisions: Option<[u64; 6]>,
     seen: SeenChanges,
     /// Of the pass that runs now.
     visits: Vec<Visit>,
@@ -196,6 +199,7 @@ pub fn sync_transforms(mut sync: TransformSync) {
         sockets,
         lags,
         own_visibility,
+        out_of_sight,
         globals: _,
         shown: _,
         cache: _,
@@ -206,6 +210,7 @@ pub fn sync_transforms(mut sync: TransformSync) {
         sockets.revision(),
         lags.revision(),
         own_visibility.revision(),
+        out_of_sight.revision(),
     ];
     if sync.cache.revisions.replace(revisions) != Some(revisions) {
         sync.sync();

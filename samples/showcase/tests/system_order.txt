@@ -30,7 +30,6 @@ PrePhysics showcase.fly_bolts
 PrePhysics showcase.move_parts
     <- showcase.fly_bolts (after in showcase.move_parts)
 PrePhysics showcase.open_doors_for_chaser
-    <- ai.follow_paths (reads NavigationAgentRuntime)
     <- gameplay.step_kinematic_movers (reads Transform)
 PrePhysics showcase.pose_caster_hands
     <- showcase.cast_spells (after in showcase.pose_caster_hands)

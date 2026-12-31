@@ -23,7 +23,7 @@ use plana_world::world::{ParkedEntities, ParkedFiles, World};
 use rayon::prelude::*;
 
 /// Counts up when a level is divided or written in another way.
-const FORM: u32 = 3;
+const FORM: u32 = 4;
 const INDEX_NAME: &str = "index.json";
 const VALUES_SUFFIX: &str = ".values";
 

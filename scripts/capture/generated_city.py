@@ -584,6 +584,8 @@ def fixed_entities(first_key):
             "bindings": {"Camera": "DriveCamera"},
             "play_on_start": True,
         },
+        # Without it nobody in the city walks.
+        "InitialGameState": {"state": "Playing"},
     }
     entities = {"DriveCamera": camera, "Sun": sun, "Land": land, "Drive": drive}
     return [{"name": name, "components": components} for name, components in entities.items()]

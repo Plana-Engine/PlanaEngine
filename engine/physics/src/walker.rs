@@ -49,6 +49,8 @@ pub(crate) enum Presence {
     Held,
     /// Its ragdoll is there instead.
     Fallen,
+    /// Too far away to see: it goes its way without meeting anything.
+    OutOfSight,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -117,6 +119,7 @@ struct Obstacles<'a> {
     simulation: &'a Simulation,
     layers: LayerMask,
     entity: EntityId,
+    meets_characters: bool,
     left_out: Option<RigidBodyHandle>,
 }
 
@@ -137,7 +140,7 @@ impl Obstacles<'_> {
         {
             return other.presence == Presence::Walks
                 && other.movement.collides_with_characters
-                && characters[&self.entity].movement.collides_with_characters;
+                && self.meets_characters;
         }
         let layer = LayerMask(collider.collision_groups().memberships.bits());
         self.layers.overlaps(layer)
@@ -161,7 +164,112 @@ struct Bump {
     remaining_m: Real,
 }
 
+/// What a character does to others; it takes effect once the character is done.
+enum Push {
+    OnCharacter(EntityId, Vector),
+    OnBody {
+        body: RigidBodyHandle,
+        impulse_ns: Vector,
+        point: Vector,
+    },
+    Weight {
+        body: RigidBodyHandle,
+        impulse_ns: Vector,
+        point: Vector,
+        is_new: bool,
+    },
+}
+
+/// A character on its way through one tick. It changes nothing but itself, so that several can walk at once.
+pub(crate) struct Walk<'a> {
+    simulation: &'a Simulation,
+    layers: &'a Layers,
+    entity: EntityId,
+    pub character: Character,
+    pushes: Vec<Push>,
+}
+
+/// What a walk came to.
+pub(crate) struct Walked {
+    entity: EntityId,
+    character: Character,
+    pushes: Vec<Push>,
+}
+
 impl Simulation {
+    /// `None` for somebody without a body here.
+    pub(crate) fn begin_walk<'a>(
+        &'a self,
+        entity: EntityId,
+        layers: &'a Layers,
+    ) -> Option<Walk<'a>> {
+        Some(Walk {
+            simulation: self,
+            layers,
+            entity,
+            character: self.characters.get(&entity)?.clone(),
+            pushes: Vec::new(),
+        })
+    }
+
+    pub(crate) fn finish_walk(&mut self, walked: Walked) {
+        self.characters.insert(walked.entity, walked.character);
+        self.refresh_character(walked.entity);
+        for push in walked.pushes {
+            match push {
+                Push::OnCharacter(other, way) => {
+                    if let Some(other) = self.characters.get_mut(&other) {
+                        other.pushed += way;
+                    }
+                }
+                Push::OnBody {
+                    body,
+                    impulse_ns,
+                    point,
+                } => {
+                    if let Some(body) = self.rapier.bodies.get_mut(body) {
+                        body.apply_impulse_at_point(impulse_ns, point, true);
+                    }
+                }
+                Push::Weight {
+                    body,
+                    impulse_ns,
+                    point,
+                    is_new,
+                } => {
+                    let body = self.rapier.bodies.get_mut(body);
+                    if let Some(body) = body.filter(|body| is_new || !body.is_sleeping()) {
+                        body.apply_impulse_at_point(impulse_ns, point, is_new);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether something so near can push the character or be pushed by it: another character or a loose body.
+    pub(crate) fn has_company(&self, entity: EntityId, reach_m: Real) -> bool {
+        let Some(character) = self.characters.get(&entity) else {
+            return false;
+        };
+        let is_company = |_: ColliderHandle, collider: &Collider| {
+            let other = Tag::of(collider).entity;
+            let body = collider
+                .parent()
+                .and_then(|body| self.rapier.bodies.get(body));
+            other != entity
+                && !collider.is_sensor()
+                && (body.is_some_and(RigidBody::is_dynamic) || self.characters.contains_key(&other))
+        };
+        let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&is_company);
+        let bounds =
+            rapier3d_f64::prelude::Shape::compute_aabb(&character.capsule(), &character.pose());
+        let bodies = self.rapier.query_pipeline_with_filter(filter);
+        bodies
+            .intersect_aabb_conservative(bounds.loosened(reach_m))
+            .next()
+            .is_some()
+    }
+
     pub(crate) fn add_character(
         &mut self,
         entity: EntityId,
@@ -238,7 +346,7 @@ impl Simulation {
             shown.set_shape(rapier3d_f64::prelude::SharedShape::new(capsule));
             shown.set_position_wrt_parent(Pose::from_translation(rise_of(&capsule)));
         }
-        let is_there = character.presence != Presence::Fallen;
+        let is_there = !matches!(character.presence, Presence::Fallen | Presence::OutOfSight);
         if shown.is_enabled() != is_there {
             shown.set_enabled(is_there);
         }
@@ -259,6 +367,42 @@ impl Simulation {
         }
     }
 
+    /// Whoever leads it along its way writes the Transform.
+    pub(crate) fn follow_out_of_sight(&mut self, entity: EntityId, transform: &Transform) {
+        let Some(character) = self.characters.get_mut(&entity) else {
+            return;
+        };
+        character.position = transform.position;
+        character.rotation = transform.rotation.normalize();
+        character.velocity_mps = Vec3::ZERO;
+        character.pushed = Vector::ZERO;
+        character.stands_on = None;
+        if character.presence != Presence::OutOfSight {
+            character.presence = Presence::OutOfSight;
+            self.refresh_character(entity);
+        }
+    }
+
+    /// Puts a character that went without physics on the ground that is there. The way it went is about as high.
+    pub(crate) fn land_character(&mut self, entity: EntityId, layers: &Layers) {
+        /// Up to its hips the ground can only be the floor that it walks on.
+        const HIP_M: Real = 0.9;
+        const ANYWHERE_M: Real = 50.0;
+        let find_ground = |reach_m: Real| {
+            let start = self.characters.get(&entity)?.feet() + Vector::Y * reach_m;
+            let ray = Ray::new(start, -Vector::Y);
+            self.obstacles(entity, layers).ask(|bodies| {
+                let (_, below_m) = bodies.cast_ray(&ray, 2.0 * reach_m, true)?;
+                Some(start - Vector::Y * below_m)
+            })
+        };
+        let ground = find_ground(HIP_M).or_else(|| find_ground(ANYWHERE_M));
+        self.edit_character(entity, |character| {
+            character.presence = Presence::Walks;
+            character.position = ground.map_or(character.position, position_of);
+        });
+    }
+
     pub(crate) fn edit_character(&mut self, entity: EntityId, edit: impl FnOnce(&mut Character)) {
         if let Some(character) = self.characters.get_mut(&entity) {
             edit(character);
@@ -272,20 +416,76 @@ impl Simulation {
             // A character stands on the default layer whatever the project's table says.
             layers: layers.collisions_of(Layers::CHARACTER) | LayerMask::of(Layers::DEFAULT),
             entity,
+            meets_characters: self.characters[&entity].movement.collides_with_characters,
             left_out: None,
         }
+    }
+
+    pub(crate) fn has_dynamic_bodies(&self) -> bool {
+        let mut bodies = self.rapier.bodies.iter();
+        bodies.any(|(_, body)| body.is_dynamic())
+    }
+
+    /// Dynamic bodies that the step moved into the character: both give way as their masses say, and lose the speed
+    /// at which they met.
+    pub(crate) fn meet_bodies(&mut self, entity: EntityId, layers: &Layers, delta_sec: f32) {
+        const PARTED_PER_TICK: Real = 0.2;
+        const FASTEST_PARTING_MPS: Real = 1.0;
+        let character = &self.characters[&entity];
+        let capsule = character.capsule();
+        let place = character.pose();
+        let own_mass = Real::from(character.movement.character_mass_kg);
+        let own_velocity = vector(character.velocity_mps);
+        let mut met = Vec::new();
+        self.obstacles(entity, layers).ask(|mut bodies| {
+            bodies.filter.flags |= QueryFilterFlags::ONLY_DYNAMIC;
+            let bounds = rapier3d_f64::prelude::Shape::compute_aabb(&capsule, &place);
+            for (_, collider) in bodies.intersect_aabb_conservative(bounds) {
+                let (there, shape) = (collider.position(), collider.shape());
+                let contact = parry::query::contact(&place, &capsule, there, shape, 0.0);
+                if let (Ok(Some(contact)), Some(body)) = (contact, collider.parent()) {
+                    met.push((body, contact.point2, -contact.normal1, -contact.dist));
+                }
+            }
+        });
+        let mut pushed = Vector::ZERO;
+        for (body, point, into, depth_m) in met {
+            let body = &mut self.rapier.bodies[body];
+            let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
+            let own_share = shared_mass / own_mass;
+            pushed += into * (depth_m * own_share);
+            let left_m = depth_m * (1.0 - own_share);
+            let parting_mps = left_m * PARTED_PER_TICK / Real::from(delta_sec);
+            let closing_mps = (body.velocity_at_point(point) - own_velocity).dot(into);
+            let lost_mps = closing_mps + parting_mps.min(FASTEST_PARTING_MPS);
+            if lost_mps > 0.0 {
+                body.apply_impulse_at_point(-into * (lost_mps * shared_mass), point, true);
+            }
+        }
+        if let Some(character) = self.characters.get_mut(&entity) {
+            character.pushed += pushed;
+        }
+    }
+}
+
+impl<'a> Walk<'a> {
+    pub fn finish(self) -> Walked {
+        Walked {
+            entity: self.entity,
+            character: self.character,
+            pushes: self.pushes,
+        }
+    }
+
+    fn obstacles(&self) -> Obstacles<'a> {
+        self.simulation.obstacles(self.entity, self.layers)
     }
 
     /// What holds the character up from below, the flattest if it touches several things.
     ///
     /// The rim of a step is flat ground only for feet that were on the ground: out of the air it is no foothold.
-    pub(crate) fn find_ground(
-        &self,
-        entity: EntityId,
-        was_on_ground: bool,
-        layers: &Layers,
-    ) -> Option<Ground> {
-        let character = &self.characters[&entity];
+    pub fn find_ground(&self, was_on_ground: bool) -> Option<Ground> {
+        let character = &self.character;
         let capsule = character.capsule();
         let place = character.pose();
         let feet = character.feet();
@@ -294,7 +494,7 @@ impl Simulation {
         let steepest = slope_limit_rad(&character.movement).cos();
         let mut best: Option<(Real, Ground)> = None;
         let mut normals = Vec::new();
-        self.obstacles(entity, layers).ask(|bodies| {
+        self.obstacles().ask(|bodies| {
             let bounds = rapier3d_f64::prelude::Shape::compute_aabb(&capsule, &place);
             let mut manifolds = Vec::new();
             for (handle, collider) in bodies.intersect_aabb_conservative(bounds.loosened(TOUCH_M)) {
@@ -357,9 +557,11 @@ impl Simulation {
     }
 
     /// How far the last step moved what was at that point of the ground before it: a lift, a turning platform, a boat.
-    pub(crate) fn travel_of(&self, ground: &Ground, delta_sec: f32) -> Vector {
-        let collider = &self.rapier.colliders[ground.collider];
-        let body = collider.parent().map(|body| &self.rapier.bodies[body]);
+    pub fn travel_of(&self, ground: &Ground, delta_sec: f32) -> Vector {
+        let collider = &self.simulation.rapier.colliders[ground.collider];
+        let body = collider
+            .parent()
+            .map(|body| &self.simulation.rapier.bodies[body]);
         let Some(body) = body.filter(|body| !body.is_fixed() && !body.is_sleeping()) else {
             return Vector::ZERO;
         };
@@ -370,24 +572,18 @@ impl Simulation {
         moved + turned * arm - arm
     }
 
-    pub(crate) fn is_loose(&self, ground: &Ground) -> bool {
-        let body = self.rapier.colliders[ground.collider].parent();
-        body.is_some_and(|body| self.rapier.bodies[body].is_dynamic())
+    pub fn is_loose(&self, ground: &Ground) -> bool {
+        let body = self.simulation.rapier.colliders[ground.collider].parent();
+        body.is_some_and(|body| self.simulation.rapier.bodies[body].is_dynamic())
     }
 
     /// Whether the character stands on the rim of something with nothing under its middle and does not walk back onto it.
-    pub(crate) fn is_perched_on_edge(
-        &self,
-        entity: EntityId,
-        ground: &Ground,
-        direction: Vec3,
-        layers: &Layers,
-    ) -> bool {
+    pub fn is_perched_on_edge(&self, ground: &Ground, direction: Vec3) -> bool {
         const SLACK_M: Real = 0.05;
         if ground.is_wedged {
             return false;
         }
-        let character = &self.characters[&entity];
+        let character = &self.character;
         let movement = &character.movement;
         let to_contact = ground.point - character.feet();
         let to_contact = Vector::new(to_contact.x, 0.0, to_contact.z);
@@ -402,7 +598,7 @@ impl Simulation {
         let start = character.feet() + Vector::Y * radius;
         let ray = Ray::new(start, -Vector::Y);
         // On a slope the middle of the round foot hangs over the ground, on flat ground it does not.
-        let holds = self.obstacles(entity, layers).ask(|bodies| {
+        let holds = self.obstacles().ask(|bodies| {
             let reach = radius + gap_over(flattest);
             let hit = bodies.cast_ray_and_get_normal(&ray, reach, true);
             hit.is_some_and(|(_, hit)| {
@@ -412,127 +608,71 @@ impl Simulation {
         !holds
     }
 
-    pub(crate) fn has_ground_below(
-        &self,
-        entity: EntityId,
-        from_above_feet_m: Real,
-        depth_m: Real,
-        layers: &Layers,
-    ) -> bool {
-        let start = self.characters[&entity].feet() + Vector::Y * from_above_feet_m;
+    pub fn has_ground_below(&self, from_above_feet_m: Real, depth_m: Real) -> bool {
+        let start = self.character.feet() + Vector::Y * from_above_feet_m;
         let ray = Ray::new(start, -Vector::Y);
-        self.obstacles(entity, layers)
+        self.obstacles()
             .ask(|bodies| (bodies.cast_ray(&ray, from_above_feet_m + depth_m, true)).is_some())
     }
 
-    pub(crate) fn has_room_to_stand(&self, entity: EntityId, layers: &Layers) -> bool {
-        let character = &self.characters[&entity];
+    pub fn has_room_to_stand(&self) -> bool {
+        let character = &self.character;
         let standing = capsule_of(&character.movement, false, character.scale);
         let place = Pose::from_translation(character.feet() + rise_of(&standing));
         let slimmer = Capsule::new_y(standing.half_height(), standing.radius - GAP_M);
-        self.obstacles(entity, layers).ask(|bodies| {
+        self.obstacles().ask(|bodies| {
             let mut found = bodies.intersect_shape(place, &slimmer);
             found.next().is_none()
         })
     }
 
-    pub(crate) fn has_dynamic_bodies(&self) -> bool {
-        let mut bodies = self.rapier.bodies.iter();
-        bodies.any(|(_, body)| body.is_dynamic())
-    }
-
-    /// Dynamic bodies that the step moved into the character: both give way as their masses say, and lose the speed
-    /// at which they met.
-    pub(crate) fn meet_bodies(&mut self, entity: EntityId, layers: &Layers, delta_sec: f32) {
-        const PARTED_PER_TICK: Real = 0.2;
-        const FASTEST_PARTING_MPS: Real = 1.0;
-        let character = &self.characters[&entity];
-        let capsule = character.capsule();
-        let place = character.pose();
-        let own_mass = Real::from(character.movement.character_mass_kg);
-        let own_velocity = vector(character.velocity_mps);
-        let mut met = Vec::new();
-        self.obstacles(entity, layers).ask(|mut bodies| {
-            bodies.filter.flags |= QueryFilterFlags::ONLY_DYNAMIC;
-            let bounds = rapier3d_f64::prelude::Shape::compute_aabb(&capsule, &place);
-            for (_, collider) in bodies.intersect_aabb_conservative(bounds) {
-                let (there, shape) = (collider.position(), collider.shape());
-                let contact = parry::query::contact(&place, &capsule, there, shape, 0.0);
-                if let (Ok(Some(contact)), Some(body)) = (contact, collider.parent()) {
-                    met.push((body, contact.point2, -contact.normal1, -contact.dist));
-                }
-            }
-        });
-        let mut pushed = Vector::ZERO;
-        for (body, point, into, depth_m) in met {
-            let body = &mut self.rapier.bodies[body];
-            let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
-            let own_share = shared_mass / own_mass;
-            pushed += into * (depth_m * own_share);
-            let left_m = depth_m * (1.0 - own_share);
-            let parting_mps = left_m * PARTED_PER_TICK / Real::from(delta_sec);
-            let closing_mps = (body.velocity_at_point(point) - own_velocity).dot(into);
-            let lost_mps = closing_mps + parting_mps.min(FASTEST_PARTING_MPS);
-            if lost_mps > 0.0 {
-                body.apply_impulse_at_point(-into * (lost_mps * shared_mass), point, true);
-            }
-        }
-        if let Some(character) = self.characters.get_mut(&entity) {
-            character.pushed += pushed;
-        }
-    }
-
     /// Takes the character along with the ground it stands on, and to where others pushed it.
-    pub(crate) fn carry_character(
-        &mut self,
-        entity: EntityId,
-        ground: Option<&Ground>,
-        travel: Vector,
-        layers: &Layers,
-    ) {
-        let ground = ground.and_then(|ground| self.rapier.colliders[ground.collider].parent());
-        let pushed = self.characters[&entity].pushed;
+    pub fn carry_character(&mut self, ground: Option<&Ground>, travel: Vector) {
+        let ground =
+            ground.and_then(|ground| self.simulation.rapier.colliders[ground.collider].parent());
+        let pushed = self.character.pushed;
         for (displacement, left_out) in [(travel, ground), (pushed, None)] {
             if displacement == Vector::ZERO {
                 continue;
             }
-            let character = &self.characters[&entity];
+            let character = &self.character;
             let obstacles = Obstacles {
                 left_out,
-                ..self.obstacles(entity, layers)
+                ..self.obstacles()
             };
             let moved = obstacles.ask(|bodies| {
                 let slider = character.slider(bodies);
                 slider.slide(character.pose().translation, displacement, None, |_| ())
             });
-            if let Some(character) = self.characters.get_mut(&entity) {
-                character.position = position_of(character.feet() + moved);
-            }
+            self.character.position = position_of(self.character.feet() + moved);
         }
-        if let Some(character) = self.characters.get_mut(&entity) {
-            character.pushed = Vector::ZERO;
-        }
+        self.character.pushed = Vector::ZERO;
     }
 
     /// Whether something that never moves stops the character right in front.
-    pub(crate) fn is_way_closed(&self, entity: EntityId, direction: Vec3, layers: &Layers) -> bool {
+    pub fn is_way_closed(&self, direction: Vec3) -> bool {
         const LOOK_AHEAD_M: Real = 0.1;
         // Along a wall it still gets ahead, straight against one it does not.
         const LEAST_SHARE: Real = 0.25;
-        let character = &self.characters[&entity];
+        let character = &self.character;
         let footing = Footing {
             step_up_m: character.movement.max_step_height_m.into(),
             step_down_m: character.movement.stick_to_floor_step_down_m.into(),
         };
         let mut may_move = false;
         let note = |hit: &Hit| {
-            let hit = &self.rapier.colliders[hit.collider];
-            let body = hit.parent().and_then(|body| self.rapier.bodies.get(body));
+            let hit = &self.simulation.rapier.colliders[hit.collider];
+            let body = hit
+                .parent()
+                .and_then(|body| self.simulation.rapier.bodies.get(body));
             may_move |= body.is_some_and(|body| !body.is_fixed())
-                || self.characters.contains_key(&Tag::of(hit).entity);
+                || self
+                    .simulation
+                    .characters
+                    .contains_key(&Tag::of(hit).entity);
         };
         let ahead = vector(direction);
-        let moved = self.obstacles(entity, layers).ask(|bodies| {
+        let moved = self.obstacles().ask(|bodies| {
             let start = character.pose().translation;
             (character.slider(bodies)).slide(start, ahead * LOOK_AHEAD_M, Some(footing), note)
         });
@@ -540,17 +680,11 @@ impl Simulation {
     }
 
     /// How far it can go before its chest meets something upright, straight ahead, that never moves.
-    pub(crate) fn wall_ahead_m(
-        &self,
-        entity: EntityId,
-        direction: Vec3,
-        reach_m: f32,
-        layers: &Layers,
-    ) -> Option<f32> {
+    pub fn wall_ahead_m(&self, direction: Vec3, reach_m: f32) -> Option<f32> {
         const CHEST_SHARE_OF_HEIGHT: Real = 0.7;
         // From a wall that it meets at a slant it slides off.
         const MAX_SLANT_COS: Real = 0.86;
-        let character = &self.characters[&entity];
+        let character = &self.character;
         let radius_m = character.capsule().radius;
         let height_m = 2.0 * rise_of(&character.capsule()).y;
         let ahead = vector(direction);
@@ -558,26 +692,20 @@ impl Simulation {
         let ray = Ray::new(chest, ahead);
         let reach_m = Real::from(reach_m) + radius_m;
         let (collider, hit) = self
-            .obstacles(entity, layers)
+            .obstacles()
             .ask(|bodies| bodies.cast_ray_and_get_normal(&ray, reach_m, true))?;
-        let hit_collider = &self.rapier.colliders[collider];
+        let hit_collider = &self.simulation.rapier.colliders[collider];
         let body = hit_collider
             .parent()
-            .and_then(|body| self.rapier.bodies.get(body));
+            .and_then(|body| self.simulation.rapier.bodies.get(body));
         let is_wall =
             -hit.normal.dot(ahead) > MAX_SLANT_COS && body.is_none_or(RigidBody::is_fixed);
         is_wall.then(|| (hit.time_of_impact - radius_m - GAP_M).max(0.0) as f32)
     }
 
     /// Moves as far as the world allows. Bodies and characters in the way get pushed.
-    pub(crate) fn slide_character(
-        &mut self,
-        entity: EntityId,
-        slide: &Slide,
-        layers: &Layers,
-        delta_sec: f32,
-    ) {
-        let character = &self.characters[&entity];
+    pub fn slide_character(&mut self, slide: &Slide, delta_sec: f32) {
+        let character = &self.character;
         let movement = &character.movement;
         let step_up_m = if slide.climbs_steps {
             movement.max_step_height_m
@@ -589,7 +717,7 @@ impl Simulation {
             step_down_m: movement.stick_to_floor_step_down_m.into(),
         });
         let mut bumps: Vec<Bump> = Vec::new();
-        let moved = self.obstacles(entity, layers).ask(|bodies| {
+        let moved = self.obstacles().ask(|bodies| {
             let note = |hit: &Hit| {
                 let into = -Vector::new(hit.normal.x, 0.0, hit.normal.z);
                 let direction = into.normalize_or_zero();
@@ -610,29 +738,24 @@ impl Simulation {
             (character.slider(bodies)).slide(start, slide.displacement_m, footing, note)
         });
         for bump in bumps {
-            self.push(entity, &bump, delta_sec);
+            let push = self.push(&bump, delta_sec);
+            self.pushes.extend(push);
         }
-        if let Some(character) = self.characters.get_mut(&entity) {
-            character.position = position_of(character.feet() + moved);
-        }
-        self.refresh_character(entity);
+        self.character.position = position_of(self.character.feet() + moved);
     }
 
-    fn push(&mut self, entity: EntityId, bump: &Bump, delta_sec: f32) {
-        let hit = &self.rapier.colliders[bump.collider];
-        let other = Tag::of(hit).entity;
-        let is_character = |other: &&mut Character| other.collider == bump.collider;
-        if let Some(other) = self.characters.get_mut(&other).filter(is_character) {
-            other.pushed += bump.direction * bump.remaining_m;
-            return;
+    fn push(&self, bump: &Bump, delta_sec: f32) -> Option<Push> {
+        let hit = &self.simulation.rapier.colliders[bump.collider];
+        let entity = Tag::of(hit).entity;
+        let other = self.simulation.characters.get(&entity);
+        if other.is_some_and(|other| other.collider == bump.collider) {
+            let way = bump.direction * bump.remaining_m;
+            return Some(Push::OnCharacter(entity, way));
         }
-        let movement = &self.characters[&entity].movement;
-        let body = hit
-            .parent()
-            .and_then(|body| self.rapier.bodies.get_mut(body));
-        let Some(body) = body.filter(|body| body.is_dynamic()) else {
-            return;
-        };
+        let movement = &self.character.movement;
+        let handle = hit.parent()?;
+        let body = self.simulation.rapier.bodies.get(handle);
+        let body = body.filter(|body| body.is_dynamic())?;
         let delta_sec = Real::from(delta_sec);
         let speed_into =
             bump.wanted_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
@@ -640,29 +763,30 @@ impl Simulation {
         let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
         let strongest = Real::from(movement.max_push_strength_n) * delta_sec;
         let impulse = (speed_into * shared_mass).clamp(0.0, strongest);
-        if impulse > 0.0 {
-            body.apply_impulse_at_point(bump.direction * impulse, bump.point, true);
-        }
+        (impulse > 0.0).then(|| Push::OnBody {
+            body: handle,
+            impulse_ns: bump.direction * impulse,
+            point: bump.point,
+        })
     }
 
     /// Its weight on what it stands on. A body wakes when a character steps onto it, then sleeps under it.
-    pub(crate) fn weigh_on(
-        &mut self,
-        entity: EntityId,
-        ground: Option<&Ground>,
-        weight_ns: Vector,
-    ) {
-        let body = ground.and_then(|ground| self.rapier.colliders[ground.collider].parent());
-        let Some(character) = self.characters.get_mut(&entity) else {
-            return;
+    pub fn weigh_on(&mut self, ground: Option<&Ground>, weight_ns: Vector) {
+        let rapier = &self.simulation.rapier;
+        let handle = ground.and_then(|ground| rapier.colliders[ground.collider].parent());
+        let is_new = self.character.stands_on != handle;
+        self.character.stands_on = handle;
+        let is_dynamic = |handle: &RigidBodyHandle| {
+            let body = rapier.bodies.get(*handle);
+            body.is_some_and(RigidBody::is_dynamic)
         };
-        let is_new = character.stands_on != body;
-        character.stands_on = body;
-        let body = body.and_then(|body| self.rapier.bodies.get_mut(body));
-        if let (Some(ground), Some(body)) = (ground, body.filter(|body| body.is_dynamic()))
-            && (is_new || !body.is_sleeping())
-        {
-            body.apply_impulse_at_point(weight_ns, ground.point, is_new);
+        if let (Some(ground), Some(body)) = (ground, handle.filter(is_dynamic)) {
+            self.pushes.push(Push::Weight {
+                body,
+                impulse_ns: weight_ns,
+                point: ground.point,
+                is_new,
+            });
         }
     }
 }

@@ -15,9 +15,12 @@ Input water.move_seas
     <- water.load_flows (after in water.move_seas)
 Input world.sync_tick_start_transforms
 PrePhysics ai.follow_paths
+PrePhysics ai.walk_out_of_sight
+    <- ai.follow_paths (after in ai.walk_out_of_sight)
 PrePhysics gameplay.ragdoll_activation
     <- gameplay.root_motion_handoff (reads Transform)
 PrePhysics gameplay.root_motion_handoff
+    <- ai.walk_out_of_sight ('gameplay.root_motion_handoff' writes Transform only with Animator)
 PrePhysics gameplay.step_kinematic_movers
     <- gameplay.ragdoll_activation (before in gameplay.ragdoll_activation)
 PrePhysics water.float_bodies
