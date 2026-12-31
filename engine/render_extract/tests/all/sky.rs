@@ -1,12 +1,8 @@
 use plana_asset::format::PartRole;
 use plana_core::angle::Degrees;
-use plana_core::json_object;
 use plana_core::math::Vec3;
 use plana_render::settings::{SkyColorFactors, VolumetricSettings};
 use plana_render_extract::{Fog, SkyColors, Toon};
-use plana_world::weather::Weather;
-
-use crate::stage::Stage;
 
 #[test]
 fn the_colors_of_a_painted_sky_blend_with_the_height_of_the_sun() {
@@ -59,20 +55,4 @@ fn each_part_of_a_toon_character_takes_the_colors_of_its_group() {
     ] {
         assert_eq!(rows[role as usize], row, "{role:?}");
     }
-}
-
-#[test]
-fn a_lightning_at_half_the_distance_is_four_times_as_bright() {
-    let (mut stage, _) = Stage::with_camera();
-    let weather = stage.spawn("Weather", [0.0; 3], Weather::default());
-    let mut light_at = |distance_m: f32| {
-        let flash = json_object! { "lightning_age_sec": 0.0, "lightning_distance_m": distance_m };
-        let state = json_object! { "WeatherRuntime": flash };
-        let world = &mut stage.world;
-        world.restore_engine_state_json(weather, &state).unwrap();
-        stage.draw().weather.lightning_illuminance
-    };
-    let (far, near) = (light_at(1000.0), light_at(500.0));
-    assert!(far > 0.0);
-    assert!((near / far - 4.0).abs() < 1e-3, "{near} and {far}");
 }

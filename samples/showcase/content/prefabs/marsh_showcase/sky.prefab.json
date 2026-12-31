@@ -8,6 +8,10 @@
       "components": {
         "SkyAtmosphere": {},
         "Transform": {},
+        "Clouds": {
+          "cover_ratio": 0.35,
+          "transmittance_ratio": 0.6
+        },
         "DirectionalLight": {
           "contact_shadow_length_m": 0.12,
           "illuminance_lux": 26000.0,
@@ -15,8 +19,9 @@
           "shadow_normal_bias_m": 0.012
         },
         "Environment": {
+          "snow_depth_m": 0.12,
           "wind_gust_strength": 0.5,
-          "wind_speed_mps": 2.5,
+          "wind_speed_mps": 3.5,
           "wind_yaw_deg": -60
         }
       }

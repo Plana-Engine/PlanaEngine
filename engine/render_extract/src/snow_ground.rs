@@ -50,7 +50,7 @@ pub(crate) struct SnowSquares {
 impl SnowSquares {
     /// Lays snow with a depth on the ground around the camera.
     pub fn lay_snow(&mut self, grounds: &Grounds, scene: &mut RenderScene) {
-        if scene.weather.snow_cover <= 0.0 || scene.weather.snow_depth_m <= 0.0 {
+        if scene.snow_depth_m <= 0.0 {
             *self = Self::default();
             return;
         }

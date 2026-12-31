@@ -11,7 +11,7 @@ use plana_core::{NamedEnum, Reflect};
 /// Widths in pixels are for a picture of this height.
 pub const REFERENCE_HEIGHT_PIXELS: f32 = 1080.0;
 
-/// World patterns and what moves with the wind or the rain repeat after this many meters, as in RenderModes.slang.
+/// World patterns and what moves with the wind repeat after this many meters, as in RenderModes.slang.
 pub const WORLD_PATTERN_PERIOD_M: u32 = 1024;
 /// The pattern of the high clouds repeats after this distance, as in RenderModes.slang.
 pub const CLOUD_TILE_KM: u32 = 36;
@@ -186,79 +186,6 @@ impl EnvironmentSettings {
     /// The share of a clear day's light that is left on level ground.
     pub fn daylight_below_clouds(&self) -> f32 {
         1.0_f32.lerp(self.cloud_transmittance, self.closed_cloud_share())
-    }
-}
-
-/// The weather below the clouds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WeatherSettings {
-    pub rain_mm_per_hour: f32,
-    pub snow_mm_per_hour: f32,
-    /// How far the drops, the flakes and the air have moved, wrapped to the period of the world pattern.
-    pub rain_travel_m: Vec3,
-    pub snow_travel_m: Vec3,
-    pub air_travel_m: Vec3,
-    /// The clouds', over a longer period. Not in EnvironmentSettings: drifting clouds are no new light to
-    /// wait for.
-    pub cloud_travel_m: Vec3,
-    pub rain_velocity_mps: Vec3,
-    pub snow_velocity_mps: Vec3,
-    pub wind_velocity_mps: Vec3,
-    pub fog_density_per_m: f32,
-    pub dust_density_per_m: f32,
-    pub ground_wetness: f32,
-    pub puddle_fill: f32,
-    pub snow_cover: f32,
-    /// Where nobody walked.
-    pub snow_depth_m: f32,
-    /// All that fell so far; marks of feet fill up with it.
-    pub fallen_snow_m: f32,
-    /// The light of a flash of lightning on the ground, exposed like `sun_intensity`; 0 when there is none.
-    pub lightning_illuminance: f32,
-    /// Level, toward the lightning.
-    pub lightning_direction: Vec3,
-    pub lightning_distance_m: f32,
-    pub lightning_seed: u32,
-}
-
-impl Default for WeatherSettings {
-    fn default() -> Self {
-        Self {
-            rain_mm_per_hour: 0.0,
-            snow_mm_per_hour: 0.0,
-            rain_travel_m: Vec3::ZERO,
-            snow_travel_m: Vec3::ZERO,
-            air_travel_m: Vec3::ZERO,
-            cloud_travel_m: Vec3::ZERO,
-            rain_velocity_mps: Vec3::new(0.0, -8.0, 0.0),
-            snow_velocity_mps: Vec3::new(0.0, -1.2, 0.0),
-            wind_velocity_mps: Vec3::ZERO,
-            fog_density_per_m: 0.0,
-            dust_density_per_m: 0.0,
-            ground_wetness: 0.0,
-            puddle_fill: 0.0,
-            snow_cover: 0.0,
-            snow_depth_m: 0.0,
-            fallen_snow_m: 0.0,
-            lightning_illuminance: 0.0,
-            lightning_direction: Vec3::NEG_Z,
-            lightning_distance_m: 1000.0,
-            lightning_seed: 0,
-        }
-    }
-}
-
-impl WeatherSettings {
-    pub fn air_density_per_m(&self) -> f32 {
-        self.fog_density_per_m + self.dust_density_per_m
-    }
-    /// Whether anything of it differs between open ground and a roofed place.
-    pub fn stops_at_roofs(&self) -> bool {
-        self.rain_mm_per_hour > 0.0
-            || self.snow_mm_per_hour > 0.0
-            || self.air_density_per_m() > 0.0
-            || self.ground_wetness > 0.0
-            || self.snow_cover > 0.0
     }
 }
 

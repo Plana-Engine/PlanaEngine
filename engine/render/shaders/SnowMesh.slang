@@ -1,6 +1,6 @@
 import PbrCommon;
 import SceneBindings;
-#include "WeatherSurface.slang"
+#include "SnowAndMud.slang"
 
 // Lays the snow around the camera over the ground and presses the marks into it.
 static const uint GroupSize = 64u;

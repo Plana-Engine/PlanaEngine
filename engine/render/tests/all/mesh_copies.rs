@@ -363,7 +363,7 @@ fn snow_falls_through_copies_onto_the_ground_but_not_through_a_roof() {
     let _dark = add_material(&stage.assets, DARK, dark);
     let [under_copy, under_object] = [true, false].map(|is_copy| {
         let mut scene = under_roof(is_copy);
-        scene.weather.snow_cover = 1.0;
+        scene.snow_depth_m = 0.1;
         scene.environment.sun_intensity = 0.0;
         scene.objects[0].material = Some(plana_core::string_id::StringId::new(DARK));
         middle_red(&draw(&mut stage, &scene, 12))

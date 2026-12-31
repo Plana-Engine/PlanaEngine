@@ -1,6 +1,6 @@
-// The sky cover map is the depth of the scene seen along the falling rain, so it tells what lies under a roof.
+// The sky cover map is the depth of the scene seen straight from above, so it tells what lies under a roof.
 
-// 1 where the sky rains on P, 0 under a roof. Beyond the map everything counts as open.
+// 1 where snow falls on P, 0 under a roof. Beyond the map everything counts as open.
 float SampleSkyOpenness(GpuSceneGlobals Globals, float3 P, float SoftRadiusM) {
     if (Globals.HasSkyCover == 0u) {
         return 1.0;
@@ -26,31 +26,4 @@ float SampleSkyOpenness(GpuSceneGlobals Globals, float3 P, float SoftRadiusM) {
         Open += 1.0 - saturate((BelowCoverM - ToleranceM) / SoftnessM);
     }
     return lerp(1.0, Open * 0.2, saturate(FromEdge * 20.0));
-}
-
-// The highest thing above or below P that rain can hit, along the fall.
-float3 FindRainedOnPoint(GpuSceneGlobals Globals, float3 P, float3 FallDirection) {
-    const float3 Clip = mul(Globals.SkyCoverViewProj, float4(P, 1.0)).xyz;
-    const float2 Uv = float2(Clip.x * 0.5 + 0.5, 0.5 - Clip.y * 0.5);
-    const float CoverDepth =
-        Lighting.SkyCover.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
-    return P + FallDirection * ((CoverDepth - Clip.z) * Globals.SkyCoverDepthM);
-}
-
-// How far P lies above what rain can hit there. Beyond the map everything counts as high up.
-float HeightAboveRainedOn(GpuSceneGlobals Globals, float3 P) {
-    static const float HighUpM = 1000.0;
-    if (Globals.HasSkyCover == 0u) {
-        return HighUpM;
-    }
-    const float3 Clip = mul(Globals.SkyCoverViewProj, float4(P, 1.0)).xyz;
-    const float2 Uv = float2(Clip.x * 0.5 + 0.5, 0.5 - Clip.y * 0.5);
-    if (any(Uv < 0.0) || any(Uv > 1.0)) {
-        return HighUpM;
-    }
-    const float CoverDepth =
-        Lighting.SkyCover.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
-    // The map is seen along the slanted fall, and a part of that way is height.
-    const float HeightShare = abs(Globals.SkyCoverViewProj[2].y) * Globals.SkyCoverDepthM;
-    return (CoverDepth - Clip.z) * Globals.SkyCoverDepthM * HeightShare;
 }

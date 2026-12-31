@@ -6,19 +6,6 @@ float FogDensityAt(GpuFogParams Fog, float3 P) {
     return max(Fog.AlbedoAndDensity.w + HeightTerm, 0.0);
 }
 
-// The froxels end at some distance. Behind it the weather goes on evenly, up to its ceiling.
-float4 FadeIntoDistantWeather(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float NearM,
-                              float FarM, float4 Volume) {
-    const float Density = Fog.WeatherAlbedoAndDensity.w;
-    if (Density <= 0.0) {
-        return Volume;
-    }
-    const float CeilingM = Fog.WeatherCeilingM / max(RayDirection.y, 1e-3);
-    const float Transmittance = exp(-Density * max(min(FarM, CeilingM) - NearM, 0.0));
-    const float3 Glow = AverageSkyLight(Globals) * Fog.WeatherAlbedoAndDensity.rgb;
-    return float4(Volume.rgb + Glow * ((1.0 - Transmittance) * Volume.a), Volume.a * Transmittance);
-}
-
 float PhaseHenyeyGreenstein(float CosTheta, float G) {
     float G2 = G * G;
     float Denom = max(1.0 + G2 - 2.0 * G * CosTheta, 1e-4);
@@ -179,13 +166,6 @@ float3 AllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, 
 float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float SurfaceDepth) {
     const float ViewDepth = min(SurfaceDepth, Fog.DepthParams.y);
     float4 Volume = FogInFrontOf(Fog, Lighting.FogIntegrated, PixelPosition, ViewDepth);
-    if (SurfaceDepth > ViewDepth) {
-        float3 Direction;
-        float VolumeEndM;
-        PixelRay(Globals, Fog, PixelPosition, ViewDepth, Direction, VolumeEndM);
-        Volume = FadeIntoDistantWeather(Globals, Fog, Direction, VolumeEndM, VolumeEndM * (SurfaceDepth / ViewDepth),
-                                        Volume);
-    }
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
     if (Fog.BeamCount > 0u && Globals.LocalLightCount > 0u) {
         float3 RayDirection;

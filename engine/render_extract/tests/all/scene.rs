@@ -5,7 +5,7 @@ use plana_core::string_id::StringId;
 use plana_render::scene::{
     BuiltinMesh, LocalLight, ObjectShape, Placement, RenderScene, SceneObject, ShadingOverride,
 };
-use plana_render_extract::{Fog, FrameRequest, PostProcess, PostProcessVolume, Toon};
+use plana_render_extract::{Clouds, Fog, FrameRequest, PostProcess, PostProcessVolume, Toon};
 use plana_water::components::Sea;
 use plana_world::components::{
     ChildOf, Environment, Exposure, LightFlicker, MaterialOverride, Mesh, ParticleEffect,
@@ -13,7 +13,6 @@ use plana_world::components::{
     Visibility, VisibilityMode,
 };
 use plana_world::entity::EntityId;
-use plana_world::weather::Weather;
 
 use crate::is_near;
 use crate::stage::{Stage, objects_of};
@@ -277,29 +276,33 @@ fn a_second_sea_is_not_drawn_and_is_reported_once() {
 }
 
 #[test]
-fn weather_reaches_the_scene_and_a_scene_without_it_draws_none() {
+fn clouds_and_snow_reach_the_scene_and_the_clouds_drift_with_the_wind() {
     let (mut stage, _) = Stage::with_camera();
-    let sky = stage.spawn("Sky", [0.0; 3], Environment::default());
-    let storm = Weather {
-        cloud_cover_ratio: 1.0,
-        rain_per_hour_mm: 30.0,
-        wind_speed_mps: 12.0,
-        ..Weather::default()
+    let environment = Environment {
+        snow_depth_m: 0.1,
+        ..Environment::default()
     };
-    stage.world.insert(sky, storm);
+    let toward = environment.wind_direction();
+    let sky = stage.spawn("Sky", [0.0; 3], environment);
+    let closed = Clouds {
+        cover_ratio: 1.0,
+        ..Clouds::default()
+    };
+    stage.world.insert(sky, closed);
     stage.tick();
-    let stormy = stage.draw();
-    assert_eq!(stormy.environment.cloud_cover, 1.0);
-    assert_eq!(stormy.environment.sun_intensity_below_clouds(), 0.0);
-    assert!(stormy.weather.rain_mm_per_hour > 0.0);
-    assert!(stormy.weather.stops_at_roofs());
+    let first = stage.draw();
+    assert_eq!(first.environment.cloud_cover, 1.0);
+    assert_eq!(first.environment.sun_intensity_below_clouds(), 0.0);
+    assert_eq!(first.snow_depth_m, 0.1);
+    stage.tick();
+    let drifted = stage.draw().cloud_travel_m - first.cloud_travel_m;
+    assert!(drifted.dot(toward) > 0.0, "{drifted}");
 
     stage.world.despawn(sky);
     stage.tick();
-    let calm = stage.draw();
-    assert_eq!(calm.environment.cloud_cover, 0.0);
-    assert!(!calm.weather.stops_at_roofs());
-    assert!(stormy.wind.velocity_mps.length() > calm.wind.velocity_mps.length());
+    let empty = stage.draw();
+    assert_eq!(empty.environment.cloud_cover, 0.0);
+    assert_eq!(empty.snow_depth_m, 0.0);
 }
 
 #[test]

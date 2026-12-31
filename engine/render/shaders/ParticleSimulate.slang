@@ -26,7 +26,6 @@ struct ParticleSimulateBindings {
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
 #include "LightAtPoint.slang"
-#include "SkyCover.slang"
 #include "SixWayLight.slang"
 #include "SpriteAxes.slang"
 
@@ -109,26 +108,14 @@ float3 VortexPush(GpuParticleEmitter Emitter, float3 ToSource) {
         Around * (Emitter.SourceAxisAndSwirl.w / max(AroundLength, 1e-4));
 }
 
-// The wind of the weather, which does not reach under a roof.
-float3 AirVelocityAt(GpuParticleEmitter Emitter, float3 Offset) {
-    if (Emitter.AnchorAndDrag.w <= 0.0) {
-        return float3(0.0, 0.0, 0.0);
-    }
-    const GpuSceneGlobals Globals = Scene.Globals[0];
-    if (all(Globals.WeatherWindMps.xyz == 0.0)) {
-        return float3(0.0, 0.0, 0.0);
-    }
-    return Globals.WeatherWindMps.xyz * SampleSkyOpenness(Globals, Emitter.AnchorAndDrag.xyz + Offset, 1.0);
-}
-
-void MoveParticle(GpuParticleEmitter Emitter, float3 AirVelocity, inout GpuParticleState State) {
+void MoveParticle(GpuParticleEmitter Emitter, inout GpuParticleState State) {
     float DeltaSec = Push.DeltaSec;
     State.OffsetAndAge.w += DeltaSec;
     float3 ToSource = Emitter.SourceAndPull.xyz - State.OffsetAndAge.xyz;
     float3 Acceleration = Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz) +
         VortexPush(Emitter, ToSource);
     float3 Velocity = State.VelocityAndLifetime.xyz + Acceleration * DeltaSec;
-    Velocity = AirVelocity + (Velocity - AirVelocity) * exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
+    Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
     State.VelocityAndLifetime.xyz = Velocity;
     State.OffsetAndAge.xyz += Velocity * DeltaSec;
     State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
@@ -373,7 +360,7 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     float DeltaSec = Push.DeltaSec;
-    MoveParticle(Emitter, AirVelocityAt(Emitter, State.OffsetAndAge.xyz), State);
+    MoveParticle(Emitter, State);
     float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Emitter.DepthCollision.w > 0.0 && DeltaSec > 0.0) {
         float Fraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
@@ -695,7 +682,7 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Alive) {
         // Heavy meshes fly on through the wind.
-        MoveParticle(Emitter, float3(0.0, 0.0, 0.0), State);
+        MoveParticle(Emitter, State);
         Velocity = State.VelocityAndLifetime.xyz;
         Pass.State[Slot] = State;
         Alive = State.OffsetAndAge.w < Lifetime;

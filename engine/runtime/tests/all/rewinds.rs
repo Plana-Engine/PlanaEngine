@@ -10,7 +10,6 @@ use plana_runtime::config::{HeadlessClock, InputRecording};
 use plana_world::components::{Name, Transform};
 use plana_world::player_settings::SoundSettings;
 use plana_world::scene::SCHEMA_VERSION;
-use plana_world::weather::Weather;
 
 use crate::arena::{CRATE, Disk, Play, TICK_SEC, at, entity, file, uuid, write};
 
@@ -234,35 +233,6 @@ fn an_edit_made_right_after_a_save_was_loaded_stays_after_a_rewind() {
     play.walk(0, 10);
     play.rewind(5.0 * TICK_SEC);
     assert!(near(play.x_of(CRATE), 7.0), "{}", play.x_of(CRATE));
-}
-
-#[test]
-fn weather_and_its_lightning_come_back_the_same() {
-    let mut play = Play::new();
-    let sky = play.world.spawn("Sky");
-    let storm = Weather {
-        lightnings_per_sec: 1.0,
-        ..Weather::default()
-    };
-    play.world.insert(sky, storm.clone());
-    play.frames(1);
-    let snow = Weather {
-        snow_per_hour_mm: 4.0,
-        change_sec: 2.0,
-        ..storm
-    };
-    play.world.insert(sky, snow);
-    play.frames(240);
-    let seen = play.simulation_state_hash();
-    let calm = Weather {
-        change_sec: 1.0,
-        ..Weather::default()
-    };
-    play.world.insert(sky, calm);
-    play.frames(120);
-    assert_ne!(play.simulation_state_hash(), seen);
-    play.rewind(241.0 * TICK_SEC);
-    assert_eq!(play.simulation_state_hash(), seen);
 }
 
 /// A play with a ball that falls from 30 m.

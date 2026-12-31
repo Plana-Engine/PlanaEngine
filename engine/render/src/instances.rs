@@ -661,7 +661,7 @@ impl Filler<'_> {
                         part.center.y = f32::midpoint(ground.lowest_m, ground.highest_m);
                         part.radius_m = snow_mesh::grid_radius_m()
                             + 0.5 * (ground.highest_m - ground.lowest_m)
-                            + source.scene.weather.snow_depth_m;
+                            + source.scene.snow_depth_m;
                         self.add_parts(&mut prepared, &[part]);
                     }
                     Err(error) => log::warn!("The snow is not drawn: {error}"),

@@ -139,9 +139,6 @@ impl Surroundings<'_> {
     fn place_of(&self, emitter: &EntityRef) -> Option<&GlobalTransform> {
         self.places.find(self.entities.resolve(emitter)?)
     }
-    pub fn physics(&self) -> &Physics<'_> {
-        &self.physics
-    }
 
     fn mix_at(&self, position: WorldPosition, attenuation: SpatialAttenuation) -> SpatialMix {
         self.listener()

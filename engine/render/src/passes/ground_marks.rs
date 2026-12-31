@@ -32,10 +32,6 @@ pub struct GroundMarks {
 struct DrawnMarks {
     /// The world position of the first cell, at the height that the heights in the map count from.
     corner: WorldPosition,
-    /// The snow that had fallen when the map was begun.
-    first_fallen_m: f32,
-    /// What fell since then.
-    fallen_m: f32,
     count: u64,
     newest: GroundMark,
 }
@@ -66,23 +62,19 @@ fn keep_larger(format: wgpu::TextureFormat) -> wgpu::ColorTargetState {
 
 impl DrawnMarks {
     /// Whether new marks can be added to what is drawn.
-    fn goes_on(&self, scene: &SceneMarks, fallen_snow_m: f32, camera: WorldPosition) -> bool {
+    fn goes_on(&self, scene: &SceneMarks, camera: WorldPosition) -> bool {
         const MOST_OFF_CENTER_M: f32 = 5.0;
         const MOST_ABOVE_M: f64 = 20.0;
-        /// Else small numbers lose their last digits, and marks that are full stay in the map.
-        const MOST_FALLEN_M: f32 = 0.1;
         let half = f64::from(0.5 * WIDTH_M);
         let off_center = Vec2::new(
             (camera.x - self.corner.x - half) as f32,
             (camera.z - self.corner.z - half) as f32,
         );
-        let fallen_m = fallen_snow_m - self.first_fallen_m;
         let first = scene.made_count - scene.marks.len() as u64;
         let newest = self.count.checked_sub(first + 1);
         let newest = newest.and_then(|index| scene.marks.get(index as usize));
         off_center.abs().max_element() < MOST_OFF_CENTER_M
             && (camera.y - self.corner.y).abs() < MOST_ABOVE_M
-            && (0.0..MOST_FALLEN_M).contains(&fallen_m)
             && newest == Some(&self.newest)
     }
 
@@ -97,7 +89,6 @@ impl DrawnMarks {
             height_m: center.y,
             snow_depth_m: mark.snow_depth_m,
             mud_depth_m: mark.mud_depth_m,
-            fallen_snow_m: mark.fallen_snow_m - self.first_fallen_m,
             shape: match mark.shape {
                 MarkShape::LeftFoot => MARK_SHAPE_LEFT_FOOT,
                 MarkShape::RightFoot => MARK_SHAPE_RIGHT_FOOT,
@@ -148,21 +139,17 @@ impl GroundMarks {
             self.drawn = None;
             return Ok(());
         };
-        let fallen_snow_m = scene.weather.fallen_snow_m;
-        let goes_on = |drawn: &DrawnMarks| drawn.goes_on(marks, fallen_snow_m, camera);
+        let goes_on = |drawn: &DrawnMarks| drawn.goes_on(marks, camera);
         let last = self.drawn.take().filter(goes_on);
         let is_anew = last.is_none();
         let mut drawn = last.unwrap_or_else(|| DrawnMarks {
             corner: corner_around(camera),
-            first_fallen_m: fallen_snow_m,
-            fallen_m: 0.0,
             count: 0,
             newest,
         });
         let new_count = (marks.made_count - drawn.count).min(marks.marks.len() as u64) as usize;
         let new = &marks.marks[marks.marks.len() - new_count..];
         let stamps: Vec<_> = new.iter().filter_map(|mark| drawn.stamp_of(mark)).collect();
-        drawn.fallen_m = fallen_snow_m - drawn.first_fallen_m;
         drawn.count = marks.made_count;
         drawn.newest = newest;
         self.drawn = Some(drawn);
@@ -210,7 +197,6 @@ impl GroundMarks {
             globals.has_ground_marks = 1;
             globals.ground_mark_corner = [corner.x, corner.z];
             globals.ground_mark_base_y = corner.y;
-            globals.fallen_snow_m = drawn.fallen_m;
         }
     }
 }

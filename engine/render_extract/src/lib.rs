@@ -26,7 +26,7 @@ mod water;
 
 pub use camera::render_camera;
 pub use color_lut::{ColorLutCache, parse_cube_lut};
-pub use environment::{Fog, SkyAtmosphere, SkyColors};
+pub use environment::{Clouds, Fog, SkyAtmosphere, SkyColors};
 pub use extractor::{FrameRequest, HistoryUse, RenderExtractor};
 pub use far_lights::{FarLight, describe_far_light};
 pub use ground_cover::{GroundUnderCover, place_ground_cover};
@@ -55,6 +55,7 @@ pub fn register_types(world: &mut World) {
     world.register::<Fog>();
     world.register::<SkyAtmosphere>();
     world.register::<SkyColors>();
+    world.register::<Clouds>();
     world.register::<Toon>();
     world.set_resource(GraphicsSettings::default());
     world.set_resource(ParticleInstances::default());

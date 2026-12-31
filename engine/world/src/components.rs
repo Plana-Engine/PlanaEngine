@@ -308,12 +308,15 @@ pub struct Environment {
     /// Moves plants whose material has wind_bend or wind_flutter_m: a breeze ~ 3, a storm ~ 20, 0 = still
     #[field(default = 3.0, at_least = 0.0)]
     pub wind_speed_mps: f32,
-    /// Where the wind blows to, also the wind of the Weather, turned about +Y (positive = left); 0 = toward -Z
+    /// Where the wind blows to, turned about +Y (positive = left); 0 = toward -Z
     #[field(slider(-180.0, 180.0))]
     pub wind_yaw_deg: Degrees,
-    /// How much gusts change the speed, also of the wind of the Weather, as a share of it: 0 = steady
+    /// How much gusts change the speed, as a share of it: 0 = steady
     #[field(default = 0.6, range(0.0, 1.0))]
     pub wind_gust_strength: f32,
+    /// Snow that lies on open ground, in which feet and bodies leave marks; 0 = none
+    #[field(range(0.0, 1.0))]
+    pub snow_depth_m: f32,
 }
 
 /// A view into the world; the lens is in Projection, Exposure, DepthOfField

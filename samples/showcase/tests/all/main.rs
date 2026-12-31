@@ -18,7 +18,6 @@ mod system_order;
 mod toon_showcase;
 mod ui_showcase;
 mod water_showcase;
-mod weather_showcase;
 
 use std::ops::{Deref, DerefMut};
 use std::sync::Once;

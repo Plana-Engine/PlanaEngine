@@ -1,45 +1,37 @@
-//! The sky, the air and the weather.
+//! The sky, the air and the clouds.
 
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{Quat, Vec2, Vec3};
+use plana_core::math::{DVec3, Vec2};
 use plana_render::scene::RenderScene;
-use plana_render::settings::{
-    CLOUD_TILE_KM, SkyAtmosphereSettings, SkyColorFactors, WORLD_PATTERN_PERIOD_M, WeatherSettings,
-    Wind,
-};
+use plana_render::settings::{CLOUD_TILE_KM, SkyAtmosphereSettings, SkyColorFactors, Wind};
 use plana_render::sky_atmosphere::{light_through_atmosphere, radius_km_at};
 use plana_world::SystemParam;
 use plana_world::components::Environment;
 use plana_world::query::Query;
-use plana_world::weather::{WeatherRuntime, lightning_brightness};
 
-use crate::environment::{Fog, SkyAtmosphere, SkyColors};
+use crate::environment::{Clouds, Fog, SkyAtmosphere, SkyColors};
 use crate::frame::Frame;
-
-const _: () = {
-    assert!(WeatherRuntime::TRAVEL_PERIOD_M as u32 == WORLD_PATTERN_PERIOD_M);
-    let cloud_period_m = WeatherRuntime::CLOUD_TRAVEL_PERIOD_M as u32;
-    assert!(cloud_period_m.is_multiple_of(CLOUD_TILE_KM * 1000));
-};
 
 type SceneEnvironment = (
     &'static Environment,
     Option<&'static SkyAtmosphere>,
     Option<&'static SkyColors>,
+    Option<&'static Clouds>,
     Option<&'static Fog>,
 );
 
 #[derive(SystemParam)]
 pub(crate) struct Sky<'w> {
     environments: Query<'w, SceneEnvironment>,
-    weather: Query<'w, &'static WeatherRuntime>,
 }
 
 impl Sky<'_> {
     /// Needs the sun and the exposure of the scene.
     pub fn extract(&self, frame: &Frame, scene: &mut RenderScene) {
         let exposure = scene.camera_exposure;
-        let fog = if let Some((environment, atmosphere, colors, fog)) = self.environments.first() {
+        let fog = if let Some((environment, atmosphere, colors, clouds, fog)) =
+            self.environments.first()
+        {
             let sky = &mut scene.environment;
             sky.sky_zenith_color = environment.sky_zenith_color;
             sky.sky_horizon_color = environment.sky_horizon_color;
@@ -49,6 +41,10 @@ impl Sky<'_> {
                 .clone_from(&environment.sky_texture_path);
             sky.sky_yaw_radians = Radians::from(environment.sky_yaw_deg).0;
             scene.wind = wind_of(environment, frame);
+            scene.snow_depth_m = environment.snow_depth_m;
+            if let Some(clouds) = clouds {
+                show_clouds(clouds, environment, frame, scene);
+            }
             if let Some(atmosphere) = atmosphere {
                 light_through_air(atmosphere, colors, scene);
             }
@@ -61,9 +57,6 @@ impl Sky<'_> {
         };
         scene.volumetrics = fog.to_settings();
         scene.volumetrics.ambient_radiance_nits *= exposure;
-        if let Some(weather) = self.weather.first() {
-            show_weather(weather, frame, scene);
-        }
     }
 }
 
@@ -99,42 +92,16 @@ fn light_through_air(
     sky.sky_atmosphere = Some(air);
 }
 
-fn show_weather(weather: &WeatherRuntime, frame: &Frame, scene: &mut RenderScene) {
-    const LIGHTNING_LUX_AT_ONE_KM: f32 = 9000.0;
-    let now = &weather.now;
+fn show_clouds(clouds: &Clouds, environment: &Environment, frame: &Frame, scene: &mut RenderScene) {
+    /// The air is never still at the height of the clouds.
+    const SPEED_MPS: f64 = 10.0;
+    // Single clouds repeat after a tile. Those of a closed sky never do and jump here, so it takes hours to get there.
+    const PERIOD_M: f64 = 10_000.0 * CLOUD_TILE_KM as f64;
     let sky = &mut scene.environment;
-    sky.cloud_cover = now.cloud_cover_ratio;
-    sky.cloud_transmittance = now.cloud_transmittance_ratio;
-    sky.cloud_color = now.cloud_color;
-
-    let behind_sec = frame.behind_sec();
-    let lightning_km = weather.lightning_distance_m * 0.001;
-    let lightning_age_sec = weather.lightning_age_sec - behind_sec;
-    let lightning_lux = LIGHTNING_LUX_AT_ONE_KM / (lightning_km * lightning_km)
-        * lightning_brightness(lightning_age_sec, weather.lightning_seed);
-    let to_lightning = Quat::from_axis_angle(Vec3::Y, weather.lightning_bearing_rad);
-    scene.weather = WeatherSettings {
-        rain_mm_per_hour: now.rain_per_hour_mm * weather.spell_scale,
-        snow_mm_per_hour: now.snow_per_hour_mm * weather.spell_scale,
-        rain_travel_m: weather.rain_travel_m - weather.rain_velocity_mps * behind_sec,
-        snow_travel_m: weather.snow_travel_m - weather.snow_velocity_mps * behind_sec,
-        air_travel_m: weather.air_travel_m - weather.wind_velocity_mps * behind_sec,
-        cloud_travel_m: weather.cloud_travel_m - weather.cloud_velocity_mps * behind_sec,
-        rain_velocity_mps: weather.rain_velocity_mps,
-        snow_velocity_mps: weather.snow_velocity_mps,
-        wind_velocity_mps: weather.wind_velocity_mps,
-        fog_density_per_m: now.fog_density_per_m * weather.spell_scale,
-        dust_density_per_m: now.dust_density_per_m * weather.gust_scale,
-        ground_wetness: weather.ground_wetness_ratio,
-        puddle_fill: weather.puddle_fill_ratio,
-        snow_cover: weather.snow_cover_ratio,
-        snow_depth_m: weather.snow_depth_m(),
-        fallen_snow_m: weather.fallen_snow_m,
-        lightning_illuminance: lightning_lux * scene.camera_exposure,
-        lightning_direction: to_lightning * Vec3::NEG_Z,
-        lightning_distance_m: weather.lightning_distance_m,
-        lightning_seed: weather.lightning_seed,
-    };
-    let wind = weather.wind_velocity_mps;
-    scene.wind.velocity_mps += Vec2::new(wind.x, wind.z);
+    sky.cloud_cover = clouds.cover_ratio;
+    sky.cloud_transmittance = clouds.transmittance_ratio;
+    sky.cloud_color = clouds.color;
+    let travelled_m = frame.drawn_time_sec() * SPEED_MPS;
+    let travel_m = DVec3::from(environment.wind_direction()) * travelled_m;
+    scene.cloud_travel_m = travel_m.rem_euclid(DVec3::splat(PERIOD_M)).as_vec3();
 }

@@ -48,20 +48,20 @@ fn log_read_gives_the_new_warnings_and_errors() {
 fn log_set_level_changes_one_category() {
     let mut engine = TestEngine::new();
     let levels = |answer: Json| answer["min_levels"].clone();
-    let set = json_object! { "level": "debug", "category": "Weather" };
+    let set = json_object! { "level": "debug", "category": "Water" };
     let after = levels(engine.call("log_set_level", set).unwrap());
-    assert_eq!(after["Weather"].as_str(), Some("debug"));
+    assert_eq!(after["Water"].as_str(), Some("debug"));
     assert_eq!(after["default"].as_str(), Some("info"));
-    let back = json_object! { "level": "info", "category": "Weather" };
+    let back = json_object! { "level": "info", "category": "Water" };
     let after = levels(engine.call("log_set_level", back).unwrap());
-    assert_eq!(after["Weather"].as_str(), Some("info"));
+    assert_eq!(after["Water"].as_str(), Some("info"));
 
     for (params, told) in [
         (json_object! { "level": "loud" }, "loud"),
         (json_object! {}, "level"),
         (
-            json_object! { "level": "info", "category": "Wether" },
-            "Weather",
+            json_object! { "level": "info", "category": "Watr" },
+            "Water",
         ),
     ] {
         let error = engine.call("log_set_level", params).unwrap_err();

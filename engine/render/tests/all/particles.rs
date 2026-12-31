@@ -219,16 +219,11 @@ fn sprites_fly_collide_and_glow() {
                 ],
             );
         }),
-        ("particles_in_weather", 30, |scene, frame| {
+        ("particles_in_fog", 30, |scene, frame| {
             scene.volumetrics.enabled = true;
             scene.volumetrics.density_per_m = 0.15;
             scene.volumetrics.temporal_blend = 0.0;
-            scene.weather.wind_velocity_mps = Vec3::new(4.0, 0.0, 0.0);
-            let blown = ParticleEmitter {
-                drag_per_sec: 3.0,
-                ..smoke(12)
-            };
-            emit(scene, frame, vec![(fire(11), 4), (blown, 2)]);
+            emit(scene, frame, vec![(fire(11), 4), (smoke(12), 2)]);
         }),
     ]);
 }

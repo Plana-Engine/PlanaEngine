@@ -263,15 +263,6 @@ impl Frame<'_> {
         } else {
             &targets.color
         };
-        world.precipitation.record(
-            gpu,
-            encoder,
-            of_view,
-            &content.drops,
-            depth,
-            &color.view,
-            &targets.reactive.view,
-        )?;
         Ok(color.read_view.clone())
     }
 

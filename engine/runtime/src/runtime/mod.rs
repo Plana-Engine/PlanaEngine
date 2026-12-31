@@ -472,8 +472,6 @@ fn make_world(
     plana_anim::register_types(&mut world);
     world.set_service(AnimationEngine::new(assets.clone(), shared_files.clone()));
     plana_anim::add_systems(&mut systems);
-    plana_world::weather::register_types(&mut world);
-    plana_world::weather::add_systems(&mut systems);
     plana_render_extract::register_types(&mut world);
     plana_render_extract::add_systems(&mut systems);
     world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));

@@ -89,8 +89,7 @@ StampedTexel FragmentMain(StampVertex Input) {
     const float2 Snow = Profile(Mark.SnowDepthM * Sinks, FromEdgeM, SnowWallM, 0.16);
     const float2 Mud = Profile(Mark.MudDepthM * Sinks, FromEdgeM, MudWallM, 0.32);
     StampedTexel Out;
-    // Snow that falls later is taken off again when the map is read.
-    Out.Marks = float4(Snow + Mark.FallenSnowM * step(1e-5, Snow), Mud);
+    Out.Marks = float4(Snow, Mud);
     Out.HeightM = Mark.HeightM;
     return Out;
 }

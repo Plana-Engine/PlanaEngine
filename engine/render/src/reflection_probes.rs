@@ -47,7 +47,7 @@ pub fn distance_to_box(from_center: Vec3, probe: &ReflectionProbe) -> f32 {
     outside.max(Vec3::ZERO).length()
 }
 
-/// The light that captures show, coarse enough that a change in the weather does not capture anew in every frame.
+/// The light that captures show, coarse enough that clouds that come up do not capture anew in every frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct LightAround {
     to_sun: Vec3,

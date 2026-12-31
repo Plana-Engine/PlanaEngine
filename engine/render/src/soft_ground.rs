@@ -25,8 +25,6 @@ pub struct GroundMark {
     pub half_width_m: f32,
     pub snow_depth_m: f32,
     pub mud_depth_m: f32,
-    /// `WeatherSettings::fallen_snow_m` when it was made.
-    pub fallen_snow_m: f32,
     pub shape: MarkShape,
 }
 

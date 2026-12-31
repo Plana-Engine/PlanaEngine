@@ -11,21 +11,11 @@ struct ClosedClouds {
     float Dimming;          // of the light on level ground, against a clear sky
 };
 
-static const float3 LightningColor = float3(0.86, 0.92, 1.0);
-
-// The eye bears only so much more light than it is used to.
-float LightningFlash(float Daylight, float Light) {
-    static const float MostTimesDaylight = 25.0;
-    return Light / (1.0 + Light / max(MostTimesDaylight * Daylight, 1e-6));
-}
-
 ClosedClouds EvaluateClosedClouds(GpuSceneGlobals Globals) {
     const float3 Above = SampleClearIrradiance(Globals, float3(0.0, 1.0, 0.0)) + Globals.CloudSunlightAndCover.rgb;
     const float3 Mixed = lerp(Above, Globals.CloudColor.rgb * Luminance(Above), 0.75);
     ClosedClouds Clouds;
     Clouds.LevelIrradiance = Mixed * Globals.CloudTransmittance;
-    const float Flash = LightningFlash(Luminance(Clouds.LevelIrradiance), Globals.LightningDirectionAndLight.w);
-    Clouds.LevelIrradiance += LightningColor * Flash;
     Clouds.Dimming = Globals.CloudTransmittance;
     return Clouds;
 }
@@ -83,11 +73,6 @@ float3 DarkenByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
     const float TowardSun = saturate(dot(Direction, normalize(Globals.DirectionToSunAndIntensity.xyz)) * 0.5 + 0.5);
     Above *= 0.9 + 0.5 * pow(TowardSun, 6.0);
     Above += Globals.CloudSunlightAndCover.rgb * (Clouds.Dimming * 0.6 * pow(TowardSun, 12.0));
-    if (Globals.LightningDirectionAndLight.w > 0.0) {
-        // The clouds light up around the lightning.
-        const float Toward = saturate(dot(Direction, Globals.LightningDirectionAndLight.xyz) * 0.5 + 0.5);
-        Above *= 0.6 + 1.4 * pow(Toward, 8.0);
-    }
     const float3 Closed = lerp(Clear * Clouds.Dimming, Above, smoothstep(-0.06, 0.04, Direction.y));
     return lerp(Clear, Closed, Cover);
 }

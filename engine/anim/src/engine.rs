@@ -19,7 +19,6 @@ use plana_world::components::{Projection, ProjectionKind, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
-use plana_world::weather::WeatherRuntime;
 use plana_world::world::params::{MessageWriter, Res, ResMut, SrvMut, Steering, Taker};
 use plana_world::world::{Entities, Service};
 use plana_world::world_systems::ActiveCamera;
@@ -175,7 +174,6 @@ pub struct Surroundings<'w> {
     visibility: Query<'w, &'static GlobalVisibility>,
     camera: Option<Res<'w, ActiveCamera>>,
     cameras: Query<'w, (&'static GlobalTransform, Option<&'static Projection>)>,
-    weather: Query<'w, &'static WeatherRuntime>,
     spring_tuning: Res<'w, SpringBoneTuning>,
 }
 
@@ -430,18 +428,12 @@ pub(crate) fn evaluate_characters(
         });
         character.look_around(entities, &around, &required, &engine.shared.assets);
     }
-    let wind_mps = around
-        .weather
-        .first()
-        .map_or(Vec3::ZERO, |weather| weather.wind_velocity_mps);
-    let mut spring_tuning = around.spring_tuning.clone();
-    spring_tuning.wind = spring_tuning.wind.with_weather(wind_mps);
     let tick = Tick {
         time: &time,
         state: &state,
         requests: TickRequests::take(requests, entities),
         viewer: around.viewer(),
-        spring_tuning,
+        spring_tuning: around.spring_tuning.clone(),
     };
     let shared = &mut engine.shared;
     for_each_side_by_side(characters.iter_mut().collect(), |character| {

@@ -548,7 +548,6 @@ struct GpuSceneGlobals {
     u32 HasGroundMarks = 0;
     u32 HasPlantLean = 0;
     f32 GroundMarkBaseY = 0.0f; // camera-relative; the map holds heights from here
-    f32 FallenSnowM = 0.0f; // since the map of the marks was drawn anew
     f32 SnowDepthM = 0.0f;
     u32 HasSkyCover = 0;
     u32 HasWaterRipple = 0;
@@ -557,15 +556,6 @@ struct GpuSceneGlobals {
     f32 SkyCoverWidthM = 1.0f;
     f32 SkyCoverDepthM = 1.0f;
     f32 CloudTransmittance = 1.0f;
-    // What the weather left on open ground, each from 0 to 1.
-    f32 GroundWetness = 0.0f;
-    f32 PuddleFill = 0.0f;
-    f32 SnowCover = 0.0f;
-    f32 RainMmPerHour = 0.0f;
-    // Toward a flash of lightning. w: its light on level ground, over pi; 0 without one.
-    Vec4 LightningDirectionAndLight = {0.0f, 0.0f, -1.0f, 0.0f};
-    // What the weather adds to the wind of the scene.
-    Vec4 WeatherWindMps = {0.0f, 0.0f, 0.0f, 0.0f};
     // The colour that light takes inside the clouds, with a luminance of one.
     Vec4 CloudColor = {1.0f, 1.0f, 1.0f, 0.0f};
     // How far the wind has carried the clouds toward +X (x) and +Z (y).
@@ -844,10 +834,7 @@ struct GpuFogParams {
     f32 HistoryClampScale = 1.25f;
     u32 BeamShadowSegments = 8;
     u32 BeamShadowTaps = 4;
-    f32 WeatherCeilingM = 1000.0f;
-    // Fog and dust of the weather, lit by the sky. They fill the open air up to the ceiling and keep out of rooms.
-    Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
-    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how much the wind lifts from the ground, from 0 to 1
+    u32 Reserved1 = 0;
     Array<UVec4, 16> BeamLightIndices = {};
 };
 
@@ -1120,9 +1107,8 @@ struct GpuGroundMark {
     f32 HeightM = 0.0f; // of the ground, from the base of the map
     f32 SnowDepthM = 0.0f;
     f32 MudDepthM = 0.0f;
-    f32 FallenSnowM = 0.0f; // when it was made, as in the globals
     u32 Shape = 0;
-    Vec2 Reserved0 = {0.0f, 0.0f};
+    u32 Reserved0 = 0;
 };
 
 // How far the plants in a cell lean along x and z, from 0 upright to 1 on the ground: now and in the frame before.
@@ -1174,22 +1160,6 @@ struct WaterRipplesPushConstants {
     u32 FirstContact = 0;
     u32 ContactCount = 0;
     f32 DeltaSec = 1.0f / 60.0f;
-};
-
-static const u32 PrecipitationRain = 0u;
-static const u32 PrecipitationSnow = 1u;
-static const u32 PrecipitationSplash = 2u;
-static const u32 PrecipitationLightning = 3u;
-static const u32 PrecipitationSand = 4u;
-
-struct PrecipitationPushConstants {
-    Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};
-    Vec4 VelocityAndStreakSec = {0.0f, -8.0f, 0.0f, 0.02f};
-    u32 Shape = 0;
-    f32 RadiusM = 0.001f;
-    f32 Opacity = 1.0f;
-    f32 NearestM = 0.0f;
-    u32 Seed = 0;
 };
 
 struct ParticleRefractionPushConstants {

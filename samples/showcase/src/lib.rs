@@ -19,7 +19,6 @@ pub mod toon_showcase;
 pub mod ui_showcase;
 pub mod view_camera;
 pub mod view_camera_view_model;
-pub mod weather_showcase;
 
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 
@@ -39,7 +38,6 @@ use crate::ui_showcase::{
     settings_form_view_model, storage, storage_view_model, ui_pages, ui_pages_view_model,
     workbench, workbench_camera, workbench_light, workbench_view_model,
 };
-use crate::weather_showcase::{weather_picker, weather_picker_view_model};
 
 pub struct Showcase;
 
@@ -64,8 +62,6 @@ impl Game for Showcase {
         toon_looks::register_types(types);
         toon_looks_view_model::register_types(types);
         toon_camera::register_types(types);
-        weather_picker::register_types(types);
-        weather_picker_view_model::register_types(types);
         spell_cast::register_types(types);
         caster_hands::register_types(types);
         timed_effects::register_types(types);
@@ -122,7 +118,6 @@ impl Game for Showcase {
         toon_character::add_systems(systems);
         toon_camera::add_systems(systems);
         toon_stage::add_systems(systems);
-        weather_picker_view_model::add_systems(systems);
         spell_cast::add_systems(systems);
         caster_hands::add_systems(systems);
         timed_effects::add_systems(systems);

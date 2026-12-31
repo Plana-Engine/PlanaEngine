@@ -58,7 +58,6 @@ pub const ENGINE_CATEGORIES: &[&str] = &[
     "Ui",
     "Video",
     "Water",
-    "Weather",
     "World",
 ];
 

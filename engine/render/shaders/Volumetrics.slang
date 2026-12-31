@@ -18,7 +18,6 @@ struct VolumetricsBindings {
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
 #include "SkyLight.slang"
-#include "WeatherSurface.slang"
 #include "ProbeGi.slang"
 #include "FogBeforeSurface.slang"
 
@@ -28,34 +27,6 @@ GpuSceneGlobals LoadGlobals() {
 
 GpuFogParams LoadFogParams() {
     return Pass.FogParams[0];
-}
-
-// Loose snow, sand and spray that the wind drags along the ground: how much denser the air is there.
-float DriftAlongGround(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, float3 Wrapped) {
-    static const float LayerM = 0.3;
-    static const float Densest = 7.0;
-    const float LiftedShare = Fog.WeatherTravelM.w;
-    const float HeightM = HeightAboveRainedOn(Globals, P);
-    if (LiftedShare <= 0.0 || HeightM > 6.0 * LayerM) {
-        return 0.0;
-    }
-    const float Streamers = smoothstep(0.35, 0.8, GroundNoise(Wrapped.xz, 2.0, 22u));
-    return Densest * LiftedShare * Streamers * exp(-max(HeightM, 0.0) / LayerM);
-}
-
-// The density, and in y how thick a bank it lies in, 1 on average.
-float2 WeatherDensityAt(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P) {
-    const float Density = Fog.WeatherAlbedoAndDensity.w;
-    if (Density <= 0.0) {
-        return float2(0.0, 1.0);
-    }
-    const float3 Wrapped = P + Globals.PatternOriginAndTime.xyz - Fog.WeatherTravelM.xyz;
-    const float2 Across = Wrapped.xz + Wrapped.y * float2(0.35, 0.6);
-    const float Banks = GroundNoise(Across, 8.0, 20u) * 0.65 + GroundNoise(Across + Wrapped.y, 4.0, 21u) * 0.35;
-    // As much thicker inside a bank as the air between two banks is clear, so that the mean stays.
-    const float Thickness = lerp(0.3, 1.7, smoothstep(0.3, 0.7, Banks));
-    const float Drift = DriftAlongGround(Globals, Fog, P, Wrapped);
-    return float2(Density * (Thickness + Drift) * SampleSkyOpenness(Globals, P, 0.8), Thickness);
 }
 
 // Offset is the place inside the froxel, from 0 to 1.
@@ -163,13 +134,6 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
 
     const float3 FogLight = DirectLight + Air.Light + SkyLightInFog(Globals, Fog) * Air.OutsideShare;
     float4 Current = float4(FogLight * Fog.AlbedoAndDensity.rgb * Density, Density);
-    const float2 Weather = WeatherDensityAt(Globals, Fog, P);
-    if (Weather.x > 0.0) {
-        // Little light from around comes into the middle of a bank.
-        const float3 FromAround =
-            (Air.Light + AverageSkyLight(Globals) * Air.OutsideShare) * lerp(1.25, 0.8, 0.5 * Weather.y);
-        Current += float4((DirectLight + FromAround) * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * Weather.x;
-    }
     if (!all(isfinite(Current))) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }

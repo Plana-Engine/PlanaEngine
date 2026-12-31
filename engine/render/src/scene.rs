@@ -16,7 +16,7 @@ use plana_core::ui_draw::UiDrawList;
 use crate::camera::Camera;
 use crate::settings::{
     DecalSettings, EnvironmentSettings, LocalLightSettings, PostProcessSettings, ToonSettings,
-    VolumetricSettings, WeatherSettings, Wind,
+    VolumetricSettings, Wind,
 };
 use crate::soft_ground::{Coating, GroundMarks, PlantPush, SnowGround};
 use crate::uploads::Urgency;
@@ -639,7 +639,10 @@ pub struct RenderScene {
     pub direction_to_sun: Vec3,
     pub environment: EnvironmentSettings,
     pub wind: Wind,
-    pub weather: WeatherSettings,
+    /// How far the clouds have drifted. Not in `EnvironmentSettings`: that is no new light to wait for.
+    pub cloud_travel_m: Vec3,
+    /// On open ground where nobody walked; 0 without snow.
+    pub snow_depth_m: f32,
     /// Lights, sky and particles arrive multiplied by this already; materials keep their nits.
     pub camera_exposure: f32,
     pub post_process: PostProcessSettings,
@@ -707,7 +710,8 @@ impl Default for RenderScene {
             direction_to_sun: Vec3::new(0.55, 0.80, 0.65).normalize(),
             environment: EnvironmentSettings::default(),
             wind: Wind::default(),
-            weather: WeatherSettings::default(),
+            cloud_travel_m: Vec3::ZERO,
+            snow_depth_m: 0.0,
             camera_exposure: 1.0,
             post_process: PostProcessSettings::default(),
             toon: ToonSettings::default(),

@@ -14,7 +14,7 @@ use template_3d::Template3d;
 use third_person_sample::ThirdPersonSample;
 
 const SIZE: (u32, u32) = (320, 180);
-/// Until weather, fire and water are under way, and the light of the frames before has added up.
+/// Until fire and water are under way, and the light of the frames before has added up.
 const FRAMES: u64 = 8;
 
 /// A large level takes 3 GB, and drawing one keeps all cores busy: no level is drawn while a test holds this.
@@ -189,10 +189,5 @@ mod effects {
     #[test]
     fn showcase_water() {
         draw_showcase("water");
-    }
-
-    #[test]
-    fn showcase_weather() {
-        draw_showcase("weather");
     }
 }

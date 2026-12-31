@@ -351,7 +351,7 @@ fn light_in_fog_neither_flickers_nor_has_bright_spots() {
 }
 
 /// The same glowing wall far away, once opaque and once of a material that blends but lets nothing through.
-fn far_wall_in_rain_haze(alpha_mode: AlphaMode, fog_density_per_m: f32) -> Option<f64> {
+fn far_wall_in_fog(alpha_mode: AlphaMode, fog_density_per_m: f32) -> Option<f64> {
     let mut renderer = open_renderer()?;
     let assets = engine_assets();
     let wall = MadeMaterial::new(
@@ -370,8 +370,8 @@ fn far_wall_in_rain_haze(alpha_mode: AlphaMode, fog_density_per_m: f32) -> Optio
     scene.camera.far_plane_m = 3000.0;
     scene.environment.sun_intensity = 0.0;
     scene.environment.sky_intensity = 0.1;
-    // The density of engine/content/prefabs/weather/storm.prefab.json is 0.006.
-    scene.weather.fog_density_per_m = fog_density_per_m;
+    scene.volumetrics.enabled = true;
+    scene.volumetrics.density_per_m = fog_density_per_m;
     scene.objects = vec![wall.solid_box(
         WorldPosition::new(0.0, 0.0, -1000.0),
         Vec3::new(1500.0, 600.0, 1.0),
@@ -385,14 +385,14 @@ fn far_wall_in_rain_haze(alpha_mode: AlphaMode, fog_density_per_m: f32) -> Optio
 }
 
 #[test]
-fn weather_fog_hides_a_far_surface_that_blends_as_well_as_an_opaque_one() {
-    let Some(clear) = far_wall_in_rain_haze(AlphaMode::Blend, 0.0) else {
+fn fog_hides_a_far_surface_that_blends_as_well_as_an_opaque_one() {
+    let Some(clear) = far_wall_in_fog(AlphaMode::Blend, 0.0) else {
         return;
     };
     assert!(clear > 0.7, "the wall shows without fog: {clear}");
-    let opaque = far_wall_in_rain_haze(AlphaMode::Opaque, 0.006).unwrap();
+    let opaque = far_wall_in_fog(AlphaMode::Opaque, 0.1).unwrap();
     assert!(opaque < clear - 0.2, "fog hides the opaque wall: {opaque}");
-    let blended = far_wall_in_rain_haze(AlphaMode::Blend, 0.006).unwrap();
+    let blended = far_wall_in_fog(AlphaMode::Blend, 0.1).unwrap();
     assert!(
         (blended - opaque).abs() < 0.05,
         "blended {blended}, opaque {opaque}"

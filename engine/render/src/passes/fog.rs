@@ -1,4 +1,4 @@
-//! Fog, the haze of the weather and the air between the camera and what it sees. The fog is worked out in a grid of
+//! Fog and the air between the camera and what it sees. The fog is worked out in a grid of
 //! cells along the view.
 
 use plana_core::error::Result;
@@ -12,14 +12,8 @@ use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::globals::FrameView;
 use crate::gpu_types::{FOG_FLAG_XY_JITTER, GpuFogParams, columns};
 use crate::scene::RenderScene;
-use crate::settings::WeatherSettings;
 use crate::surface_pipelines::HDR_FORMAT;
 
-/// Of the weather's fog, which `VolumetricSettings` know nothing about.
-const WEATHER_RANGE_M: f32 = 160.0;
-const WEATHER_CEILING_M: f32 = 120.0;
-/// This wind lifts all the loose snow and sand there is.
-const GUSTY_WIND_MPS: f32 = 9.0;
 /// Cells are about evenly deep up to here, and grow with the distance behind it.
 const EVEN_DEPTH_M: f32 = 1.0;
 /// A share of all light. Beyond such a change the fog of the last frames would glow on after the light.
@@ -101,23 +95,6 @@ fn lights_of(scene: &RenderScene) -> Vec<f32> {
         .collect()
 }
 
-fn add_weather(params: &mut GpuFogParams, weather: &WeatherSettings) {
-    const DROPS: Vec3 = Vec3::splat(0.98);
-    const BLOWN_SAND: Vec3 = Vec3::new(0.86, 0.66, 0.42);
-    let density = weather.air_density_per_m();
-    if density <= 0.0 {
-        return;
-    }
-    let albedo = DROPS.lerp(BLOWN_SAND, weather.dust_density_per_m / density);
-    let gustiness = (weather.wind_velocity_mps.length() / GUSTY_WIND_MPS).min(1.0);
-    params.weather_albedo_and_density = albedo.extend(density).to_array();
-    params.weather_travel_m = weather
-        .air_travel_m
-        .extend(gustiness * gustiness)
-        .to_array();
-    params.weather_ceiling_m = WEATHER_CEILING_M;
-}
-
 impl Fog {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let compute = |entry| gpu.compute_pipeline(&ShaderEntry::new("Volumetrics", entry));
@@ -167,13 +144,12 @@ impl Fog {
     }
 
     pub fn is_wanted(scene: &RenderScene) -> bool {
-        scene.volumetrics.enabled || scene.weather.air_density_per_m() > 0.0
+        scene.volumetrics.enabled
     }
 
     /// `beams` are the spot lights whose cones are seen. Before the groups that the passes share.
     pub fn prepare(&mut self, gpu: &Gpu, scene: &RenderScene, view: &FrameView, beams: &[u32]) {
         let fog = &scene.volumetrics;
-        let weather_density = scene.weather.air_density_per_m();
         let camera = &view.camera;
         if !Self::is_wanted(scene) || !view.shows_air {
             self.cells = None;
@@ -193,12 +169,7 @@ impl Fog {
         let cells = self.cells.insert(cells);
 
         let near = camera.near_plane_m.max(0.05);
-        let range = if weather_density > 0.0 {
-            fog.max_distance_m.max(WEATHER_RANGE_M)
-        } else {
-            fog.max_distance_m
-        };
-        let far = range.min(camera.far_plane_m).max(near * 2.0);
+        let far = fog.max_distance_m.min(camera.far_plane_m).max(near * 2.0);
         let depth = Vec4::new(near, far, (far / EVEN_DEPTH_M).ln_1p(), EVEN_DEPTH_M);
         let lights = lights_of(scene);
         let is_averaged = fog.temporal_blend > 0.0;
@@ -212,7 +183,6 @@ impl Fog {
         let camera_moved = camera.world_origin.offset_from(view.previous.camera);
         let previous_from_current =
             view.previous.view_projection * Mat4::from_translation(camera_moved.as_vec3());
-        let own_fog = |density| if fog.enabled { density } else { 0.0 };
         let ambient = fog.ambient_radiance_nits * scene.environment.daylight_below_clouds();
         let advanced = &scene.post_process.advanced;
         let mut params = GpuFogParams {
@@ -223,9 +193,9 @@ impl Fog {
             grid_z: grid[2],
             tile_pixels: tile,
             depth_params: depth.to_array(),
-            albedo_and_density: fog.albedo.extend(own_fog(fog.density_per_m)).to_array(),
+            albedo_and_density: fog.albedo.extend(fog.density_per_m).to_array(),
             height_fog: [
-                own_fog(fog.height_density_per_m),
+                fog.height_density_per_m,
                 (fog.base_height_m - camera.world_origin.y) as f32,
                 fog.height_falloff_per_m,
                 fog.anisotropy,
@@ -254,7 +224,6 @@ impl Fog {
             params.flags |= FOG_FLAG_XY_JITTER;
         }
         params.beam_light_indices.as_flattened_mut()[..beams.len()].copy_from_slice(beams);
-        add_weather(&mut params, &scene.weather);
         gpu.queue
             .write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
     }

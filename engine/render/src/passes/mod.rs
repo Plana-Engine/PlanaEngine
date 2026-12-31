@@ -15,7 +15,6 @@ pub mod motion_blur;
 pub mod occlusion_culling;
 pub mod particle_refraction;
 pub mod particles;
-pub mod precipitation;
 pub mod present;
 pub mod probe_gi;
 pub mod ray_scene;

@@ -68,6 +68,10 @@ CharacterMovement/walk_speed_mps
 CharacterMovement/wall_stop_sec
 ChildOf
 ChildOf/parent
+Clouds
+Clouds/color
+Clouds/cover_ratio
+Clouds/transmittance_ratio
 Collider
 Collider/cylinder_half_height_m
 Collider/enabled
@@ -136,6 +140,7 @@ Environment/sky_luminance_nits
 Environment/sky_texture_path
 Environment/sky_yaw_deg
 Environment/sky_zenith_color
+Environment/snow_depth_m
 Environment/wind_gust_strength
 Environment/wind_speed_mps
 Environment/wind_yaw_deg
