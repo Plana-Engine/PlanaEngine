@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- plana_icon.rc and tools/launcher/build.rs put it into the programs.
+     activeCodePage makes the process ANSI code page UTF-8 (Windows 10 1903+): every narrow Win32 call then uses UTF-8, so
+     paths with Japanese / Korean names work.
+     heapType takes the newer heap of Windows (Windows 10 2004+). The older one keeps the gaps that things of many sizes
+     leave when they come and go: hundreds of MB after some minutes in a large level. An allocator in our code cannot do
+     this, as `std` is a library of its own with the heap of the process. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+      <heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>
+    </windowsSettings>
+  </application>
+</assembly>

@@ -182,6 +182,42 @@ fn a_drawn_frame_frees_the_meshes_that_its_scene_calls_gone() {
 }
 
 #[test]
+fn rays_are_ready_for_a_mesh_before_it_is_in_the_picture_and_large_ones_take_turns() {
+    // Too large to be made ready in one frame.
+    const MESHES: [&str; 2] = [
+        "engine://test/ahead_square_1",
+        "engine://test/ahead_square_2",
+    ];
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let _in_use = MESHES.map(|mesh| assets.add_made(mesh, square(130)));
+    let mut scene = empty_scene();
+    scene.post_process.ray_traced_shadows = true;
+    scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
+    scene.objects = vec![object(1, BuiltinMesh::Box, IN_VIEW)];
+    let mut count_built = |scene: &RenderScene| {
+        renderer.draw(scene, &assets, (320, 240)).unwrap();
+        renderer.frame_counts().built_ray_meshes
+    };
+    assert_eq!(count_built(&scene), 1);
+    scene.coming_meshes = MESHES.map(StringId::new).into();
+    let built: Vec<_> = (0..8).map(|_| count_built(&scene)).collect();
+    assert_eq!(built.iter().sum::<u32>(), 2, "{built:?}");
+    assert!(built.iter().all(|&count| count <= 1), "{built:?}");
+
+    let shape = ObjectShape::Cooked(StringId::new(MESHES[0]));
+    let placement = Placement {
+        position: IN_VIEW,
+        ..Placement::default()
+    };
+    scene.objects.push(SceneObject::new(2, shape, placement));
+    assert_eq!(count_built(&scene), 0);
+    assert_no_complaints();
+}
+
+#[test]
 fn a_texture_that_finds_no_room_is_reported_once_and_comes_when_others_go() {
     // More than the 4096 places of the table.
     const MANY: u32 = 4200;
