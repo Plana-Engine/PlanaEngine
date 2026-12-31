@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_world::SystemParam;
 use plana_world::entity::EntityId;
 use plana_world::world::params::Res;
@@ -16,6 +17,7 @@ use rapier3d_f64::prelude::{
 
 use crate::components::BodyMotionKind;
 use crate::convert::{point, pose, position_of, vector};
+use crate::far_bodies::StandingFar;
 use crate::layers::{LayerMask, Layers};
 use crate::physics_world::PhysicsWorld;
 use crate::shapes::append_triangles;
@@ -158,14 +160,25 @@ pub struct OverlapHit {
     pub is_sensor: bool,
 }
 
+pub(crate) type PlacedShape = (SharedShape, Pose);
+
 /// The shapes of everything that stands still. Their triangles can be made on another thread.
 pub struct StandingShapes {
     /// What the triangles count from.
     pub origin: WorldPosition,
     /// In the order of the ids of their entities, which is the same in every run.
-    shapes: Vec<(SharedShape, Pose)>,
+    shapes: Vec<(Uuid, PlacedShape)>,
+    far: StandingFar,
 }
 impl StandingShapes {
+    /// Also those of what is out of the world, which can take a while.
+    #[must_use]
+    pub fn with_far(mut self) -> Self {
+        self.shapes
+            .extend(std::mem::take(&mut self.far).list_shapes());
+        self.shapes.sort_by_key(|(entity, _)| *entity);
+        self
+    }
     pub fn triangles(&self) -> Vec<[Vec3; 3]> {
         self.list_triangles(self.shapes.iter())
     }
@@ -175,11 +188,11 @@ impl StandingShapes {
     }
     fn list_triangles<'a>(
         &self,
-        shapes: impl Iterator<Item = &'a (SharedShape, Pose)>,
+        shapes: impl Iterator<Item = &'a (Uuid, PlacedShape)>,
     ) -> Vec<[Vec3; 3]> {
         let origin = point(self.origin);
         let mut triangles = Vec::new();
-        for (shape, place) in shapes {
+        for (_, (shape, place)) in shapes {
             append_triangles(shape, place, origin, &mut triangles);
         }
         triangles
@@ -196,7 +209,7 @@ impl StandingShapes {
         let origin = point(self.origin);
         let index_of = |value: f64| (value / f64::from(size_m)).floor() as i32;
         let mut squares: BTreeMap<_, Vec<usize>> = BTreeMap::new();
-        for (index, (shape, place)) in self.shapes.iter().enumerate() {
+        for (index, (_, (shape, place))) in self.shapes.iter().enumerate() {
             let bounds = shape.compute_aabb(place);
             let border = Vector::splat(border_m.into());
             let (low, high) = (bounds.mins - origin - border, bounds.maxs - origin + border);
@@ -218,7 +231,8 @@ const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 const MAX_RAY_LENGTH_M: f64 = 1.0e6;
 const MAX_SWEEP_M: f64 = 1.0e5;
 
-/// The bodies of the last physics tick, without those of entities that are gone since.
+/// The bodies of the last physics tick, without those of entities that are gone since. Rays, sweeps and overlaps also
+/// meet the still bodies of a large level that are out of the world for now; links to those resolve to nothing.
 #[derive(SystemParam)]
 pub struct Physics<'w> {
     entities: &'w Entities,
@@ -231,6 +245,16 @@ struct Found {
     surface: SurfaceType,
     layer: StringId,
     is_sensor: bool,
+}
+
+fn with_colliders<T>(
+    world: &PhysicsWorld,
+    finds: &dyn Fn(&Collider) -> bool,
+    ask: impl FnOnce(QueryPipeline) -> T,
+) -> T {
+    let finds = |_: ColliderHandle, collider: &Collider| finds(collider);
+    let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
+    ask(world.rapier().query_pipeline_with_filter(filter))
 }
 
 /// A body of several shapes is met once.
@@ -255,7 +279,12 @@ impl<'w> Physics<'w> {
         &self.physics
     }
 
-    fn finds(&self, filter: &PhysicsQueryFilter, collider: &Collider) -> bool {
+    fn finds(
+        &self,
+        world: &PhysicsWorld,
+        filter: &PhysicsQueryFilter,
+        collider: &Collider,
+    ) -> bool {
         let layers = LayerMask(collider.collision_groups().memberships.bits());
         if !collider.is_enabled()
             || !filter.layers.overlaps(layers)
@@ -263,9 +292,7 @@ impl<'w> Physics<'w> {
         {
             return false;
         }
-        let body = collider
-            .parent()
-            .map(|body| &self.physics.rapier().bodies[body]);
+        let body = collider.parent().map(|body| &world.rapier().bodies[body]);
         let motion = match body.map(RigidBody::body_type) {
             Some(RigidBodyType::Dynamic) => MotionMask::DYNAMIC,
             Some(RigidBodyType::Fixed) | None => MotionMask::STATIC,
@@ -273,7 +300,9 @@ impl<'w> Physics<'w> {
         };
         let entity = Tag::of(collider).entity;
         filter.motions.0 & motion.0 != 0
-            && self.entities.is_alive(entity)
+            && (self.entities.is_alive(entity)
+                || (!std::ptr::eq(world, &raw const *self.physics)
+                    && self.entities.uuid_with_parked(entity).is_some()))
             && !filter.ignore.contains(&entity)
     }
 
@@ -288,22 +317,50 @@ impl<'w> Physics<'w> {
 
     fn with_pipeline<T>(
         &self,
+        world: &PhysicsWorld,
         filter: &PhysicsQueryFilter,
         ask: impl FnOnce(QueryPipeline) -> T,
     ) -> T {
-        let finds =
-            |collider: &Collider| self.finds(filter, collider) && !self.is_held_character(collider);
-        self.with_colliders(&finds, ask)
+        let finds = |collider: &Collider| {
+            self.finds(world, filter, collider) && !self.is_held_character(collider)
+        };
+        with_colliders(world, &finds, ask)
     }
 
-    fn with_colliders<T>(
+    /// The nearest of what is in the world and what is far. `ask` finds something no further than the length it is given,
+    /// and tells how far that is.
+    fn find_closest<T>(
         &self,
-        finds: &dyn Fn(&Collider) -> bool,
-        ask: impl FnOnce(QueryPipeline) -> T,
-    ) -> T {
-        let finds = |_: ColliderHandle, collider: &Collider| finds(collider);
-        let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
-        ask(self.physics.rapier().query_pipeline_with_filter(filter))
+        (way, half_size, length): (&Ray, Vector, Real),
+        ask: impl Fn(&PhysicsWorld, Real) -> Option<(Real, T)>,
+    ) -> Option<T> {
+        let mut closest = ask(&self.physics, length);
+        for (enter, part) in self.physics.far.list_along(way, half_size, length) {
+            let least = closest.as_ref().map_or(length, |(least, _)| *least);
+            if enter > least {
+                break;
+            }
+            let found = ask(self.physics.far_part(part), least);
+            if found
+                .as_ref()
+                .is_some_and(|(at, _)| *at < least || closest.is_none())
+            {
+                closest = found;
+            }
+        }
+        closest.map(|(_, found)| found)
+    }
+
+    /// What is in the world, and what is far on that way.
+    fn list_worlds_along(
+        &self,
+        way: &Ray,
+        half_size: Vector,
+        length: Real,
+    ) -> impl Iterator<Item = &PhysicsWorld> {
+        let far = self.physics.far.list_along(way, half_size, length);
+        let far = far.into_iter().map(|(_, part)| self.physics.far_part(part));
+        std::iter::once(&*self.physics).chain(far)
     }
 
     /// The moving bodies that a sensor touches, in order.
@@ -320,8 +377,8 @@ impl<'w> Physics<'w> {
             ignore: &itself,
             ..PhysicsQueryFilter::default()
         };
-        let finds = |collider: &Collider| self.finds(&filter, collider);
-        let mut inside: Vec<_> = self.with_colliders(&finds, |bodies| {
+        let finds = |collider: &Collider| self.finds(&self.physics, &filter, collider);
+        let mut inside: Vec<_> = with_colliders(&self.physics, &finds, |bodies| {
             (sensors.iter())
                 .flat_map(|sensor| bodies.intersect_shape(*sensor.position(), sensor.shape()))
                 .map(|(_, collider)| Tag::of(collider).entity)
@@ -349,10 +406,13 @@ impl<'w> Physics<'w> {
 
     pub fn raycast_closest(&self, query: &Raycast) -> Option<RaycastHit> {
         let (ray, length) = ray_of(query)?;
-        self.with_pipeline(&query.filter, |bodies| {
-            let (collider, hit) = bodies.cast_ray_and_get_normal(&ray, length, true)?;
-            let collider = &bodies.colliders[collider];
-            Some(self.raycast_hit(collider, &ray, hit.time_of_impact, hit.normal))
+        self.find_closest((&ray, Vector::ZERO, length), |world, length| {
+            self.with_pipeline(world, &query.filter, |bodies| {
+                let (collider, hit) = bodies.cast_ray_and_get_normal(&ray, length, true)?;
+                let collider = &bodies.colliders[collider];
+                let hit = self.raycast_hit(collider, &ray, hit.time_of_impact, hit.normal);
+                Some((hit.distance_m, hit))
+            })
         })
     }
 
@@ -361,14 +421,15 @@ impl<'w> Physics<'w> {
         let Some((ray, length)) = ray_of(query) else {
             return Vec::new();
         };
-        let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
-            bodies
-                .intersect_ray(ray, length, true)
-                .map(|(_, collider, hit)| {
+        let mut hits = Vec::new();
+        for world in self.list_worlds_along(&ray, Vector::ZERO, length) {
+            self.with_pipeline(world, &query.filter, |bodies| {
+                let met = bodies.intersect_ray(ray, length, true);
+                hits.extend(met.map(|(_, collider, hit)| {
                     self.raycast_hit(collider, &ray, hit.time_of_impact, hit.normal)
-                })
-                .collect()
-        });
+                }));
+            });
+        }
         hits.sort_by(|a, b| (a.distance_m.total_cmp(&b.distance_m)).then(a.entity.cmp(&b.entity)));
         keep_first_of_each(&mut hits, |hit| hit.entity);
         hits
@@ -397,15 +458,19 @@ impl<'w> Physics<'w> {
 
     pub fn sweep_closest(&self, query: &ShapeSweep) -> Option<SweepHit> {
         let sweep = Sweep::new(query)?;
-        self.with_pipeline(&query.filter, |bodies| {
-            let (collider, hit) = bodies.cast_shape(
-                &sweep.start,
-                sweep.displacement,
-                &*sweep.shape,
-                Sweep::options(),
-            )?;
-            let contact = (hit.time_of_impact, hit.witness1, hit.normal1);
-            Some(self.sweep_hit(&bodies.colliders[collider], &sweep, contact))
+        let (way, half_size) = sweep.way();
+        self.find_closest((&way, half_size, 1.0), |world, _| {
+            self.with_pipeline(world, &query.filter, |bodies| {
+                let (collider, hit) = bodies.cast_shape(
+                    &sweep.start,
+                    sweep.displacement,
+                    &*sweep.shape,
+                    Sweep::options(),
+                )?;
+                let contact = (hit.time_of_impact, hit.witness1, hit.normal1);
+                let hit = self.sweep_hit(&bodies.colliders[collider], &sweep, contact);
+                Some((hit.fraction, hit))
+            })
         })
     }
 
@@ -419,27 +484,28 @@ impl<'w> Physics<'w> {
             sweep.start.rotation,
         );
         let bounds = sweep.shape.compute_swept_aabb(&sweep.start, &end);
-        let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
-            let touch = |(_, collider): (_, &Collider)| {
-                let pose = collider.position();
-                let hit = bodies.dispatcher.cast_shapes(
-                    &pose.inv_mul(&sweep.start),
-                    pose.rotation.inverse() * sweep.displacement,
-                    collider.shape(),
-                    &*sweep.shape,
-                    Sweep::options(),
-                );
-                let hit = hit.ok().flatten()?;
-                let point = pose.transform_point(hit.witness1);
-                let contact = (hit.time_of_impact, point, pose.rotation * hit.normal1);
-                Some(self.sweep_hit(collider, &sweep, contact))
-            };
-            bodies
-                .intersect_aabb_conservative(bounds)
-                .filter_map(touch)
-                .collect()
-        });
-        hits.sort_by(|a, b| {
+        let (way, half_size) = sweep.way();
+        let mut hits = Vec::new();
+        for world in self.list_worlds_along(&way, half_size, 1.0) {
+            self.with_pipeline(world, &query.filter, |bodies| {
+                let touch = |(_, collider): (_, &Collider)| {
+                    let pose = collider.position();
+                    let hit = bodies.dispatcher.cast_shapes(
+                        &pose.inv_mul(&sweep.start),
+                        pose.rotation.inverse() * sweep.displacement,
+                        collider.shape(),
+                        &*sweep.shape,
+                        Sweep::options(),
+                    );
+                    let hit = hit.ok().flatten()?;
+                    let point = pose.transform_point(hit.witness1);
+                    let contact = (hit.time_of_impact, point, pose.rotation * hit.normal1);
+                    Some(self.sweep_hit(collider, &sweep, contact))
+                };
+                hits.extend(bodies.intersect_aabb_conservative(bounds).filter_map(touch));
+            });
+        }
+        hits.sort_by(|a: &SweepHit, b| {
             a.fraction
                 .total_cmp(&b.fraction)
                 .then(a.entity.cmp(&b.entity))
@@ -474,31 +540,34 @@ impl<'w> Physics<'w> {
         };
         let probe = pose(query.center, query.rotation);
         let bounds = shape.compute_aabb(&probe);
-        let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
-            let touch = |(_, collider): (_, &Collider)| {
-                let pose = collider.position();
-                let to_probe = pose.inv_mul(&probe);
-                let contact = bodies
-                    .dispatcher
-                    .contact(&to_probe, collider.shape(), &*shape, 0.0);
-                let contact = contact.ok().flatten()?;
-                let found = self.found(collider);
-                Some(OverlapHit {
-                    entity: found.entity,
-                    contact_point: position_of(pose.transform_point(contact.point1)),
-                    penetration_normal: (pose.rotation * contact.normal1).as_vec3(),
-                    penetration_depth_m: -contact.dist as f32,
-                    surface: found.surface,
-                    layer: found.layer,
-                    is_sensor: found.is_sensor,
-                })
-            };
-            bodies
-                .intersect_aabb_conservative(bounds)
-                .filter_map(touch)
-                .collect()
-        });
-        hits.sort_by(|a, b| {
+        let far = self.physics.far.list_in(bounds);
+        let far = far.map(|part| self.physics.far_part(part));
+        let mut hits = Vec::new();
+        for world in std::iter::once(&*self.physics).chain(far) {
+            self.with_pipeline(world, &query.filter, |bodies| {
+                let touch = |(_, collider): (_, &Collider)| {
+                    let pose = collider.position();
+                    let to_probe = pose.inv_mul(&probe);
+                    let contact =
+                        bodies
+                            .dispatcher
+                            .contact(&to_probe, collider.shape(), &*shape, 0.0);
+                    let contact = contact.ok().flatten()?;
+                    let found = self.found(collider);
+                    Some(OverlapHit {
+                        entity: found.entity,
+                        contact_point: position_of(pose.transform_point(contact.point1)),
+                        penetration_normal: (pose.rotation * contact.normal1).as_vec3(),
+                        penetration_depth_m: -contact.dist as f32,
+                        surface: found.surface,
+                        layer: found.layer,
+                        is_sensor: found.is_sensor,
+                    })
+                };
+                hits.extend(bodies.intersect_aabb_conservative(bounds).filter_map(touch));
+            });
+        }
+        hits.sort_by(|a: &OverlapHit, b| {
             let deeper_first = b.penetration_depth_m.total_cmp(&a.penetration_depth_m);
             a.entity.cmp(&b.entity).then(deeper_first)
         });
@@ -540,7 +609,6 @@ impl<'w> Physics<'w> {
             shapes.push((self.entities.expect_uuid(Tag::of(collider).entity), shape));
         }
         shapes.sort_by_key(|(entity, _)| *entity);
-        let shapes = shapes.into_iter().map(|(_, shape)| shape).collect();
         let of_shapes = || {
             let (low, high) = middle?;
             let grid = NAVIGATION_ORIGIN_GRID_M;
@@ -549,6 +617,20 @@ impl<'w> Physics<'w> {
         StandingShapes {
             origin: origin.or_else(of_shapes).unwrap_or_default(),
             shapes,
+            far: StandingFar::default(),
+        }
+    }
+    /// With what is out of the world so near to these places, once `with_far` made it.
+    pub fn collect_standing_shapes_around(
+        &self,
+        origin: Option<WorldPosition>,
+        places: &[WorldPosition],
+        reach_m: f64,
+    ) -> StandingShapes {
+        let places: Vec<_> = places.iter().map(|&place| point(place)).collect();
+        StandingShapes {
+            far: self.physics.standing_far(&places, reach_m),
+            ..self.collect_standing_shapes(origin)
         }
     }
 }
@@ -603,6 +685,14 @@ impl Sweep {
             displacement: (point(query.end) - point(query.start))
                 .clamp(Vector::splat(-MAX_SWEEP_M), Vector::splat(MAX_SWEEP_M)),
         })
+    }
+    /// That of its middle, and half the size of the box around it.
+    fn way(&self) -> (Ray, Vector) {
+        let bounds = self.shape.compute_aabb(&self.start);
+        (
+            Ray::new(bounds.center(), self.displacement),
+            bounds.half_extents(),
+        )
     }
     fn options() -> ShapeCastOptions {
         ShapeCastOptions::with_max_time_of_impact(1.0)

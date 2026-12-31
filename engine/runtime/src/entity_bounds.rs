@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::builtin_primitives::build_builtin_mesh;
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{DVec3, Mat4, Vec3, WorldPosition};
+use plana_core::math::{DVec3, Mat3, Mat4, Vec3, WorldPosition};
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_physics::ground_cover::GroundCover;
 use plana_world::components::{GlobalTransform, Mesh, PointLight, RectLight, SpotLight, Transform};
@@ -146,46 +146,60 @@ impl<'a> ThingMeasure<'a> {
             }
             ColliderShapeKind::Mesh => return self.mesh(collider.mesh_asset_path.as_deref()?),
         };
-        // The offset may turn the shape any way.
         let center = collider.local_offset_m.as_dvec3();
-        Some(Bounds::around(center, half.length()))
+        let turned = Mat3::from_quat(collider.local_rotation);
+        let axes = [turned.x_axis, turned.y_axis, turned.z_axis].map(|axis| axis.abs().as_dvec3());
+        let half = axes[0] * half.x + axes[1] * half.y + axes[2] * half.z;
+        Some(Bounds {
+            min: center - half,
+            max: center + half,
+        })
+    }
+
+    /// What is seen of it and what it blocks.
+    fn solid(&mut self, world: &World, entity: EntityId) -> Option<Bounds> {
+        let place = world.get::<GlobalTransform>(entity)?;
+        let mesh = world.get::<Mesh>(entity);
+        let mesh = mesh.and_then(|mesh| self.mesh(mesh.mesh_asset_path.as_deref()?));
+        let collider = world.get::<Collider>(entity);
+        let collider = collider.and_then(|collider| self.collider(collider));
+        let cover = world.get::<GroundCover>(entity).map(|cover| {
+            let [x, z] = (cover.size_m.as_dvec2() * 0.5).to_array();
+            let half = DVec3::new(x, 0.0, z);
+            Bounds {
+                min: -half,
+                max: half,
+            }
+        });
+        let local = [mesh, collider, cover].into_iter().flatten();
+        let placed = local.filter_map(|local| local.in_world(place));
+        placed.reduce(Bounds::joined_with)
+    }
+
+    /// Without what it lights. A thing without a size is a small box around its `place`.
+    pub fn measure_solid(&mut self, world: &World, place: DVec3, entities: &[EntityId]) -> Bounds {
+        let solid = entities
+            .iter()
+            .filter_map(|&entity| self.solid(world, entity));
+        let solid = solid.reduce(Bounds::joined_with);
+        solid.unwrap_or(Bounds::around(place, 0.5))
     }
 
     /// A thing without a size is a small box around its `place`.
     pub fn measure(&mut self, world: &World, place: DVec3, entities: &[EntityId]) -> Bounds {
-        let mut bounds: Option<Bounds> = None;
-        for &entity in entities {
-            let Some(place) = world.get::<GlobalTransform>(entity) else {
-                continue;
-            };
-            let mesh = world.get::<Mesh>(entity);
-            let mesh = mesh.and_then(|mesh| self.mesh(mesh.mesh_asset_path.as_deref()?));
-            let collider = world.get::<Collider>(entity);
-            let collider = collider.and_then(|collider| self.collider(collider));
-            let solid = [mesh, collider].into_iter().flatten();
-            let solid = solid.filter_map(|local| local.in_world(place));
-            let grown = world.get::<GroundCover>(entity).and_then(|cover| {
-                let [x, z] = (cover.size_m.as_dvec2() * 0.5).to_array();
-                let half = DVec3::new(x, 0.0, z);
-                Bounds {
-                    min: -half,
-                    max: half,
-                }
-                .in_world(place)
-            });
-            let solid = solid.chain(grown);
+        let bounds_of = |&entity: &EntityId| {
             let point = world.get::<PointLight>(entity).map(|light| light.range_m);
             let spot = world.get::<SpotLight>(entity).map(|light| light.range_m);
             let area = world.get::<RectLight>(entity).map(|light| light.range_m);
-            let center = as_vector(place.position);
-            let lit = [point, spot, area].into_iter().flatten();
-            let lit = lit.map(|range_m| Bounds::around(center, range_m.into()));
-            bounds = bounds
-                .into_iter()
-                .chain(solid)
-                .chain(lit)
-                .reduce(Bounds::joined_with);
-        }
+            let center = world.get::<GlobalTransform>(entity);
+            let center = center.map(|place| as_vector(place.position));
+            let ranges = [point, spot, area].into_iter().flatten();
+            let lit = ranges.filter_map(|range_m| Some(Bounds::around(center?, range_m.into())));
+            let solid = self.solid(world, entity).into_iter();
+            solid.chain(lit).reduce(Bounds::joined_with)
+        };
+        let bounds = entities.iter().filter_map(bounds_of);
+        let bounds = bounds.reduce(Bounds::joined_with);
         bounds.unwrap_or(Bounds::around(place, 0.5))
     }
 }

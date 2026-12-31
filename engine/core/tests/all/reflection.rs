@@ -530,3 +530,17 @@ fn an_override_has_the_meaning_and_limits_of_the_field_it_replaces() {
     assert_eq!(set(r#"{"saturation": 0.5}"#), (true, Some(0.5)));
     assert_eq!(set(r#"{"saturation": null}"#), (true, None));
 }
+
+#[test]
+fn exact_json_has_every_bit_of_a_rotation() {
+    use plana_core::math::Quat;
+    use plana_core::reflect::FieldValue as _;
+    let turned = Quat::from_xyzw(1e-9, -0.0, 0.600_000_1, 0.799_999_9);
+    let read = |filter| {
+        let text = turned.to_json(filter).to_compact_text();
+        Quat::from_json(&Json::parse(text.as_bytes()).unwrap(), filter).unwrap()
+    };
+    let bits = |rotation: Quat| rotation.to_array().map(f32::to_bits);
+    assert_eq!(bits(read(FieldFilter::Exact)), bits(turned));
+    assert_ne!(bits(read(FieldFilter::All)), bits(turned));
+}

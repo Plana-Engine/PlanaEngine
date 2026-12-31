@@ -248,9 +248,10 @@ fn sync_from_world<'w>(
     }
     physics.warn_of_second_shapes(second_shapes);
     prepare_breakables(&mut physics, &changed, &breakables, &transforms);
+    physics.far.let_go_of_leaving();
 }
 
-fn has_body(collider: &Collider, body: Option<&RigidBody>) -> bool {
+pub(crate) fn has_body(collider: &Collider, body: Option<&RigidBody>) -> bool {
     collider.enabled && body.is_none_or(|body| body.enabled)
 }
 
@@ -414,7 +415,7 @@ fn sync_characters(
     }
 }
 
-fn read_wanted(
+pub(crate) fn read_wanted(
     (collider, body, locked, is_sensor): (&Collider, Option<&RigidBody>, Option<&LockedAxes>, bool),
     layers: &Layers,
     surfaces: &SurfaceMaterialsParams,
@@ -553,6 +554,7 @@ fn sync_to_world<'w>(
         warned_moved_by_others,
         ..
     } = &mut *physics;
+    let simulation = &mut **simulation;
     for (&entity, character) in &simulation.characters {
         let runtime = characters.get(entity);
         let is_moved = runtime.is_none_or(|it| physics_moves(held.contains(entity), it));

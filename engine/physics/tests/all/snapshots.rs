@@ -158,3 +158,34 @@ fn characters_made_or_gone_after_it_come_back_as_they_were() {
         trace
     });
 }
+
+#[test]
+fn a_snapshot_stays_as_it_was_while_the_world_goes_on_at_once() {
+    let mut stage = Stage::new();
+    stage.spawn([0.0, -0.5, 0.0], box_of([30.0, 0.5, 30.0]));
+    for index in 0..40 {
+        let across = 0.3 * f64::from(index % 7);
+        spawn_box(&mut stage, [across, 0.5 + 0.5 * f64::from(index), 0.0]);
+    }
+    let play_on = |stage: &mut Stage| {
+        let mut trace = Trace::new();
+        (0..5).for_each(|_| tick(stage, &mut trace));
+        trace
+    };
+    let mut moments = Vec::new();
+    for _ in 0..20 {
+        let saved = stage.world.capture_snapshot().unwrap();
+        let same = stage.world.capture_snapshot().unwrap();
+        moments.push((saved, same, play_on(&mut stage)));
+    }
+    for (saved, same, first_time) in moments.iter().rev() {
+        for saved in [saved, same, saved] {
+            stage.world.restore_snapshot(saved).unwrap();
+            // Of a world that was just restored, and that nothing has changed yet.
+            let again = stage.world.capture_snapshot().unwrap();
+            assert!(play_on(&mut stage) == *first_time, "it went another way");
+            stage.world.restore_snapshot(&again).unwrap();
+            assert!(play_on(&mut stage) == *first_time, "it went another way");
+        }
+    }
+}

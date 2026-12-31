@@ -1,14 +1,15 @@
 //! Keeps the navigation mesh like the static colliders and the obstacles.
 
+use plana_core::math::WorldPosition;
 use plana_physics::breakable::BrokenMessage;
-use plana_physics::queries::Physics;
+use plana_physics::queries::{Physics, StandingShapes};
 use plana_world::components::GlobalTransform;
 use plana_world::query::{Query, With};
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Messages, Res, ResMut, Sender, Taker};
 
 use super::components::{NavigationObstacle, NavigationRebuildRequest, NavigationSurface};
-use super::navigation_mesh::ObstacleBox;
+use super::navigation_mesh::{NavigationMeshConfig, ObstacleBox};
 use super::navigation_state::NavigationState;
 
 pub(crate) fn build_navmesh(
@@ -32,11 +33,11 @@ pub(crate) fn build_navmesh(
     }
     let begins_rebuild = navigation.takes_rebuild();
     if !navigation.is_built() {
-        let level = physics.collect_standing_shapes(navigation.fixed_origin());
-        navigation.build(level.origin, &level.triangles());
+        let level = collect_ground(&physics, &navigation, navigation.fixed_origin());
+        navigation.build(level.origin, &level.with_far().triangles());
     } else if begins_rebuild {
-        let level = physics.collect_standing_shapes(Some(navigation.origin()));
-        navigation.begin_rebuild(level.origin, move || level.triangles());
+        let level = collect_ground(&physics, &navigation, Some(navigation.origin()));
+        navigation.begin_rebuild(level.origin, move || level.with_far().triangles());
     }
     let origin = navigation.origin();
     let boxes = obstacles.iter().map(|(obstacle, place)| ObstacleBox {
@@ -44,6 +45,19 @@ pub(crate) fn build_navmesh(
         half_extents: obstacle.half_extents_m,
     });
     navigation.update_obstacles(boxes.collect());
+}
+
+fn collect_ground(
+    physics: &Physics,
+    navigation: &NavigationState,
+    origin: Option<WorldPosition>,
+) -> StandingShapes {
+    let Some(area) = navigation.area() else {
+        return physics.collect_standing_shapes(origin);
+    };
+    // A tile sees a little more than what is in it.
+    let reach_m = area.reach_m + 2.0 * f64::from(NavigationMeshConfig::default().tile_size_m());
+    physics.collect_standing_shapes_around(origin, &area.around, reach_m)
 }
 
 /// A hole in a wall is a new way through.

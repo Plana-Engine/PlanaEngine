@@ -50,6 +50,8 @@ impl FieldKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldFilter {
     All,
+    /// All fields, so that whoever reads them has the same values to the last bit. A rotation is a quaternion.
+    Exact,
     Saved,
     /// What a content file holds: `Saved` without the view options.
     InFile,
@@ -199,7 +201,7 @@ impl FieldInfo {
 
     pub fn passes(&self, filter: FieldFilter) -> bool {
         match filter {
-            FieldFilter::All => true,
+            FieldFilter::All | FieldFilter::Exact => true,
             FieldFilter::Saved => !self.flags.transient,
             FieldFilter::InFile => !self.flags.transient && !self.flags.view_option,
             FieldFilter::Editable => !self.flags.read_only,
@@ -743,7 +745,10 @@ vector_field! {
 
 impl FieldValue for Quat {
     const KIND: FieldKind = FieldKind::Quat;
-    fn to_json(&self, _: FieldFilter) -> Json {
+    fn to_json(&self, filter: FieldFilter) -> Json {
+        if filter == FieldFilter::Exact {
+            return Json::from(self.to_array().to_vec());
+        }
         let rounded = |angle: f32| {
             let snapped = ((f64::from(angle) * 1e4).round() / 1e4) as f32;
             if snapped == -180.0 {
@@ -761,7 +766,11 @@ impl FieldValue for Quat {
                 .to_vec(),
         )
     }
-    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
+        if filter == FieldFilter::Exact {
+            let shape = "expected [x, y, z, w]";
+            return read_numbers(value, Json::as_f32, shape, shape).map(Self::from_array);
+        }
         let degrees: [f32; 3] = read_numbers(
             value,
             Json::as_f32,

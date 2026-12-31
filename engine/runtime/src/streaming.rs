@@ -23,6 +23,7 @@ use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody};
+use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::{Clouds, Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
@@ -54,19 +55,25 @@ const STILL: Reach = Reach {
     out_m: 288.0,
 };
 pub(crate) const STILL_IN_M: f64 = STILL.in_at_once_m;
-/// Less than `STILL`, so that whatever moves has the ground around it.
-const MOVING: Reach = Reach {
-    in_at_once_m: 192.0,
-    in_m: 192.0,
-    out_m: 224.0,
-};
-/// What moves outside of these keeps the cells this near to it.
+/// What moves goes once its longest side is as small as this many pixels of a picture 1080 pixels high.
+const LEAST_SEEN_PX: f64 = 4.0;
+/// Of 1 m, 1 m away, in that picture with a view of 60 degrees.
+const PX_AT_1_M: f64 = 935.0;
+/// So near, even the smallest is there.
+const LEAST_OUT_M: f64 = 224.0;
+/// It comes back this much nearer.
+const IN_PER_OUT: f64 = 6.0 / 7.0;
+/// What moves keeps the cells this near to it.
 const GROUND_REACH_M: f64 = 32.0;
+/// The files of the cells this near to it begin to load.
+const GROUND_LOAD_M: f64 = 96.0;
 /// The files of a unit begin to load here, and are given back past the second distance.
 const LOAD_M: f64 = 384.0;
 const UNLOAD_M: f64 = 448.0;
-/// NPCs find their way this near. All that touches the ground there is in the world.
-const NAVIGATION_REACH_M: f64 = STILL.in_at_once_m - 16.0;
+/// What moves can begin farther away: its files have this way to load.
+const LOAD_AHEAD_M: f64 = LOAD_M - STILL.in_m;
+/// NPCs find their way this near, a little farther than one of the size of a man is in the world.
+const NAVIGATION_REACH_M: f64 = 448.0;
 const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 /// A still thing that the game carried away leaves its cell.
 const CARRIED_AWAY_M: f64 = 1.0;
@@ -117,8 +124,23 @@ struct Unit {
 }
 
 impl Unit {
-    fn reach(&self) -> &'static Reach {
-        if self.moves { &MOVING } else { &STILL }
+    fn reach(&self) -> Reach {
+        if !self.moves {
+            return STILL;
+        }
+        let longest_m = (self.bounds.max - self.bounds.min).max_element();
+        let out_m = (longest_m * PX_AT_1_M / LEAST_SEEN_PX).max(LEAST_OUT_M);
+        let in_m = out_m * IN_PER_OUT;
+        Reach {
+            in_at_once_m: in_m,
+            in_m,
+            out_m,
+        }
+    }
+    /// Its files begin to load here, and are given back past the second distance.
+    fn loads_at_m(&self) -> (f64, f64) {
+        let load_m = (self.reach().in_m + LOAD_AHEAD_M).max(LOAD_M);
+        (load_m, load_m + UNLOAD_M - LOAD_M)
     }
     fn bounds_now(&self, world: &World) -> Bounds {
         let mover = self
@@ -137,7 +159,8 @@ impl Unit {
 #[derive(Clone, Default, Resource)]
 pub(crate) struct DividedLevel {
     /// Empty for a level that stays whole.
-    units: Vec<Unit>,
+    /// Snapshots share those that did not change since.
+    units: Vec<Rc<Unit>>,
     /// The still units over each square of the ground.
     ground: Rc<FxHashMap<(i64, i64), Vec<usize>>>,
     far_view: Rc<FarView>,
@@ -205,6 +228,16 @@ fn list_controlled(world: &World) -> Vec<Uuid> {
     });
     players
         .filter_map(|(_, player)| Some(player.controlled.as_ref()?.id))
+        .collect()
+}
+
+/// Where everything is that moves by itself.
+fn find_movers(world: &World) -> Vec<DVec3> {
+    let characters = world.query::<(EntityId, &CharacterMovement)>();
+    let characters = characters.iter().map(|(entity, _)| entity);
+    let movers = world.list_movers().into_iter().chain(characters);
+    movers
+        .filter_map(|entity| place_of(world, entity))
         .collect()
 }
 
@@ -318,25 +351,50 @@ impl DividedLevel {
         } else {
             Vec::new()
         };
-        let need = |unit: &Unit| {
-            let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
-            let reach = unit.reach();
-            let is_in = if play_began {
-                unit.parked.is_none() || distance_m < reach.in_m
+        let is_in = |unit: &Unit, distance_m: f64| {
+            if play_began {
+                unit.parked.is_none() || distance_m < unit.reach().in_m
             } else {
-                distance_m <= reach.out_m || viewers.is_empty()
+                distance_m <= unit.reach().out_m || viewers.is_empty()
+            }
+        };
+        let mut movers = if play_began {
+            find_movers(world)
+        } else {
+            Vec::new()
+        };
+        let mut coming = Vec::new();
+        for unit in self.units.iter().filter(|unit| unit.moves) {
+            let Some(place) = unit.things.first().map(|thing| thing.place) else {
+                continue;
             };
-            if is_in {
+            let distance_m = nearest_m(&unit.bounds, &viewers);
+            if (unit.parked.is_some() || !play_began) && is_in(unit, distance_m) {
+                movers.push(place);
+            } else if unit.parked.is_some() && distance_m < unit.loads_at_m().0 {
+                coming.push(place);
+            }
+        }
+        let ground = self.find_ground_under(&movers, GROUND_REACH_M);
+        coming.append(&mut movers);
+        let next_ground = self.find_ground_under(&coming, GROUND_LOAD_M);
+        let need = |(index, unit): (usize, &Rc<Unit>)| {
+            let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
+            let (load_m, unload_m) = unit.loads_at_m();
+            if is_in(unit, distance_m) || ground.contains(&index) {
                 UnitNeed::Now(unit.needs.clone())
-            } else if distance_m < LOAD_M || nearest_m(&unit.bounds, &starts) < STILL.in_m {
+            } else if distance_m < load_m
+                || next_ground.contains(&index)
+                || nearest_m(&unit.bounds, &starts) < STILL.in_m
+            {
                 UnitNeed::Soon(unit.needs.clone())
-            } else if distance_m < UNLOAD_M {
+            } else if distance_m < unload_m {
                 UnitNeed::Kept
             } else {
                 UnitNeed::None
             }
         };
-        self.units.iter().map(need).collect()
+        self.units.iter().enumerate().map(need).collect()
     }
 
     /// Takes out of the world whatever comes and goes.
@@ -349,8 +407,11 @@ impl DividedLevel {
 
     /// Everything is parked when a play begins, and what is near comes in at once.
     pub fn begin_play(&mut self, world: &mut World) -> LevelChange {
+        for index in 0..self.units.len() {
+            self.show_to_queries(world, index);
+        }
         let viewers = find_viewers(world, false);
-        let is_near = |unit: &Unit| {
+        let is_near = |unit: &Rc<Unit>| {
             viewers.is_empty() || nearest_m(&unit.bounds, &viewers) <= unit.reach().out_m
         };
         let bring_in_where =
@@ -381,6 +442,9 @@ impl DividedLevel {
         if !viewers.is_empty() {
             self.follow_moving(world, &viewers, &mut change);
             self.follow_still(world, &viewers, &mut change);
+            if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
+                physics.make_far_ahead(&viewers);
+            }
         }
         change
     }
@@ -391,7 +455,8 @@ impl DividedLevel {
             let Some(entity) = world.entities().find_parked(id) else {
                 continue;
             };
-            let holds_it = |unit: &Unit| unit.parked.as_ref().is_some_and(|it| it.holds(entity));
+            let holds_it =
+                |unit: &Rc<Unit>| unit.parked.as_ref().is_some_and(|it| it.holds(entity));
             if let Some(index) = self.units.iter().position(holds_it) {
                 change.back.extend(self.bring_in(world, index));
             }
@@ -406,9 +471,10 @@ impl DividedLevel {
                 continue;
             }
             let distance_m = nearest_m(&unit.bounds_now(world), viewers);
-            if unit.parked.is_some() && distance_m < MOVING.in_m {
+            let reach = unit.reach();
+            if unit.parked.is_some() && distance_m < reach.in_m {
                 change.back.extend(self.bring_in(world, index));
-            } else if unit.parked.is_none() && distance_m > MOVING.out_m {
+            } else if unit.parked.is_none() && distance_m > reach.out_m {
                 far.push(index);
             }
         }
@@ -448,15 +514,22 @@ impl DividedLevel {
 
     /// The still units near whatever moves, so that nothing falls out of the level.
     fn find_units_under_movers(&self, world: &World) -> FxHashSet<usize> {
-        let characters = world.query::<(EntityId, &CharacterMovement)>();
-        let characters = characters.iter().map(|(entity, _)| entity);
-        let movers = world.list_movers().into_iter().chain(characters);
+        self.find_ground_under(&find_movers(world), GROUND_REACH_M)
+    }
+
+    /// The still units so near to one of the places.
+    fn find_ground_under(&self, places: &[DVec3], reach_m: f64) -> FxHashSet<usize> {
         let mut found = FxHashSet::default();
-        for place in movers.filter_map(|entity| place_of(world, entity)) {
-            let square = (square_of(place.x), square_of(place.z));
-            for &index in self.ground.get(&square).into_iter().flatten() {
-                if level_distance_m(&self.units[index].bounds, place) <= GROUND_REACH_M {
-                    found.insert(index);
+        // `map_ground` has the first of it.
+        let more_m = reach_m - GROUND_REACH_M;
+        for place in places {
+            for x in square_of(place.x - more_m)..=square_of(place.x + more_m) {
+                for z in square_of(place.z - more_m)..=square_of(place.z + more_m) {
+                    for &index in self.ground.get(&(x, z)).into_iter().flatten() {
+                        if level_distance_m(&self.units[index].bounds, *place) <= reach_m {
+                            found.insert(index);
+                        }
+                    }
                 }
             }
         }
@@ -481,7 +554,7 @@ impl DividedLevel {
             }
             let alone = |thing: &&Thing| Unit {
                 things: Rc::new(vec![**thing]),
-                bounds: Bounds::around(thing.place, 1.0),
+                bounds: Bounds::around(thing.place, 0.5),
                 moves: true,
                 needs: Rc::default(),
                 parked: None,
@@ -489,14 +562,18 @@ impl DividedLevel {
             };
             let alone: Vec<_> = carried.iter().map(alone).collect();
             let stay = unit.things.iter().filter(|it| place_now(it).is_none());
-            self.units[index].things = Rc::new(stay.copied().collect());
-            self.units.extend(alone);
+            let stay = Rc::new(stay.copied().collect());
+            Rc::make_mut(&mut self.units[index]).things = stay;
+            self.units.extend(alone.into_iter().map(Rc::new));
         }
     }
 
     fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Arc<ParkedEntities>> {
         let parked = self.units[index].parked.as_ref()?.read()?;
-        self.units[index].parked = None;
+        Rc::make_mut(&mut self.units[index]).parked = None;
+        if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
+            physics.remove_far_part(index as u32);
+        }
         sections::time("streaming.bring_in", || world.unpark(&parked));
         Some(parked)
     }
@@ -508,7 +585,7 @@ impl DividedLevel {
         let mut unit_of: FxHashMap<EntityId, usize> = FxHashMap::default();
         let mut entities = Vec::new();
         for &index in indices {
-            let unit = &mut self.units[index];
+            let unit = Rc::make_mut(&mut self.units[index]);
             // Something that hangs under another thing now goes where that goes.
             let is_there = |thing: &Thing| {
                 world.entities().is_alive(thing.root) && world.parent_of(thing.root).is_none()
@@ -540,23 +617,43 @@ impl DividedLevel {
         }
         for (index, entities) in of_units {
             let parked = Arc::new(world.park(&entities));
-            let unit = &mut self.units[index];
+            let unit = Rc::make_mut(&mut self.units[index]);
             if let Some(file) = &unit.file {
                 let comparison = Comparison::start(index, parked.clone(), file.clone());
                 change.to_compare.push(comparison);
             }
             unit.parked = Some(ParkedUnit::InMemory(parked.clone()));
             change.parked.push(ParkedUnit::InMemory(parked));
+            self.show_to_queries(world, index);
+        }
+    }
+
+    /// Rays go on to the still things of a parked unit.
+    fn show_to_queries(&self, world: &mut World, index: usize) {
+        let unit = &self.units[index];
+        let parked = unit.parked.clone().filter(|_| !unit.moves);
+        if let (Some(parked), Some(physics)) = (parked, world.resource_mut::<PhysicsWorld>())
+            && !physics.has_far_part(index as u32)
+        {
+            let bounds = [unit.bounds.min, unit.bounds.max];
+            physics.add_far_part(index as u32, bounds, Arc::new(move || parked.read()));
         }
     }
 
     /// Lets go of what a file has too. Changes nothing that anyone sees.
-    pub fn take_comparison(&mut self, comparison: &Comparison) -> Option<Arc<ParkedEntities>> {
-        let unit = self.units.get_mut(comparison.unit)?;
+    pub fn take_comparison(
+        &mut self,
+        world: &mut World,
+        comparison: &Comparison,
+    ) -> Option<Arc<ParkedEntities>> {
+        let unit = Rc::make_mut(self.units.get_mut(comparison.unit)?);
         let is_as_compared = matches!(&unit.parked,
             Some(ParkedUnit::InMemory(now)) if Arc::ptr_eq(now, &comparison.parked));
         let (parked, values) = comparison.take().filter(|_| is_as_compared)?;
-        unit.parked = Some(parked);
+        unit.parked = Some(parked.clone());
+        if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
+            physics.read_far_part_from(comparison.unit as u32, Arc::new(move || parked.read()));
+        }
         Some(values)
     }
 
@@ -628,7 +725,7 @@ impl DividedLevel {
             .iter()
             .zip(file.list_units(entities)?);
         let units: Vec<_> = units
-            .map(|(unit, file)| Unit::read(unit, entities, file))
+            .map(|(unit, file)| Unit::read(unit, entities, file).map(Rc::new))
             .collect::<Result<_>>()?;
         let pieces = index["ground_pieces"].as_usize().unwrap_or(0);
         let pieces = entities.iter().rev().take(pieces).rev();
@@ -643,6 +740,7 @@ impl DividedLevel {
     /// The units that are as they were written need no memory from now on.
     pub fn take_file(&mut self, units: Vec<Arc<UnitFile>>, written: &[Arc<ParkedEntities>]) {
         for ((unit, file), written) in self.units.iter_mut().zip(units).zip(written) {
+            let unit = Rc::make_mut(unit);
             if matches!(&unit.parked, Some(ParkedUnit::InMemory(it)) if Arc::ptr_eq(it, written)) {
                 unit.parked = Some(ParkedUnit::InFile(file.clone(), None));
             }
@@ -661,7 +759,7 @@ impl Unit {
         let meshes = self.needs.collider_meshes.iter();
         let meshes = meshes.map(|(collider, motion, scale)| {
             json_object! {
-                "collider": collider.to_json(FieldFilter::All),
+                "collider": collider.to_json(FieldFilter::Exact),
                 "motion": motion.name(),
                 "scale": numbers(scale.to_array().map(f64::from)),
             }
@@ -691,7 +789,7 @@ impl Unit {
             .collect::<Result<_>>()?;
         let mesh = |json: &Json| {
             let mut collider = Collider::default();
-            collider.patch(&json["collider"], FieldFilter::All)?;
+            collider.patch(&json["collider"], FieldFilter::Exact)?;
             let scale = read_numbers(&json["scale"])?.map(|it| it as f32);
             Ok((
                 collider,
@@ -826,7 +924,12 @@ impl Divider {
             let Some(place) = place_of(world, root) else {
                 continue;
             };
-            let bounds = measure.measure(world, place, members);
+            // How long it stays goes by its size, so its light does not count.
+            let bounds = if moves {
+                measure.measure_solid(world, place, members)
+            } else {
+                measure.measure(world, place, members)
+            };
             let needs = self.needs.remove(&root).unwrap_or_default();
             let thing = Thing { root, place };
             let size = bounds.max - bounds.min;
@@ -855,7 +958,7 @@ impl Divider {
             Rc::make_mut(&mut cell.needs).join(needs);
             cell.bounds = cell.bounds.joined_with(bounds);
         }
-        let units: Vec<_> = cells.into_values().chain(alone).collect();
+        let units: Vec<_> = cells.into_values().chain(alone).map(Rc::new).collect();
         let mut far_view = FarViewMaker::new(world, assets, scene);
         for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
             let things = unit.things.iter().map(|thing| &self.members[&thing.root]);
@@ -873,7 +976,7 @@ impl Divider {
     }
 }
 
-fn map_ground(units: &[Unit]) -> FxHashMap<(i64, i64), Vec<usize>> {
+fn map_ground(units: &[Rc<Unit>]) -> FxHashMap<(i64, i64), Vec<usize>> {
     let mut ground: FxHashMap<_, Vec<usize>> = FxHashMap::default();
     for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
         let (min, max) = (

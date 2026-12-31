@@ -29,7 +29,13 @@ impl ParkedEntities {
     pub fn entities(&self) -> impl Iterator<Item = EntityId> {
         self.entities.iter().map(|&(entity, _)| entity)
     }
-    fn values_of(&self, pool: usize) -> Option<&TakenValues> {
+    /// The values of all that have the component.
+    pub fn values_of<T: Component>(&self) -> &[(EntityId, T)] {
+        let mut pools = self.values.iter();
+        let values = pools.find_map(|(_, values)| values.downcast_ref::<Vec<(EntityId, T)>>());
+        values.map_or(&[], Vec::as_slice)
+    }
+    fn values_in(&self, pool: usize) -> Option<&TakenValues> {
         let values = self.values.iter().find(|(place, _)| *place == pool);
         values.map(|(_, values)| values)
     }
@@ -96,10 +102,14 @@ impl ParkedFiles {
         let known: BTreeSet<_> = before.entities().collect();
         let mut changed: BTreeSet<_> = now.entities().filter(|it| !known.contains(it)).collect();
         for (pool, form) in self.forms.iter().enumerate() {
-            let read = |parked: &ParkedEntities| -> BTreeMap<EntityId, Json> {
-                let values = parked.values_of(pool);
+            let read = |parked: &ParkedEntities| -> BTreeMap<EntityId, String> {
+                let values = parked.values_in(pool);
                 let values = values.map(|values| (form.to_json)(&**values));
-                values.into_iter().flatten().collect()
+                let values = values.into_iter().flatten();
+                // As text, 0 is not -0.
+                values
+                    .map(|(entity, value)| (entity, value.to_compact_text()))
+                    .collect()
             };
             let (now_values, before_values) = (read(now), read(before));
             let differs = |entity: &EntityId| now_values.get(entity) != before_values.get(entity);
@@ -142,7 +152,7 @@ impl ParkedFiles {
         let pools = self.forms.iter().enumerate();
         let values = pools.filter_map(|(pool, form)| {
             let of_pool = from.iter().filter_map(|(parked, is_picked)| {
-                Some((&**parked.values_of(pool)? as &dyn Any, *is_picked))
+                Some((&**parked.values_in(pool)? as &dyn Any, *is_picked))
             });
             let of_pool: Vec<_> = of_pool.collect();
             (!of_pool.is_empty()).then(|| (pool, (form.pick)(&of_pool)))

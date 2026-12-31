@@ -373,3 +373,33 @@ fn the_lights_of_what_is_parked_shine_on_until_they_are_far_for_their_range() {
         "{fading:?}"
     );
 }
+
+#[test]
+fn what_moves_stays_until_it_is_too_small_to_see() {
+    let mover = |index: usize, x: f64, z: f64, half_m: f64| {
+        let half = Json::from([half_m; 3].map(Json::from).to_vec());
+        let light = json_object! { "range_m": 50.0 };
+        let components = json_object! {
+            "Transform": at(x, half_m, z), "RigidBody": Json::object(), "PointLight": light,
+            "Collider": json_object! { "half_extents_m": half },
+        };
+        entity(uuid(OTHER, index), &format!("Mover {index}"), components)
+    };
+    let (large, small) = (uuid(OTHER, 1), uuid(OTHER, 2));
+    let mut play = play_town(
+        ROWS,
+        vec![mover(1, 0.0, -700.0, 2.0), mover(2, 16.0, -300.0, 0.2)],
+    );
+    play.frames(60);
+    assert!(play.world.entities().is_parked(small));
+    let entity = find(&play, large).expect("it is more than 5 pixels high");
+    let height_m = play.world.expect::<Transform>(entity).position.y;
+    assert!(
+        (height_m - 2.0).abs() < 0.05,
+        "the ground under it is there: {height_m}"
+    );
+    run(&mut play, 1.0, frames_for(700.0));
+    assert!(find(&play, large).is_some() && find(&play, small).is_none());
+    run(&mut play, 1.0, frames_for(1000.0));
+    assert!(play.world.entities().is_parked(large));
+}

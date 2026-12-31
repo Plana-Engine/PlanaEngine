@@ -41,6 +41,7 @@ mod sounds;
 mod streaming;
 mod streaming_ground;
 mod streaming_navigation;
+mod streaming_queries;
 mod streaming_together;
 mod ui;
 mod ui_pictures;
