@@ -314,7 +314,7 @@ impl Runtime {
             ));
         }
         let recorded = Rc::new(PlayRecording::from_json(recording, |path| {
-            Ok(self.read_scene(path)?.text)
+            self.read_text_to_replay(path)
         })?);
         let tick_sec = self.config.tick_sec();
         if recorded.tick_sec.to_bits() != tick_sec.to_bits() {
@@ -426,7 +426,7 @@ impl Runtime {
             if let Some(uuid) = skipped.first() {
                 bail!("an edited entity {uuid} is not in the scene");
             }
-            let file = scene_file_of(start.scene.path.clone(), &scene)?;
+            let file = scene_file_of(start.scene.path.clone(), &scene, save.is_some())?;
             self.load_world(file, &scene.instance_edits, save, start.uuid_counter)?;
             Ok(Rc::new(scene))
         });
@@ -636,11 +636,13 @@ impl Runtime {
     }
 }
 
-fn scene_file_of(path: Option<String>, scene: &KeptScene) -> Result<SceneFile> {
-    let text = scene.text.clone();
-    let (root, level) = match &text {
-        SceneText::InLevel(level) => (Json::Null, Some(level.clone())),
-        SceneText::InMemory(_) => (scene.read()?, None),
+fn scene_file_of(path: Option<String>, scene: &KeptScene, has_save: bool) -> Result<SceneFile> {
+    let (text, root, level) = match &scene.text {
+        SceneText::InLevel(level) if !has_save => {
+            (scene.text.clone(), Json::Null, Some(level.clone()))
+        }
+        // A save is put into the whole scene.
+        text => (SceneText::InMemory(text.read()?), scene.read()?, None),
     };
     Ok(SceneFile {
         path,
