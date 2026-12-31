@@ -1,9 +1,11 @@
 //! How long frames, ticks, stages and systems take.
 
+use std::cmp::Reverse;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use plana_core::heap_use::{self, HeapReport, HeapUser};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::measuring::Measuring;
@@ -22,6 +24,8 @@ use crate::sounds::Audio;
 
 const DETAILS_BEGIN: &str = "stages, systems, sections, worker threads and GPU passes are measured only from now on, \
                              until ten minutes after the last question: let some frames run and ask again";
+
+const HEAP_BEGINS: &str = "who holds the process memory is being read: ask again in some seconds";
 
 const STAGES: usize = SystemStage::ALL.len();
 /// A frame that takes longer than this many ticks is a visible stutter.
@@ -345,6 +349,37 @@ pub fn megabytes(bytes: u64) -> f64 {
     bytes as f64 / f64::from(1 << 20)
 }
 
+/// With the `most` functions that hold the most, and those whose share grew the most.
+fn inspect_heap(heap: &HeapReport, most: usize) -> Json {
+    let tenths = |bytes: f64| (bytes / f64::from(1 << 20) * 10.0).round() / 10.0;
+    let parts = heap.parts.iter().map(|part| {
+        json_object! {
+            "name": part.name.as_str(),
+            "mb": tenths(part.bytes as f64),
+            "grown_mb": tenths(part.grown_bytes as f64),
+        }
+    });
+    let describe = |user: &HeapUser| {
+        json_object! {
+            "function": user.function.as_str(),
+            "called_by": user.called_by.clone(),
+            "mb": tenths(user.bytes as f64),
+            "grown_mb": tenths(user.grown_bytes as f64),
+        }
+    };
+    let largest = heap.users.iter().take(most).map(describe);
+    let mut grown: Vec<_> = heap.users.iter().filter(|it| it.grown_bytes > 0).collect();
+    grown.sort_by_key(|user| Reverse(user.grown_bytes));
+    let grown = grown.into_iter().take(most).map(describe);
+    json_object! {
+        "measured_sec_ago": (heap.made_at.elapsed().as_secs_f64() * 10.0).round() / 10.0,
+        "mb": tenths(heap.bytes as f64),
+        "parts": parts.collect::<Vec<_>>(),
+        "largest": largest.collect::<Vec<_>>(),
+        "most_grown": grown.collect::<Vec<_>>(),
+    }
+}
+
 impl Runtime {
     pub fn frame_times(&self) -> &FrameTimes {
         &self.times
@@ -382,6 +417,7 @@ impl Runtime {
         self.measure_what_is_asked();
         self.times.reset_peaks();
         self.systems.reset_timing_peaks();
+        heap_use::reset_growth();
     }
 
     /// Where the time goes, with the `most` slowest systems and sections. Asks for the details too.
@@ -450,6 +486,11 @@ impl Runtime {
     /// With the `most` largest meshes.
     fn inspect_memory(&self, most: usize) -> Json {
         let mut told = json_object! { "process_mb": process_memory_bytes().map(megabytes) };
+        if let Some(heap) = heap_use::ask_for_report() {
+            told.set("heap", inspect_heap(&heap, most));
+        } else {
+            told.set("missing", HEAP_BEGINS);
+        }
         if let Some(memory) = self.gpu_memory() {
             told.set("gpu_used_mb", megabytes(memory.used_bytes));
             told.set("gpu_reserved_mb", megabytes(memory.reserved_bytes));

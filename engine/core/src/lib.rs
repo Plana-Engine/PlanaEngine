@@ -13,6 +13,8 @@ pub mod files;
 pub mod game_timer;
 pub mod ground_motion;
 pub mod hash;
+mod heap_samples;
+pub mod heap_use;
 pub mod input;
 pub mod json;
 pub mod json_library;

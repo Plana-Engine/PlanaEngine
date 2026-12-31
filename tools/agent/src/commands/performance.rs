@@ -22,8 +22,11 @@ pub fn commands() -> Vec<EditorCommand> {
              for, or the part of it that took longest), the systems and the sections with the most total time (max_systems of each, default 5, 0 = all), \
              per-stage CPU time, long frames, how busy the worker threads were in the last frames, on average over all threads of a pool, and how \
              much work waits for one, how long the graphics card had nothing to do before its last measured frame, the audio \
-             output, and the memory used by the process and on the graphics card, there by what it is for (compare \
-             two answers some minutes apart to find a leak), with how full the buffers are that all meshes share (a \
+             output, and the memory used by the process and on the graphics card, there by what it is for. 'heap' \
+             tells who holds the process memory, from samples of all allocations: by module and by function, with \
+             what grew since perf_reset, so reset, let it grow, then ask twice some seconds apart to find a leak; \
+             'core/heap_use.rs' is what these names \
+             take themselves; the rest of 'process_mb' is the graphics driver, code and gaps, with how full the buffers are that all meshes share (a \
              mesh is not drawn once used and gaps reach the limit) and the largest meshes (max_systems of them). In a \
              multiplayer game also what this machine sent in the last second, by component. Start from the largest \
              number. Only the times of whole frames are always measured. The details begin with the first question and end \

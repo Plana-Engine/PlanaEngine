@@ -1,6 +1,7 @@
 //! The Performance page: the newest frames as a graph, what one of them spent its time on, and the slowest systems. It
 //! shows the same measurements as the command `perf_inspect`.
 
+use plana_core::heap_use;
 use plana_core::json::Json;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
@@ -20,6 +21,7 @@ const MOST_BARS: usize = 120;
 const LISTED_SYSTEMS: usize = 10;
 const LISTED_COMPONENTS: usize = 10;
 const LISTED_MESHES: usize = 10;
+const LISTED_FUNCTIONS: usize = 10;
 /// Asking for the memory takes time of the frames that the page measures.
 const MEMORY_INTERVAL_SEC: f64 = 1.0;
 
@@ -192,6 +194,37 @@ fn list_gpu_passes(cx: &EditorContext) -> Vec<EditorReportItem> {
     rows
 }
 
+/// Who holds the memory of the process: by module, then by function.
+fn list_heap(cx: &EditorContext) -> Vec<EditorReportItem> {
+    let Some(heap) = heap_use::ask_for_report() else {
+        return vec![muted(line(cx.text("editor.profiler.heap_begins")))];
+    };
+    let show_mb = |bytes: f64| format!("{:.1}", bytes / f64::from(1 << 20));
+    let title = [("used", show_mb(heap.bytes as f64).into())];
+    let mut rows = vec![
+        muted(line(cx.text_with("editor.profiler.heap", title))),
+        muted(columns([
+            cx.text("editor.profiler.heap_owner"),
+            "MB".to_owned(),
+            cx.text("editor.profiler.heap_grown"),
+            String::new(),
+        ])),
+    ];
+    let parts = heap.parts.iter();
+    let parts = parts.map(|part| (&part.name, part.bytes, part.grown_bytes));
+    let users = heap.users.iter().take(LISTED_FUNCTIONS);
+    let users = users.map(|user| (&user.function, user.bytes, user.grown_bytes));
+    for (name, bytes, grown_bytes) in parts.chain(users) {
+        rows.push(columns([
+            name.clone(),
+            show_mb(bytes as f64),
+            show_mb(grown_bytes as f64),
+            String::new(),
+        ]));
+    }
+    rows
+}
+
 fn list_gpu_memory(cx: &EditorContext) -> Vec<EditorReportItem> {
     let Some(memory) = cx.runtime().gpu_memory() else {
         return Vec::new();
@@ -325,7 +358,8 @@ impl Panel for Performance {
         rows.extend(list_gpu_passes(cx));
         if cx.desk.now_sec >= self.next_memory_sec {
             self.next_memory_sec = cx.desk.now_sec + MEMORY_INTERVAL_SEC;
-            self.memory_rows = list_gpu_memory(cx);
+            self.memory_rows = list_heap(cx);
+            self.memory_rows.extend(list_gpu_memory(cx));
             self.memory_rows.extend(list_meshes(cx));
         }
         rows.extend_from_slice(&self.memory_rows);

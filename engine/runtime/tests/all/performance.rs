@@ -189,3 +189,21 @@ fn a_slow_step_of_engine_code_is_named_in_the_slowest_frame() {
         .find(|it| it["name"].as_str() == Some("test.outer"));
     assert!(number(&stall.unwrap()["max_ms"]) < STALL_MS);
 }
+
+#[test]
+fn the_answer_tells_who_holds_the_process_memory() {
+    let play = Play::new();
+    let mut told = play.inspect_performance(3);
+    for _ in 0..600 {
+        if told["memory"]["heap"].is_null() {
+            sleep(Duration::from_millis(100));
+            told = play.inspect_performance(3);
+        }
+    }
+    let heap = &told["memory"]["heap"];
+    assert!(number(&heap["mb"]) > 0.0);
+    let parts = heap["parts"].elements().iter();
+    let sum: f64 = parts.map(|part| number(&part["mb"])).sum();
+    assert!((sum - number(&heap["mb"])).abs() < 1.0);
+    assert_ne!(heap["largest"].elements().len(), 0);
+}
