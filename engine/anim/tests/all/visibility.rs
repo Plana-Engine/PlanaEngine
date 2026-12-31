@@ -36,7 +36,7 @@ fn held_in_4_ticks(stage: &mut Stage) -> u64 {
 }
 
 #[test]
-fn a_character_that_looks_small_is_posed_every_second_tick() {
+fn the_smaller_a_character_looks_the_more_rarely_it_is_posed() {
     let mut stage = Stage::new();
     let camera = stage.world.spawn("Camera");
     stage.world.insert(camera, Transform::default());
@@ -73,13 +73,19 @@ fn a_character_that_looks_small_is_posed_every_second_tick() {
     };
     for (projection, expected) in [
         (zoomed_in, 0),
-        (orthographic(100.0), 4),
+        (orthographic(100.0), 6),
         (orthographic(10.0), 0),
         (Projection::default(), 2),
     ] {
         stage.world.insert(camera, projection.clone());
         assert_eq!(held_in_4_ticks(&mut stage), expected, "{projection:?}");
     }
+
+    // However small they look, each is posed once in eight ticks.
+    stage.world.insert(camera, orthographic(100_000.0));
+    let held = held_in_4_ticks(&mut stage) + held_in_4_ticks(&mut stage);
+    assert_eq!(held, 2 * 7);
+    stage.world.insert(camera, Projection::default());
 
     let hung = stage.world.spawn("Hung");
     let parent = stage.world.entities().make_ref(small);
