@@ -17,7 +17,7 @@ fn open_window() -> Option<(Platform, Gpu, WindowSurface)> {
     let config = GpuConfig {
         validation: true,
         shaders,
-        pipeline_cache_file: None,
+        cache_folder: None,
     };
     let window = platform.drawable_window()?;
     let (gpu, surface) = Gpu::open_for_window(config, window, VSync::Off).unwrap();

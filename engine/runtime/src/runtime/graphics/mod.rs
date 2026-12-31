@@ -112,9 +112,7 @@ impl Graphics {
         let gpu = GpuConfig {
             validation: config.graphics.validation,
             shaders: find_shaders(files, cache_folder)?,
-            pipeline_cache_file: Some(
-                cache_folder_or_default(cache_folder).join("gpu_pipelines.cache"),
-            ),
+            cache_folder: Some(cache_folder_or_default(cache_folder)),
         };
         let (gpu, window) = match platform.drawable_window() {
             Some(window) => {
