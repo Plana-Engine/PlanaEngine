@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use plana_core::background;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::workers::WorkerPool;
 
 use crate::animation::AnimationClip;
 use crate::cloth_folds::ClothFolds;
@@ -21,10 +21,6 @@ use crate::material::Material;
 use crate::mesh::Mesh;
 use crate::skeleton::Skeleton;
 use crate::texture::Texture;
-
-/// A frame that waits for work in the common pool would wait for a load there too.
-pub(crate) static LOADERS: LazyLock<WorkerPool> =
-    LazyLock::new(|| WorkerPool::new("asset load", None));
 
 struct KnownAvatar {
     avatar: Arc<Avatar>,
@@ -291,7 +287,7 @@ impl AssetManager {
             table.find_or_add(key, &cooked_path, &self.files, &self.counts)
         };
         if let Some(slot) = new {
-            LOADERS.spawn("asset.load", move || slot.load());
+            background::spawn("asset.load", move || slot.load());
         }
         lease
     }

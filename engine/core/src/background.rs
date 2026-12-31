@@ -8,7 +8,7 @@ use crate::workers::WorkerPool;
 
 static THREADS: LazyLock<WorkerPool> = LazyLock::new(|| {
     let threads = (rayon::current_num_threads() / 2).max(1);
-    WorkerPool::new("background", Some(threads))
+    WorkerPool::new("background", threads)
 });
 
 /// What `work` divides with rayon stays on these threads as well. `name` is that of a section.

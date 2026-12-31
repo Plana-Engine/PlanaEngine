@@ -62,17 +62,17 @@ fn add_this_thread(pool: &'static str) {
 }
 
 impl WorkerPool {
-    /// For work that no frame waits for. `threads`: as many as the machine runs at once when it is `None`.
-    pub fn new(name: &'static str, threads: Option<usize>) -> Self {
+    /// For work that no frame waits for.
+    pub fn new(name: &'static str, threads: usize) -> Self {
         Self::start(name, threads, || ())
     }
 
     /// For work that a frame waits for.
     pub fn for_frames(name: &'static str, threads: usize) -> Self {
-        Self::start(name, Some(threads), go_first)
+        Self::start(name, threads, go_first)
     }
 
-    fn start(name: &'static str, threads: Option<usize>, prepare_thread: fn()) -> Self {
+    fn start(name: &'static str, threads: usize, prepare_thread: fn()) -> Self {
         let waiting = Arc::new(AtomicUsize::new(0));
         add_pool(name, Some(Arc::clone(&waiting)));
         let builder = ThreadPoolBuilder::new()
@@ -81,7 +81,7 @@ impl WorkerPool {
                 add_this_thread(name);
                 prepare_thread();
             })
-            .num_threads(threads.unwrap_or(0));
+            .num_threads(threads);
         Self {
             threads: builder.build().expect("the threads of a pool start"),
             waiting,
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn work_that_no_thread_has_begun_waits() {
-        let pool = WorkerPool::new("test", Some(1));
+        let pool = WorkerPool::new("test", 1);
         let (free, wait) = channel::<()>();
         let (begins, begun) = channel();
         let (ends, ended) = channel();

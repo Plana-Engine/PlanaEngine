@@ -196,7 +196,7 @@ mod tests {
         };
         let of_frames = priority_in(WorkerPool::for_frames("test frames", 1));
         assert_eq!(of_frames, THREAD_PRIORITY_ABOVE_NORMAL.0);
-        let of_others = priority_in(WorkerPool::new("test others", Some(1)));
+        let of_others = priority_in(WorkerPool::new("test others", 1));
         assert_eq!(of_others, THREAD_PRIORITY_NORMAL.0);
     }
 }
