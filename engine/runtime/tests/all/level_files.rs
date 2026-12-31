@@ -24,14 +24,14 @@ fn index_files(disk: &Disk) -> Vec<PathBuf> {
     files.filter(|file| file.exists()).collect()
 }
 
-fn play_on(disk: Disk) -> Play {
+pub fn play_on(disk: Disk) -> Play {
     let mut play = Play::on(disk, |config| {
         config.input_recording = InputRecording::InputAndKeyframes;
     });
     play.set_speed(FAST_MPS);
     play
 }
-fn began_from_file(play: &Play) -> bool {
+pub fn began_from_file(play: &Play) -> bool {
     play.world.entities().parked_count() > 0
 }
 /// Everything in the world and out of it, with the places of all in the entity table.
@@ -86,7 +86,7 @@ fn a_play_from_the_file_is_the_same_play() {
 }
 
 /// A town that has its file.
-fn disk_with_file(others: Vec<plana_core::json::Json>) -> Disk {
+pub fn disk_with_file(others: Vec<plana_core::json::Json>) -> Disk {
     let mut play = play_town(ROWS, others);
     play.frames(1);
     wait_until(|| !index_files(&play.disk).is_empty());

@@ -23,6 +23,7 @@ use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody};
+use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::{Clouds, Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
@@ -349,6 +350,9 @@ impl DividedLevel {
 
     /// Everything is parked when a play begins, and what is near comes in at once.
     pub fn begin_play(&mut self, world: &mut World) -> LevelChange {
+        for index in 0..self.units.len() {
+            self.show_to_queries(world, index);
+        }
         let viewers = find_viewers(world, false);
         let is_near = |unit: &Unit| {
             viewers.is_empty() || nearest_m(&unit.bounds, &viewers) <= unit.reach().out_m
@@ -381,6 +385,9 @@ impl DividedLevel {
         if !viewers.is_empty() {
             self.follow_moving(world, &viewers, &mut change);
             self.follow_still(world, &viewers, &mut change);
+            if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
+                physics.make_far_ahead(&viewers);
+            }
         }
         change
     }
@@ -497,6 +504,9 @@ impl DividedLevel {
     fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Arc<ParkedEntities>> {
         let parked = self.units[index].parked.as_ref()?.read()?;
         self.units[index].parked = None;
+        if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
+            physics.remove_far_part(index as u32);
+        }
         sections::time("streaming.bring_in", || world.unpark(&parked));
         Some(parked)
     }
@@ -547,16 +557,36 @@ impl DividedLevel {
             }
             unit.parked = Some(ParkedUnit::InMemory(parked.clone()));
             change.parked.push(ParkedUnit::InMemory(parked));
+            self.show_to_queries(world, index);
+        }
+    }
+
+    /// Rays go on to the still things of a parked unit.
+    fn show_to_queries(&self, world: &mut World, index: usize) {
+        let unit = &self.units[index];
+        let parked = unit.parked.clone().filter(|_| !unit.moves);
+        if let (Some(parked), Some(physics)) = (parked, world.resource_mut::<PhysicsWorld>())
+            && !physics.has_far_part(index as u32)
+        {
+            let bounds = [unit.bounds.min, unit.bounds.max];
+            physics.add_far_part(index as u32, bounds, Arc::new(move || parked.read()));
         }
     }
 
     /// Lets go of what a file has too. Changes nothing that anyone sees.
-    pub fn take_comparison(&mut self, comparison: &Comparison) -> Option<Arc<ParkedEntities>> {
+    pub fn take_comparison(
+        &mut self,
+        world: &mut World,
+        comparison: &Comparison,
+    ) -> Option<Arc<ParkedEntities>> {
         let unit = self.units.get_mut(comparison.unit)?;
         let is_as_compared = matches!(&unit.parked,
             Some(ParkedUnit::InMemory(now)) if Arc::ptr_eq(now, &comparison.parked));
         let (parked, values) = comparison.take().filter(|_| is_as_compared)?;
-        unit.parked = Some(parked);
+        unit.parked = Some(parked.clone());
+        if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
+            physics.read_far_part_from(comparison.unit as u32, Arc::new(move || parked.read()));
+        }
         Some(values)
     }
 

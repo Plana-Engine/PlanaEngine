@@ -250,7 +250,7 @@ fn sync_from_world<'w>(
     prepare_breakables(&mut physics, &changed, &breakables, &transforms);
 }
 
-fn has_body(collider: &Collider, body: Option<&RigidBody>) -> bool {
+pub(crate) fn has_body(collider: &Collider, body: Option<&RigidBody>) -> bool {
     collider.enabled && body.is_none_or(|body| body.enabled)
 }
 
@@ -414,7 +414,7 @@ fn sync_characters(
     }
 }
 
-fn read_wanted(
+pub(crate) fn read_wanted(
     (collider, body, locked, is_sensor): (&Collider, Option<&RigidBody>, Option<&LockedAxes>, bool),
     layers: &Layers,
     surfaces: &SurfaceMaterialsParams,

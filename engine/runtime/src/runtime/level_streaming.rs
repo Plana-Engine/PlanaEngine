@@ -281,7 +281,7 @@ impl Runtime {
         self.level_files.comparing = comparing;
         let units = self.loading.units.0.len();
         for comparison in &done {
-            let values = self.change_level(|level, _| level.take_comparison(comparison));
+            let values = self.change_level(|level, world| level.take_comparison(world, comparison));
             // They may be needed again soon.
             if comparison.unit < units
                 && let Some(loaded) = &mut self.loading.units.0[comparison.unit]

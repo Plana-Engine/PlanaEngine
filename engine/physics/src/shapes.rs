@@ -157,6 +157,9 @@ impl ColliderShape {
         self.meshes.iter().any(|shape| shape.is_outdated())
     }
 
+    pub fn has_meshes(&self) -> bool {
+        !self.meshes.is_empty()
+    }
     /// The meshes that it was made of.
     pub fn meshes(&self) -> impl Iterator<Item = &Arc<Mesh>> {
         let meshes = self.meshes.iter().flat_map(|shape| shape.meshes());

@@ -28,6 +28,8 @@ use crate::components::{
 };
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
+use crate::far_bodies::FarBodies;
+pub use crate::far_bodies::ReadParked;
 use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::pieces::PreparedPieces;
@@ -91,6 +93,7 @@ pub struct PhysicsWorld {
     pub(crate) warned_second_shapes: BTreeSet<EntityId>,
     last_step: Duration,
     pub(crate) simulation: Simulation,
+    pub(crate) far: FarBodies,
 }
 
 impl PhysicsWorld {
@@ -109,6 +112,19 @@ impl PhysicsWorld {
             warned_second_shapes: BTreeSet::new(),
             last_step: Duration::ZERO,
             simulation: Simulation::default(),
+            far: FarBodies::default(),
+        }
+    }
+
+    /// Without bodies, for those that this one has beside its own.
+    pub(crate) fn new_beside(&self) -> Self {
+        Self {
+            layers: self.layers.clone(),
+            layer_params: self.layer_params.clone(),
+            shared_inputs: self.shared_inputs.clone(),
+            shape_library: self.shape_library.clone(),
+            piece_library: self.piece_library.clone(),
+            ..Self::new(self.assets.clone())
         }
     }
 
@@ -123,6 +139,7 @@ impl PhysicsWorld {
     /// Removes every body, as for a new scene.
     pub fn reset(&mut self) {
         self.simulation = Simulation::default();
+        self.far = FarBodies::default();
         self.warned_meshes.clear();
         self.warned_moved_by_others.clear();
         self.warned_second_shapes.clear();
@@ -133,6 +150,9 @@ impl PhysicsWorld {
     }
     pub(crate) fn layers(&self) -> &Layers {
         &self.layers
+    }
+    pub(crate) fn surfaces(&self) -> &SurfaceMaterialsParams {
+        &self.shared_inputs.surfaces
     }
     pub(crate) fn follow_layers(&mut self, params: &PhysicsLayersParams) {
         if self.layer_params != *params {
@@ -166,6 +186,12 @@ impl PhysicsWorld {
             unload_revision: assets.map_or(0, |assets| assets.unload_revision()),
         };
         if self.shared_inputs != inputs {
+            let before = &self.shared_inputs;
+            if before.surfaces != inputs.surfaces || before.layers != inputs.layers {
+                self.far.remake_all();
+            } else {
+                self.far.remake_outdated();
+            }
             self.shared_inputs = inputs;
             self.simulation.seen = SeenChanges::default();
         }

@@ -11,6 +11,7 @@ pub mod components;
 mod contacts;
 mod convert;
 mod draw;
+mod far_bodies;
 pub mod ground_cover;
 pub mod ground_marks;
 mod inspect;
