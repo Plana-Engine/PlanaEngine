@@ -310,7 +310,9 @@ impl NavigationState {
         let Some(rebuild) = self.rebuild.take() else {
             return;
         };
-        match sections::time("navigation.wait_for_build", || rebuild.take()) {
+        match sections::wait_for("navigation.wait_for_build", &["navigation.build"], || {
+            rebuild.take()
+        }) {
             Ok(mesh) => {
                 let is_same = self.origin == rebuild.origin
                     && self

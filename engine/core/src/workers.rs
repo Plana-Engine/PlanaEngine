@@ -88,7 +88,13 @@ impl WorkerPool {
     /// Waits for work that shares itself out over these threads, and that may block its thread until another one did a
     /// part of it. Rayon may fail to wake a thread for a job that comes from within the pool, about once in a million
     /// times, and then nobody would ever do that part. A job from outside always wakes one.
-    pub fn run(&self, name: &'static str, work: impl FnOnce() + Send) {
+    ///
+    /// `wait` is the section of the thread that waits, `name` that of the work.
+    pub fn run(&self, wait: &'static str, name: &'static str, work: impl FnOnce() + Send) {
+        sections::wait_for(wait, &[name], || self.run_and_wait(name, work));
+    }
+
+    fn run_and_wait(&self, name: &'static str, work: impl FnOnce() + Send) {
         let (done, is_done) = channel::<()>();
         self.threads.in_place_scope(|scope| {
             scope.spawn(move |_| {
@@ -179,7 +185,9 @@ mod tests {
         ended.recv().unwrap();
         assert_eq!(load().waiting, Some(0));
         let mut threads = 0;
-        pool.run("test.shares", || threads = rayon::current_num_threads());
+        pool.run("test.wait", "test.shares", || {
+            threads = rayon::current_num_threads()
+        });
         assert_eq!(threads, 1);
     }
 }

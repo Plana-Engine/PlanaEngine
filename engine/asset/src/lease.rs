@@ -156,7 +156,9 @@ impl<T: Asset> Lease<T> {
     pub fn wait(&self) {
         self.0.load();
         if self.0.loaded.get().is_none() {
-            sections::time("asset.wait_for_load", || self.0.loaded.wait());
+            sections::wait_for("asset.wait_for_load", &["asset.load"], || {
+                self.0.loaded.wait()
+            });
         }
     }
 

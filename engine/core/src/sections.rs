@@ -1,12 +1,12 @@
 //! Named sections of engine code and the time that they take on the thread that runs the frames, or on the one that
 //! draws. What these only wait for is a section too. The work of other threads is a section to them, so that a wait can
-//! tell what it was for.
+//! tell which part of it took long.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use crate::thread_clock::{ThreadClock, ThreadMoment};
+use crate::thread_clock::ThreadMoment;
 
 /// One section of a frame, within all that ran in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,7 +21,8 @@ pub struct SectionTime {
     /// How long of it the thread ran on a processor. The rest it waited, or the system ran others. `None` when it took
     /// long for the first time in a while: then only the section around it knows.
     pub ran_ms: Option<f64>,
-    /// What another thread did during the longest wait, if a wait was long and something is known of it.
+    /// The work of another thread that the longest run waited for, or the part of it that took most of the wait. Only of
+    /// a section that waits for such work, when it took long.
     pub waited_for: Option<&'static str>,
 }
 
@@ -44,8 +45,6 @@ struct Open {
     place: usize,
     start: Instant,
     start_of_thread: Option<ThreadMoment>,
-    /// In the sections that ran in it.
-    waited_inside: Duration,
 }
 
 /// For threads that waited meanwhile.
@@ -62,8 +61,6 @@ struct Work {
 struct Sections {
     known: Vec<Section>,
     open: Vec<Open>,
-    /// Of the thread that they run on.
-    clock: Option<ThreadClock>,
     /// The newest ones that took long, in the order they ended.
     done: VecDeque<Work>,
 }
@@ -80,10 +77,7 @@ static THREADS: Mutex<Vec<Weak<Mutex<Sections>>>> = Mutex::new(Vec::new());
 
 thread_local! {
     static SECTIONS: Arc<Mutex<Sections>> = {
-        let sections = Arc::new(Mutex::new(Sections {
-            clock: ThreadClock::of_this_thread(),
-            ..Sections::default()
-        }));
+        let sections = Arc::new(Mutex::new(Sections::default()));
         let mut threads = lock(&THREADS);
         threads.retain(|thread| thread.strong_count() > 0);
         threads.push(Arc::downgrade(&sections));
@@ -99,10 +93,12 @@ fn with_own<R>(act: impl FnOnce(&mut Sections) -> R) -> R {
     SECTIONS.with(|sections| act(&mut lock(sections)))
 }
 
-struct Running;
+struct Running<'a> {
+    awaited: &'a [&'static str],
+}
 
-impl Running {
-    fn start(name: &'static str) -> Self {
+impl<'a> Running<'a> {
+    fn start(name: &'static str, awaited: &'a [&'static str]) -> Self {
         with_own(|sections| {
             let parent = sections.open.last().map(|open| open.place);
             let is_it = |known: &Section| known.parent == parent && known.name == name;
@@ -128,30 +124,34 @@ impl Running {
                 place,
                 start: Instant::now(),
                 start_of_thread: asks.then(ThreadMoment::now),
-                waited_inside: Duration::ZERO,
             });
         });
-        Self
+        Self { awaited }
     }
 }
 
-impl Drop for Running {
+impl Drop for Running<'_> {
     fn drop(&mut self) {
-        let long_wait = with_own(Sections::end_last);
-        if let Some((place, start, wait)) = long_wait {
-            // Not while the own sections are locked: two threads may look at each other.
-            let work = find_work(start, Instant::now());
-            with_own(|sections| {
-                let section = &mut sections.known[place];
-                section.longest_wait = wait;
-                section.waited_for = work;
-            });
-        }
+        let Some((place, start, time)) = with_own(Sections::end_last) else {
+            return;
+        };
+        let Some(first) = self.awaited.first().filter(|_| time >= LONG_WAIT) else {
+            return;
+        };
+        // Not while the own sections are locked: two threads may look at each other.
+        let part = longest_part(self.awaited, start, start + time);
+        with_own(|sections| {
+            let section = &mut sections.known[place];
+            if time > section.longest_wait {
+                section.longest_wait = time;
+                section.waited_for = part.or(Some(*first));
+            }
+        });
     }
 }
 
-/// What another thread did for most of this time, as exactly as it is known.
-fn find_work(start: Instant, end: Instant) -> Option<&'static str> {
+/// Which work with one of these names took most of this time, or which section in it when that was most of it.
+fn longest_part(names: &[&str], start: Instant, end: Instant) -> Option<&'static str> {
     let threads: Vec<_> = lock(&THREADS).iter().filter_map(Weak::upgrade).collect();
     let overlap = |work: &Work| {
         let shared = work.end.min(end);
@@ -159,34 +159,37 @@ fn find_work(start: Instant, end: Instant) -> Option<&'static str> {
     };
     let mut best: Option<(Duration, &'static str)> = None;
     for thread in threads {
-        if SECTIONS.with(|own| Arc::ptr_eq(own, &thread)) {
-            continue;
-        }
         let works = lock(&thread).works(end);
-        let Some(mut work) = works.iter().max_by_key(|work| overlap(work)) else {
+        let named = works.iter().filter(|work| names.contains(&work.name));
+        let Some(mut work) = named.max_by_key(|work| overlap(work)) else {
             continue;
         };
         let longest = overlap(work);
-        // What ran in it tells more when it was most of it.
         while let Some(inner) = works
             .iter()
-            .filter(|inner| inner.depth > work.depth && overlap(inner) * 2 >= longest)
-            .min_by_key(|inner| inner.depth)
+            .filter(|inner| inner.depth == work.depth + 1)
+            .filter(|inner| inner.start >= work.start && inner.end <= work.end)
+            .find(|inner| overlap(inner) * 2 > longest)
         {
             work = inner;
         }
-        if best.is_none_or(|(most, _)| longest > most) {
+        if !longest.is_zero() && best.is_none_or(|(most, _)| longest > most) {
             best = Some((longest, work.name));
         }
     }
-    let (longest, name) = best?;
-    (longest * 2 >= end - start).then_some(name)
+    best.map(|(_, name)| name)
 }
 
 /// Runs `act` as a section with this name, which begins with the module like the name of a system. For steps of a frame,
 /// not for each of many things: measuring takes up to a microsecond.
 pub fn time<R>(name: &'static str, act: impl FnOnce() -> R) -> R {
-    let _running = Running::start(name);
+    let _running = Running::start(name, &[]);
+    act()
+}
+
+/// Like `time`, for an `act` that waits until another thread did the work that the sections `awaited` measure.
+pub fn wait_for<R>(name: &'static str, awaited: &[&'static str], act: impl FnOnce() -> R) -> R {
+    let _running = Running::start(name, awaited);
     act()
 }
 
@@ -208,7 +211,7 @@ pub fn take() -> Vec<SectionTime> {
 }
 
 impl Sections {
-    /// Returns its place, its start and how long it waited when that is worth a look.
+    /// Returns its place, its start and how long it took.
     fn end_last(&mut self) -> Option<(usize, Instant, Duration)> {
         let open = self.open.pop()?;
         let end = Instant::now();
@@ -221,10 +224,6 @@ impl Sections {
         section.runs += 1;
         section.time += time;
         section.ran += ran;
-        let waited = time.saturating_sub(ran);
-        if let Some(outer) = self.open.last_mut() {
-            outer.waited_inside += waited;
-        }
         if is_long {
             section.asking_runs = ASKED_RUNS;
             if self.done.len() == KEPT_WORK {
@@ -237,27 +236,18 @@ impl Sections {
                 end,
             });
         }
-        let wait = waited.saturating_sub(open.waited_inside);
-        let is_worth_it = wait >= LONG_WAIT && wait > section.longest_wait;
-        is_worth_it.then_some((open.place, open.start, wait))
+        Some((open.place, open.start, time))
     }
 
-    /// With what still runs, but not what itself still waits: that may be for the thread that asks.
+    /// With what still runs.
     fn works(&self, now: Instant) -> Vec<Work> {
-        let read = self.clock.as_ref().map(ThreadClock::read);
-        let waits = |open: &Open| {
-            let ran = read.zip(open.start_of_thread);
-            ran.is_some_and(|(now, start)| now.share_since(start) < 0.5)
-        };
         let open = self.open.iter().enumerate();
-        let open = open
-            .filter(|(_, open)| !waits(open))
-            .map(|(depth, open)| Work {
-                name: self.known[open.place].name,
-                depth,
-                start: open.start,
-                end: now,
-            });
+        let open = open.map(|(depth, open)| Work {
+            name: self.known[open.place].name,
+            depth,
+            start: open.start,
+            end: now,
+        });
         self.done.iter().copied().chain(open).collect()
     }
 
@@ -292,9 +282,6 @@ mod tests {
 
     use super::*;
 
-    /// For the tests that ask what other threads did, which those of other tests would answer too.
-    static LOOKS_AT_OTHERS: Mutex<()> = Mutex::new(());
-
     fn shape(taken: &[SectionTime]) -> Vec<(&str, Option<&str>, u32, u32)> {
         let sections = taken.iter();
         sections
@@ -321,64 +308,49 @@ mod tests {
         assert_eq!(take(), []);
     }
 
-    #[test]
-    fn a_wait_tells_what_the_other_thread_did() {
-        let _alone = lock(&LOOKS_AT_OTHERS);
-        time("outer", || {
-            time("wait", || sleep(LONG_WORK));
-        });
-        take();
-        for is_over in [true, false] {
-            let (sender, done) = channel();
-            let (leave, may_leave) = channel::<()>();
-            let worker = std::thread::spawn(move || {
-                let tell = || {
-                    sender.send(()).unwrap();
-                    may_leave.recv().unwrap();
-                };
-                time("work", || {
-                    time("work.quick", || {});
-                    time("work.slow", || sleep(Duration::from_millis(30)));
-                    if !is_over {
-                        tell();
-                    }
-                });
-                if is_over {
+    /// What a wait tells while another thread does `work`, which is still open or not when the wait ends.
+    fn waited_for(awaited: &[&'static str], is_over: bool) -> Option<&'static str> {
+        let (sender, done) = channel();
+        let (leave, may_leave) = channel::<()>();
+        let worker = std::thread::spawn(move || {
+            let tell = || {
+                sender.send(()).unwrap();
+                may_leave.recv().unwrap();
+            };
+            time("work", || {
+                time("work.quick", || {});
+                time("work.slow", || sleep(Duration::from_millis(30)));
+                if !is_over {
                     tell();
                 }
             });
-            time("outer", || time("wait", || done.recv().unwrap()));
-            leave.send(()).unwrap();
-            worker.join().unwrap();
-            let taken = take();
-            assert_eq!(taken[1].name, "wait");
-            assert_eq!(taken[1].waited_for, Some("work.slow"));
-            assert_eq!(taken[0].waited_for, None, "the wait was in another section");
-            assert!(taken[1].ran_ms.unwrap() < taken[1].ms * 0.5, "{taken:?}");
+            if is_over {
+                tell();
+            }
+        });
+        wait_for("wait", awaited, || done.recv().unwrap());
+        leave.send(()).unwrap();
+        worker.join().unwrap();
+        take()[0].waited_for
+    }
+
+    #[test]
+    fn a_wait_tells_which_part_of_the_awaited_work_took_long() {
+        for is_over in [true, false] {
+            assert_eq!(waited_for(&["other", "work"], is_over), Some("work.slow"));
         }
     }
 
     #[test]
-    fn a_thread_that_still_waits_is_not_what_another_one_waits_for() {
-        let _alone = lock(&LOOKS_AT_OTHERS);
-        const WAIT: Duration = Duration::from_millis(30);
-        let (begins, begun) = channel();
-        let (leave, may_leave) = channel::<()>();
-        let waiter = std::thread::spawn(move || {
-            time("waits", || sleep(LONG_WORK));
-            time("waits", || {
-                begins.send(()).unwrap();
-                may_leave.recv().unwrap();
-            });
-        });
-        begun.recv().unwrap();
-        for _ in 0..2 {
-            time("card", || sleep(WAIT));
-        }
-        leave.send(()).unwrap();
-        waiter.join().unwrap();
-        let taken = take();
-        assert_eq!((taken[0].name, taken[0].waited_for), ("card", None));
+    fn a_wait_never_names_work_that_only_ran_meanwhile() {
+        assert_eq!(waited_for(&["not_begun"], true), Some("not_begun"));
+        assert_eq!(waited_for(&[], true), None);
+    }
+
+    #[test]
+    fn a_short_wait_names_nothing() {
+        wait_for("wait", &["work"], || {});
+        assert_eq!(take()[0].waited_for, None);
     }
 
     #[test]

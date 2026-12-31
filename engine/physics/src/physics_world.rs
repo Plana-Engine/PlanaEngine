@@ -55,11 +55,12 @@ static STEPPERS: LazyLock<Mutex<WorkerPool>> = LazyLock::new(|| {
 /// A step blocks a thread while it waits for work that it left to the pool: two worlds at once would wait forever, so the
 /// second one is stepped in the common pool.
 fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
+    const SOLVER: &str = "physics.step.solver";
     match STEPPERS.try_lock() {
-        Ok(steppers) => steppers.run("physics.step_world", || {
+        Ok(steppers) => steppers.run(SOLVER, "physics.step_world", || {
             rapier.step_with_events(&(), contacts);
         }),
-        Err(_) => rapier.step_with_events(&(), contacts),
+        Err(_) => sections::time(SOLVER, || rapier.step_with_events(&(), contacts)),
     }
 }
 
@@ -221,9 +222,7 @@ impl PhysicsWorld {
         let simulation = &mut self.simulation;
         simulation.rapier.integration_parameters.dt = delta_sec.into();
         let contacts = ContactCollector::default();
-        sections::time("physics.step.solver", || {
-            step(&mut simulation.rapier, &contacts);
-        });
+        step(&mut simulation.rapier, &contacts);
         simulation.contacts = contacts.into_messages(&simulation.rapier, entities);
         simulation.steps += 1;
         simulation.age_parts(delta_sec);

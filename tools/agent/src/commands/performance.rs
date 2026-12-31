@@ -14,9 +14,9 @@ pub fn commands() -> Vec<EditorCommand> {
              and its sections (named steps of engine code, 'within' the one they ran in; a stage also counts the \
              engine code that ran before it; 'ran_ms' is how long the thread really ran, so the rest is waiting, null \
              when only the section around it knows; 'waited_for' names the work of another thread that it waited \
-             for), the systems and the sections with the most total time (max_systems of each, default 5, 0 = all), \
-             per-stage CPU time, long frames, how busy the worker threads were in the last frames and how much work \
-             waits for one, how long the graphics card had nothing to do before its last measured frame, the audio \
+             for, or the part of it that took longest), the systems and the sections with the most total time (max_systems of each, default 5, 0 = all), \
+             per-stage CPU time, long frames, how busy the worker threads were in the last frames, on average over all threads of a pool, and how \
+             much work waits for one, how long the graphics card had nothing to do before its last measured frame, the audio \
              output, and the memory used by the process and on the graphics card, there by what it is for (compare \
              two answers some minutes apart to find a leak), with how full the buffers are that all meshes share (a \
              mesh is not drawn once used and gaps reach the limit) and the largest meshes (max_systems of them). In a \

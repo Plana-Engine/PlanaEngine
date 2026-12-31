@@ -122,7 +122,11 @@ impl RenderThread {
 
     pub fn renderer(&self) -> &Renderer {
         self.here.get_or_init(|| {
-            let drawn = sections::time("render.wait_for_picture", || self.drawn.recv());
+            let drawn = sections::wait_for(
+                "render.wait_for_picture",
+                &["render.draw", "render.show_picture"],
+                || self.drawn.recv(),
+            );
             self.take_in(drawn.expect("the thread that draws panicked"))
         })
     }

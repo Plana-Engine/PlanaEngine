@@ -113,7 +113,7 @@ fn inspect_workers() -> Json {
         json_object! {
             "pool": load.pool,
             "threads": load.threads,
-            "busy_percent": (load.busy * 100.0).round(),
+            "busy_percent": (load.busy * 10_000.0).round() / 100.0,
             "waiting_jobs": load.waiting,
         }
     });
