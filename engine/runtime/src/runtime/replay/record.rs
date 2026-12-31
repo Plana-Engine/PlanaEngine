@@ -10,12 +10,13 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Mat4;
 use plana_core::reflect::FieldFilter;
+use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{SaveScope, SaveSlots, save_game_to_json};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::FreeFlyCamera;
-use plana_world::scene::edits::SceneEditSet;
+use plana_world::scene::edits::{EntityEdits, SceneEditSet};
 use plana_world::system::SystemStage;
 use rayon::prelude::*;
 
@@ -30,6 +31,13 @@ use crate::runtime::Runtime;
 use crate::runtime::scenes::{PlayStart, SceneFile, empty_scene};
 use crate::runtime::tunings::all_tunings_in_play;
 use plana_core::hash::{Hasher64, hash_bytes64};
+
+fn warn_about_skipped(entities: &[Uuid]) {
+    if !entities.is_empty() {
+        let count = entities.len();
+        warn!("Input recording leaves out edits of {count} entities the scene file does not have");
+    }
+}
 
 impl Runtime {
     /// Two plays with the same hash are in the same state. What only the drawing changes is not part of it.
@@ -146,10 +154,16 @@ impl Runtime {
         let (start, start_scene) = if let Some(running) = self.replay.running() {
             (running.recorded.start.clone(), None)
         } else {
-            let start = self.capture_recorded_start();
+            let mut start = self.capture_recorded_start();
             // Where this fails, each keyframe tells that there is no going back to it.
-            let scene = self.keep_scene(&start.scene).ok().map(Rc::new);
-            (start, scene.map(|scene| (self.scene_revision(), scene)))
+            let kept = self.keep_scene(&start.scene).ok().map(|(scene, skipped)| {
+                warn_about_skipped(&skipped);
+                for uuid in skipped {
+                    start.scene.edits.set(uuid, EntityEdits::default());
+                }
+                (self.scene_revision(), Rc::new(scene))
+            });
+            (start, kept)
         };
         let waiting = self.world.waiting_requests_to_json();
         let to_change = |request: &Json| AtTick {
@@ -202,30 +216,29 @@ impl Runtime {
 
     /// The open scene with its edits.
     pub(super) fn keep_open_scene(&self) -> Result<KeptScene> {
-        self.keep_scene(&self.copy_open_scene())
+        let (scene, skipped) = self.keep_scene(&self.copy_open_scene())?;
+        warn_about_skipped(&skipped);
+        Ok(scene)
     }
 
-    pub(super) fn keep_scene(&self, scene: &SceneAndEdits) -> Result<KeptScene> {
+    /// The scene with its edits, and the entities with edits that the scene does not have.
+    pub(super) fn keep_scene(&self, scene: &SceneAndEdits) -> Result<(KeptScene, Vec<Uuid>)> {
         // The text of an effect is no scene.
         let is_scene_file = |path: &String| path.ends_with(SCENE_SUFFIX);
         if scene.path.as_ref().is_some_and(is_scene_file) && scene.edits.is_empty() {
-            return Ok(KeptScene {
+            let unedited = KeptScene {
                 text: scene.text.clone(),
                 instance_edits: SceneEditSet::default(),
-            });
+            };
+            return Ok((unedited, Vec::new()));
         }
         let file = match &scene.path {
             None => SceneFile::without_file(empty_scene(&scene.name, None)),
             path => self.scene_file(path.clone(), scene.text.read()?.to_string())?,
         };
-        let edited = self.put_edits(file, &scene.edits);
-        if !edited.skipped.is_empty() {
-            warn!(
-                "Edits of {} entities that the scene file does not have are left out",
-                edited.skipped.len()
-            );
-        }
-        Ok(edited.into())
+        let mut edited = self.put_edits(file, &scene.edits);
+        let skipped = std::mem::take(&mut edited.skipped);
+        Ok((edited.into(), skipped))
     }
 
     fn capture_recorded_start(&mut self) -> RecordedStart {

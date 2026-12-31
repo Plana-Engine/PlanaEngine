@@ -422,7 +422,10 @@ impl Runtime {
             &mut self.local_persons,
             LocalPersons::of_owner(start.person),
         );
-        let loaded = self.keep_scene(&start.scene).and_then(|scene| {
+        let loaded = self.keep_scene(&start.scene).and_then(|(scene, skipped)| {
+            if let Some(uuid) = skipped.first() {
+                bail!("an edited entity {uuid} is not in the scene");
+            }
             let file = scene_file_of(start.scene.path.clone(), &scene)?;
             self.load_world(file, &scene.instance_edits, save, start.uuid_counter)?;
             Ok(Rc::new(scene))

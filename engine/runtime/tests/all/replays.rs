@@ -334,6 +334,9 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
     play.stop_replay();
 
     let parse = |text: &str| Json::parse(text.as_bytes()).unwrap();
+    let edits_of_nothing = parse(
+        r#"{"entities": [{"uuid": "00000000-0000-4000-8000-0000000000ff", "removed_components": ["Mesh"]}]}"#,
+    );
     refused(play.start_replay(&Json::array(), None), "must be an object");
     let broken: [(&str, Option<Json>, &str); 8] = [
         ("start_scene_hash", None, "start_scene_hash"),
@@ -349,8 +352,8 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
         ("start_scene_edits", None, "start_scene_edits"),
         (
             "start_scene_edits",
-            Some(parse(r#"{"entities": [{"uuid": "none"}]}"#)),
-            "not a recorded entity edit",
+            Some(edits_of_nothing),
+            "is not in the scene",
         ),
     ];
     for (key, value, problem) in broken {
