@@ -23,9 +23,12 @@ fn shape_of(corners: [Vec3; 3]) -> Triangle {
 pub(crate) struct BeforeSimplified<'a> {
     vertices: &'a [RawVertex],
     triangles: &'a [[u32; 3]],
+    faces: Vec<Vec3>,
     tree: Bvh,
     uv_size_m: f32,
     at_place: HashMap<[u32; 3], Vec<u32>>,
+    /// What was found for three corners, by the first vertex at each place. Most triangles outlast several passes.
+    found: HashMap<[u32; 3], Option<u32>>,
 }
 
 impl<'a> BeforeSimplified<'a> {
@@ -35,18 +38,23 @@ impl<'a> BeforeSimplified<'a> {
             let place = vertex.position.map(f32::to_bits);
             at_place.entry(place).or_default().push(index as u32);
         }
-        let triangles = indices.as_chunks().0;
-        let boxes = triangles.iter().map(|triangle: &[u32; 3]| {
-            let corners = triangle.map(|index| vertices[index as usize].position.into());
-            shape_of(corners).local_aabb()
-        });
+        let triangles: &[[u32; 3]] = indices.as_chunks().0;
+        let corners_of = |triangle: &[u32; 3]| -> [Vec3; 3] {
+            triangle.map(|index| vertices[index as usize].position.into())
+        };
+        let faces = triangles.iter().map(|it| face_of(corners_of(it))).collect();
+        let boxes = triangles
+            .iter()
+            .map(|triangle| shape_of(corners_of(triangle)).local_aabb());
         let tree = Bvh::from_iter(BvhBuildStrategy::Binned, boxes.enumerate());
         Self {
             vertices,
             triangles,
+            faces,
             tree,
             uv_size_m,
             at_place,
+            found: HashMap::new(),
         }
     }
 
@@ -59,7 +67,7 @@ impl<'a> BeforeSimplified<'a> {
 
     /// Where several vertices are at one place, like at the corner of a house, each triangle takes the ones that go on
     /// with the picture that was there.
-    pub(crate) fn continue_picture(&self, simplified: &mut [u32]) {
+    pub(crate) fn continue_picture(&mut self, simplified: &mut [u32]) {
         for triangle in simplified.as_chunks_mut::<3>().0 {
             let choices = triangle.map(|index| {
                 let place = self.vertices[index as usize].position;
@@ -72,9 +80,14 @@ impl<'a> BeforeSimplified<'a> {
                 choices.iter().any(|&other| self.uv(other) != first)
             };
             let uvs = if choices.into_iter().any(is_open) {
-                let Some(there) = self.find_there(corners, face, choices) else {
+                let places = choices.map(|choices| choices[0]);
+                let known = self.found.get(&places).copied();
+                let there = known.unwrap_or_else(|| self.find_there(corners, face, choices));
+                self.found.insert(places, there);
+                let Some(there) = there else {
                     continue;
                 };
+                let there = self.triangles[there as usize];
                 corners.map(|corner| self.uv_at(there, corner))
             } else {
                 triangle.map(|index| self.uv(index))
@@ -96,7 +109,7 @@ impl<'a> BeforeSimplified<'a> {
 
     /// The triangle that was in the middle of the corners and faces about the same way. Where two lie on each other, the
     /// one whose picture goes on at the corners.
-    fn find_there(&self, corners: [Vec3; 3], face: Vec3, choices: [&[u32]; 3]) -> Option<[u32; 3]> {
+    fn find_there(&self, corners: [Vec3; 3], face: Vec3, choices: [&[u32]; 3]) -> Option<u32> {
         const COS_60_DEG: f32 = 0.5;
         let middle = (corners.iter().sum::<Vec3>() / 3.0).as_dvec3();
         let misfit_m = |triangle: [u32; 3]| {
@@ -110,16 +123,17 @@ impl<'a> BeforeSimplified<'a> {
         let best = self.tree.find_best(
             f64::MAX,
             |node, _| node.aabb().distance_to_local_point(middle, true),
-            |index, _| {
+            |index, least| {
+                if self.faces[index as usize].dot(face) <= COS_60_DEG {
+                    return None;
+                }
                 let triangle = self.triangles[index as usize];
-                let there = self.corners(triangle);
-                let is_alike = face_of(there).dot(face) > COS_60_DEG;
-                is_alike.then(|| {
-                    shape_of(there).distance_to_local_point(middle, true) + misfit_m(triangle)
-                })
+                let there = shape_of(self.corners(triangle));
+                let away_m = there.distance_to_local_point(middle, true);
+                (away_m < least).then(|| away_m + misfit_m(triangle))
             },
         );
-        best.map(|(index, _)| self.triangles[index as usize])
+        best.map(|(index, _)| index)
     }
 
     /// As if the triangle went on to there.

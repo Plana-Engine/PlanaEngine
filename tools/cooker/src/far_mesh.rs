@@ -2,7 +2,6 @@
 //!
 //! It keeps the materials of the things, one submesh for each, so that they look the same as near.
 
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -269,29 +268,66 @@ impl Surface {
     }
 }
 
+/// A submesh of a mesh at a size: the bits of how far it may stray, in units of the mesh.
+type SizedPart<'a> = (&'a str, usize, u32);
+
+fn sized_part<'a>(
+    description: &'a FarMeshDescription,
+    part: &FarPart,
+    submesh: usize,
+) -> SizedPart<'a> {
+    let place = part.to_far_mesh;
+    let axes = [place.x_axis, place.y_axis, place.z_axis];
+    let scale = axes.map(|axis| axis.truncate().length());
+    let scale = scale.into_iter().fold(1e-6, f32::max);
+    let allowed_m = description.allowed_error_m / scale;
+    (
+        &description.meshes[part.mesh as usize],
+        submesh,
+        allowed_m.to_bits(),
+    )
+}
+
+/// Each once: the same thing often stands in many places of many far meshes.
+fn simplify_parts<'a>(
+    descriptions: impl Iterator<Item = &'a FarMeshDescription>,
+    meshes: &HashMap<String, Mesh>,
+) -> Result<HashMap<SizedPart<'a>, Simplified>> {
+    let of_part = |description: &'a FarMeshDescription, part: &'a FarPart| {
+        let mesh = meshes.get(&description.meshes[part.mesh as usize]);
+        let submeshes = mesh.map_or(0, |mesh| mesh.submeshes.len());
+        (0..submeshes).map(move |submesh| sized_part(description, part, submesh))
+    };
+    let parts = descriptions.flat_map(|description| {
+        let parts = description.parts.iter();
+        parts.flat_map(move |part| of_part(description, part))
+    });
+    let parts: HashSet<SizedPart<'_>> = parts.collect();
+    let simplified = parts.into_par_iter().map(|part| {
+        let (path, submesh, allowed_m) = part;
+        let mesh = &meshes[path];
+        let submesh = &mesh.submeshes[submesh];
+        let simplified = Simplified {
+            indices: simplify(mesh, submesh, f32::from_bits(allowed_m)).context(path)?,
+            turns_normals: is_lit_by_faces(mesh, submesh),
+        };
+        Ok((part, simplified))
+    });
+    simplified.collect()
+}
+
 fn gather_surfaces<'a>(
     description: &'a FarMeshDescription,
     meshes: &'a HashMap<String, Mesh>,
-) -> Result<BTreeMap<&'a str, Surface>> {
+    simplified: &HashMap<SizedPart<'_>, Simplified>,
+) -> BTreeMap<&'a str, Surface> {
     let mut surfaces: BTreeMap<&str, Surface> = BTreeMap::new();
-    // The same thing often stands in many places.
-    let mut simplified: HashMap<(u32, usize, u32), Simplified> = HashMap::new();
     for part in &description.parts {
         let Some(mesh) = meshes.get(&description.meshes[part.mesh as usize]) else {
             continue;
         };
-        let place = part.to_far_mesh;
-        let axes = [place.x_axis, place.y_axis, place.z_axis];
-        let scale = axes.map(|axis| axis.truncate().length());
-        let scale = scale.into_iter().fold(1e-6, f32::max);
         for (index, submesh) in mesh.submeshes.iter().enumerate() {
-            let left = match simplified.entry((part.mesh, index, scale.to_bits())) {
-                Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(new) => new.insert(Simplified {
-                    indices: simplify(mesh, submesh, description.allowed_error_m / scale)?,
-                    turns_normals: is_lit_by_faces(mesh, submesh),
-                }),
-            };
+            let left = &simplified[&sized_part(description, part, index)];
             if left.indices.is_empty() {
                 continue;
             }
@@ -304,19 +340,20 @@ fn gather_surfaces<'a>(
             surface.add(mesh, submesh, left, part);
         }
     }
-    Ok(surfaces)
+    surfaces
 }
 
 fn merge(
     key: &str,
     description: &FarMeshDescription,
     meshes: &HashMap<String, Mesh>,
+    simplified: &HashMap<SizedPart<'_>, Simplified>,
 ) -> Result<Cooked> {
     let mut merged = RawMesh {
         is_for_one_distance: true,
         ..RawMesh::default()
     };
-    for (material, surface) in gather_surfaces(description, meshes)? {
+    for (material, surface) in gather_surfaces(description, meshes, simplified) {
         let base = merged.vertices.len() as u32;
         merged.submeshes.push(Submesh {
             first_index: merged.indices.len() as u32,
@@ -367,9 +404,11 @@ pub fn cook_far_meshes(order: &FarMeshOrder, output: &Path) -> Result<usize> {
         let known = manifest["assets"].get(key);
         known.is_none_or(|known| !output.join("..").join(cooked_path_of(known)).is_file())
     };
-    let wanted = order.wanted.par_iter().filter(|(key, _)| is_new(key));
-    let cooked = wanted.map(|(key, description)| {
-        let cooked = merge(key, description, &meshes).context(key)?;
+    let wanted: Vec<_> = order.wanted.iter().filter(|(key, _)| is_new(key)).collect();
+    let descriptions = wanted.iter().map(|(_, description)| description);
+    let simplified = simplify_parts(descriptions, &meshes)?;
+    let cooked = wanted.par_iter().map(|(key, description)| {
+        let cooked = merge(key, description, &meshes, &simplified).context(key)?;
         write_cooked_file(output, &cooked, false)?;
         Ok((key, cooked.hash))
     });

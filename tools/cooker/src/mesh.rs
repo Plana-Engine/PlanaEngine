@@ -660,7 +660,7 @@ pub fn simplify_to_error(
         [u, v, r, g, b, a]
     });
     let attributes: Vec<f32> = attributes.collect();
-    let before = BeforeSimplified::new(finest, vertices, uv_size_m);
+    let mut before = BeforeSimplified::new(finest, vertices, uv_size_m);
     let mut left = indices.to_vec();
     before.continue_picture(&mut left);
     // A pass stops at edges that only the next one can collapse. Each keeps the error to what the one before left.
