@@ -4,9 +4,10 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use plana_core::measuring::Measuring;
 use wgpu::Features;
 
-use crate::{FrameEncoder, Gpu};
+use crate::Gpu;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PassTime {
@@ -44,9 +45,12 @@ struct Queries {
     ns_per_tick: f64,
 }
 
-/// Each lap is the time since the one before it. Measures nothing on graphics cards without timestamps.
+/// Each lap is the time since the one before it. Measures nothing on graphics cards without timestamps, and only frames
+/// that begin while there is a `Measuring`.
 pub struct GpuTimer {
     queries: Option<Queries>,
+    /// Whether this frame is measured.
+    is_on: bool,
     passes: Vec<&'static str>,
     unread: VecDeque<MeasuredFrame>,
     free: Vec<wgpu::Buffer>,
@@ -74,6 +78,7 @@ impl GpuTimer {
         });
         Self {
             queries,
+            is_on: false,
             passes: Vec::new(),
             unread: VecDeque::new(),
             free: Vec::new(),
@@ -82,28 +87,37 @@ impl GpuTimer {
         }
     }
 
+    fn queries_of_frame(&self) -> Option<&Queries> {
+        self.queries.as_ref().filter(|_| self.is_on)
+    }
+
     pub fn start(&mut self, encoder: &mut wgpu::CommandEncoder) {
         self.read_finished();
         self.passes.clear();
-        if let Some(queries) = &self.queries {
+        self.is_on = Measuring::is_on();
+        if !self.is_on {
+            self.latest = GpuTimes::default();
+            self.last_end_tick = None;
+        }
+        if let Some(queries) = self.queries_of_frame() {
             encoder.write_timestamp(&queries.set, 0);
         }
     }
 
-    /// What was recorded since the last lap was this pass. If the graphics card stops, it is named as the place too.
-    pub fn lap(&mut self, encoder: &mut FrameEncoder, pass: &'static str) {
-        if let Some(queries) = &self.queries
-            && self.passes.len() < MOST_LAPS as usize
-        {
+    /// What was recorded since the last lap was this pass.
+    pub fn lap(&mut self, encoder: &mut wgpu::CommandEncoder, pass: &'static str) {
+        let place = self.passes.len() as u32 + 1;
+        if let Some(queries) = self.queries_of_frame().filter(|_| place <= MOST_LAPS) {
+            encoder.write_timestamp(&queries.set, place);
             self.passes.push(pass);
-            encoder.write_timestamp(&queries.set, self.passes.len() as u32);
         }
-        encoder.end_pass(pass);
     }
 
     /// Records the last commands of the frame. Hand them over and then call `submitted`.
     pub fn finish(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder) {
-        let Some(queries) = &self.queries else { return };
+        let Some(queries) = self.queries.as_ref().filter(|_| self.is_on) else {
+            return;
+        };
         let count = self.passes.len() as u32 + 1;
         encoder.resolve_query_set(&queries.set, 0..count, &queries.resolved, 0);
         let readback = self.free.pop().unwrap_or_else(|| {
@@ -123,7 +137,7 @@ impl GpuTimer {
     }
 
     pub fn submitted(&self) {
-        let Some(frame) = self.unread.back() else {
+        let Some(frame) = self.unread.back().filter(|_| self.is_on) else {
             return;
         };
         let state = Arc::clone(&frame.state);

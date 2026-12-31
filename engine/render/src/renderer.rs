@@ -9,6 +9,7 @@ use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::measuring::Measuring;
 use plana_core::sections;
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
@@ -251,6 +252,7 @@ impl Renderer {
     ) -> Result<DrawingTime> {
         // A scene that stands still would not light its probes any more.
         self.settled_light.forget();
+        let _measuring = Measuring::start();
         let start = Instant::now();
         self.draw(scene, manager, size)?;
         let cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
@@ -291,7 +293,10 @@ impl Renderer {
         };
         let last_view = self.last_frame.as_ref().map(|last| &last.view);
         let view = FrameView::new(scene, size, last_view);
-        let mut encoder = self.gpu.frame_encoder();
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.timer.start(&mut encoder);
         let frame = Frame {
             gpu: &self.gpu,
@@ -310,6 +315,7 @@ impl Renderer {
             wind: &mut self.wind,
             settled_light: &mut self.settled_light,
             encoder,
+            commands: Vec::new(),
         };
         let drawn = frame.draw(purpose)?;
         self.last_commands = drawn.commands;

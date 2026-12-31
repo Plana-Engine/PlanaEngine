@@ -136,6 +136,7 @@ fn pictures_that_are_drawn_while_the_game_goes_on_leave_the_same_world_and_rende
     let settle_after = |clock| {
         let change = |config: &mut RuntimeConfig| config.headless_clock = clock;
         let mut play = open_with(Disk::new(), PlatformMode::Headless, change)?;
+        play.ask_for_details();
         while play.tick() < 10 {
             play.frames(1);
         }

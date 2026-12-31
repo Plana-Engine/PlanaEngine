@@ -1,12 +1,8 @@
-use std::path::Path;
-
 use plana_core::error::ErrorCode;
 use plana_rhi::wgpu;
-use plana_rhi::{
-    BindResource, Gpu, GpuConfig, GpuTimer, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer,
-};
+use plana_rhi::{BindResource, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
 
-use crate::{open_gpu, shader_compiler};
+use crate::open_gpu;
 
 fn ways_to_draw() -> Option<(plana_rhi::Gpu, plana_rhi::RenderPipeline)> {
     let gpu = open_gpu()?;
@@ -116,23 +112,10 @@ fn an_entry_point_that_does_not_exist_is_named() {
 }
 
 #[test]
-fn a_lost_device_tells_its_pass_once_the_card_had_stopped_before() {
-    let folder = tempfile::tempdir().unwrap();
-    let first = lose_device(folder.path());
-    let Some(first) = first else { return };
-    assert!(!first.contains("come to the pass"), "{first}");
-    let second = lose_device(folder.path()).unwrap();
-    assert!(second.contains("come to the pass 'depth'"), "{second}");
-}
-
-/// What the engine tells of it. `None` on a machine that cannot draw.
-fn lose_device(cache_folder: &Path) -> Option<String> {
-    let config = GpuConfig {
-        validation: true,
-        shaders: shader_compiler()?.into(),
-        cache_folder: Some(cache_folder.to_owned()),
+fn a_panic_of_wgpu_while_it_asks_a_lost_device_is_an_error() {
+    let Some(gpu) = open_gpu() else {
+        return;
     };
-    let gpu = Gpu::open(config).unwrap();
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size: 4,
@@ -140,17 +123,10 @@ fn lose_device(cache_folder: &Path) -> Option<String> {
         mapped_at_creation: false,
     });
     buffer.map_async(wgpu::MapMode::Read, .., |_| panic!("the device is lost"));
-    let mut timer = GpuTimer::new(&gpu);
-    let mut encoder = gpu.frame_encoder();
-    timer.lap(&mut encoder, "depth");
-    timer.lap(&mut encoder, "fog");
-    let never_run = encoder.finish();
     let error = gpu.end_frame(None).unwrap_err();
-    drop(never_run);
     assert_eq!(error.code, ErrorCode::DeviceLost);
     assert!(error.message.contains("the device is lost"), "{error}");
     gpu.end_frame(None).unwrap();
-    Some(error.message)
 }
 
 #[test]

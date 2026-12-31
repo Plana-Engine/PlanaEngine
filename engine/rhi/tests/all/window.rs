@@ -1,3 +1,4 @@
+use plana_core::measuring::Measuring;
 use plana_platform::platform::{Platform, PlatformConfig, PlatformMode};
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuConfig, GpuTimer, VSync, WindowSurface};
@@ -17,7 +18,7 @@ fn open_window() -> Option<(Platform, Gpu, WindowSurface)> {
     let config = GpuConfig {
         validation: true,
         shaders,
-        cache_folder: None,
+        pipeline_cache_file: None,
     };
     let window = platform.drawable_window()?;
     let (gpu, surface) = Gpu::open_for_window(config, window, VSync::Off).unwrap();
@@ -29,7 +30,9 @@ fn draw(gpu: &Gpu, surface: &mut WindowSurface, size: (u32, u32), timer: &mut Gp
     let Some(picture) = surface.next_picture(gpu, size).unwrap() else {
         return false;
     };
-    let mut encoder = gpu.frame_encoder();
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     timer.start(&mut encoder);
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -42,7 +45,7 @@ fn draw(gpu: &Gpu, surface: &mut WindowSurface, size: (u32, u32), timer: &mut Gp
     });
     timer.lap(&mut encoder, "clear");
     timer.finish(gpu, &mut encoder);
-    let commands = gpu.queue.submit(encoder.finish());
+    let commands = gpu.queue.submit([encoder.finish()]);
     timer.submitted();
     picture.show(gpu);
     gpu.end_frame(commands).unwrap();
@@ -56,6 +59,8 @@ fn a_window_shows_pictures_through_resizing_and_minimizing() {
     };
     let size = (platform.window_width(), platform.window_height());
     let mut timer = GpuTimer::new(&gpu);
+    assert!(draw(&gpu, &mut surface, size, &mut timer));
+    let _measuring = Measuring::start();
     for _ in 0..5 {
         assert!(draw(&gpu, &mut surface, size, &mut timer));
     }

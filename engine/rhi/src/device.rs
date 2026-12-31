@@ -14,7 +14,6 @@ use wgpu::Features;
 
 use crate::bind_groups::BindGroups;
 use crate::gpu_timer::FramesInFlight;
-use crate::pass_marks::{FrameEncoder, PassMarks, StopRecord};
 use crate::pipeline_cache::PipelineCacheFile;
 use crate::pipelines::{Fallbacks, GroupLayout, Samplers};
 use crate::reflection::{Binding, ModuleReflection};
@@ -27,9 +26,8 @@ pub struct GpuConfig {
     /// Reports wrong use of Vulkan through the log. Needs the validation layer of the Vulkan SDK.
     pub validation: bool,
     pub shaders: ShaderSource,
-    /// What the next start should know: the finished pipelines, and whether the graphics card stopped. `None` makes the
-    /// pipelines again.
-    pub cache_folder: Option<PathBuf>,
+    /// Where the driver keeps finished pipelines for the next start. `None` makes them all again.
+    pub pipeline_cache_file: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,9 +52,6 @@ pub struct Gpu {
     layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
     pipeline_cache: Option<PipelineCacheFile>,
     frames_in_flight: FramesInFlight,
-    stop_record: Option<StopRecord>,
-    /// Only while a stop is remembered, as they take time in every frame.
-    pass_marks: Option<Arc<PassMarks>>,
     /// What went wrong since the last `check`.
     fault: Arc<Mutex<Option<Error>>>,
 }
@@ -236,15 +231,9 @@ impl Gpu {
                 note_fault(&faults, unusable(message));
             }
         });
-        let cache_folder = config.cache_folder.as_deref();
-        let stop_record = cache_folder.map(StopRecord::new);
-        let pass_marks = match &stop_record {
-            Some(record) if record.is_recent() => PassMarks::new(&device)?.map(Arc::new),
-            _ => None,
-        };
-        let pipeline_cache = cache_folder.and_then(|folder| {
-            PipelineCacheFile::open(&device, folder.join("gpu_pipelines.cache"))
-        });
+        let pipeline_cache = config
+            .pipeline_cache_file
+            .and_then(|file| PipelineCacheFile::open(&device, file));
         Ok(Self {
             samplers: Mutex::new(Samplers::new(&device)),
             fallbacks: Fallbacks::new(&device),
@@ -264,8 +253,6 @@ impl Gpu {
             layouts: Mutex::default(),
             pipeline_cache,
             frames_in_flight: FramesInFlight::default(),
-            stop_record,
-            pass_marks,
             fault,
         })
     }
@@ -292,24 +279,9 @@ impl Gpu {
 
     /// With what the driver knows of it, which may only be asked for a device that is lost.
     fn explain_loss(&self, message: &str) -> Error {
+        let message = message.trim_end_matches('.');
         let fault = vulkan::describe_fault(&self.device);
-        self.explain_stop(message, fault)
-    }
-
-    /// With where the graphics card stopped, if it had stopped before. The next `Gpu` can tell it from now on.
-    fn explain_stop(&self, message: &str, fault: Option<String>) -> Error {
-        if let Some(record) = &self.stop_record {
-            record.renew();
-        }
-        let place = self.pass_marks.as_ref().map(|marks| marks.describe());
-        let message = std::iter::once(message.trim_end_matches('.').to_owned());
-        let message = message.chain(place).chain(fault);
-        unusable(message.collect::<Vec<_>>().join(". "))
-    }
-
-    /// For the commands of a frame whose passes a `GpuTimer` tells apart.
-    pub fn frame_encoder(&self) -> FrameEncoder {
-        FrameEncoder::new(&self.device, self.pass_marks.clone())
+        unusable(fault.map_or(message.to_owned(), |fault| format!("{message}. {fault}")))
     }
 
     /// Waits until the graphics card is less than `FRAMES_IN_FLIGHT` frames behind. Takes what the last `submit` of the
@@ -344,8 +316,9 @@ impl Gpu {
         polled.map(drop).or_else(|error| {
             self.check()?;
             let error = error.message;
-            let message = format!("The graphics device did not answer: {error}");
-            Err(self.explain_stop(&message, None))
+            Err(unusable(format!(
+                "The graphics device did not answer: {error}"
+            )))
         })
     }
 

@@ -1,11 +1,12 @@
 //! Named sections of engine code and the time that they take on the thread that runs the frames, or on the one that
 //! draws. What these only wait for is a section too. The work of other threads is a section to them, so that a wait can
-//! tell which part of it took long.
+//! tell which part of it took long. All of it only while there is a `Measuring`.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
+use crate::measuring::Measuring;
 use crate::thread_clock::ThreadMoment;
 
 /// One section of a frame, within all that ran in it.
@@ -183,13 +184,13 @@ fn longest_part(names: &[&str], start: Instant, end: Instant) -> Option<&'static
 /// Runs `act` as a section with this name, which begins with the module like the name of a system. For steps of a frame,
 /// not for each of many things: measuring takes up to a microsecond.
 pub fn time<R>(name: &'static str, act: impl FnOnce() -> R) -> R {
-    let _running = Running::start(name, &[]);
+    let _running = Measuring::is_on().then(|| Running::start(name, &[]));
     act()
 }
 
 /// Like `time`, for an `act` that waits until another thread did the work that the sections `awaited` measure.
 pub fn wait_for<R>(name: &'static str, awaited: &[&'static str], act: impl FnOnce() -> R) -> R {
-    let _running = Running::start(name, awaited);
+    let _running = Measuring::is_on().then(|| Running::start(name, awaited));
     act()
 }
 
@@ -278,9 +279,29 @@ impl Sections {
 mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::mpsc::channel;
+    use std::sync::{RwLock, RwLockReadGuard};
     use std::thread::sleep;
 
     use super::*;
+
+    /// Not in the test that measures nothing.
+    static MEASURES: RwLock<()> = RwLock::new(());
+
+    fn measure() -> (RwLockReadGuard<'static, ()>, Measuring) {
+        let turn = MEASURES.read().unwrap_or_else(PoisonError::into_inner);
+        (turn, Measuring::start())
+    }
+
+    #[test]
+    fn nothing_is_measured_while_nobody_asks() {
+        let _alone = MEASURES.write().unwrap_or_else(PoisonError::into_inner);
+        time("unasked", || {
+            let measuring = Measuring::start();
+            time("asked", || drop(measuring));
+            time("unasked_again", || {});
+        });
+        assert_eq!(shape(&take()), [("asked", None, 0, 1)]);
+    }
 
     fn shape(taken: &[SectionTime]) -> Vec<(&str, Option<&str>, u32, u32)> {
         let sections = taken.iter();
@@ -291,6 +312,7 @@ mod tests {
 
     #[test]
     fn sections_are_told_within_those_they_ran_in_slowest_first() {
+        let _measuring = measure();
         time("quick", || {});
         for _ in 0..2 {
             time("slow", || {
@@ -336,6 +358,7 @@ mod tests {
 
     #[test]
     fn a_wait_tells_which_part_of_the_awaited_work_took_long() {
+        let _measuring = measure();
         for is_over in [true, false] {
             assert_eq!(waited_for(&["other", "work"], is_over), Some("work.slow"));
         }
@@ -343,18 +366,21 @@ mod tests {
 
     #[test]
     fn a_wait_never_names_work_that_only_ran_meanwhile() {
+        let _measuring = measure();
         assert_eq!(waited_for(&["not_begun"], true), Some("not_begun"));
         assert_eq!(waited_for(&[], true), None);
     }
 
     #[test]
     fn a_short_wait_names_nothing() {
+        let _measuring = measure();
         wait_for("wait", &["work"], || {});
         assert_eq!(take()[0].waited_for, None);
     }
 
     #[test]
     fn a_first_long_wait_shows_in_the_section_around_it() {
+        let _measuring = measure();
         time("outer", || sleep(LONG_WORK));
         assert_eq!(take()[0].ran_ms, None);
         time("outer", || {
@@ -367,6 +393,7 @@ mod tests {
 
     #[test]
     fn a_section_that_failed_is_left() {
+        let _measuring = measure();
         let failed = catch_unwind(AssertUnwindSafe(|| time("fails", || panic!("on purpose"))));
         assert!(failed.is_err());
         time("next", || {});

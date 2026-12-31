@@ -2,6 +2,7 @@
 
 use plana_core::error::Result;
 use plana_core::sections;
+use plana_rhi::wgpu;
 
 use super::content::FrameContent;
 use super::cull_views::{main_cull_views, shadow_cull_views, toon_cull_views};
@@ -80,7 +81,11 @@ impl Frame<'_> {
             rays.scene.build(gpu, &mut self.encoder, geometry)
         })?;
         // What was built has to be handed over before anything traces it.
-        self.encoder.run_next(built);
+        let next = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let before = std::mem::replace(&mut self.encoder, next);
+        self.commands.extend([before.finish(), built]);
         let layout = rays.sun_visibility.trace_pipeline();
         shared.rays = Some(rays.scene.group(gpu, layout, geometry)?);
         let built_count = rays.scene.built_count;

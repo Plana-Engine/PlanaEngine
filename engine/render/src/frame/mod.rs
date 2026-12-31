@@ -14,7 +14,7 @@ use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::sections;
 use plana_rhi::wgpu;
-use plana_rhi::{FrameEncoder, Gpu, GpuTimer, StorageBuffer};
+use plana_rhi::{Gpu, GpuTimer, StorageBuffer};
 
 use self::content::FrameContent;
 pub(crate) use self::targets::Targets;
@@ -88,7 +88,9 @@ pub struct Frame<'a> {
     pub timer: &'a mut GpuTimer,
     pub wind: &'a mut BlowingWind,
     pub settled_light: &'a mut SettledLight,
-    pub encoder: FrameEncoder,
+    pub encoder: wgpu::CommandEncoder,
+    /// Run before those of the encoder.
+    pub commands: Vec<wgpu::CommandBuffer>,
 }
 
 pub struct DrawnFrame {
@@ -169,7 +171,8 @@ impl Frame<'_> {
 
         self.timer.finish(self.gpu, &mut self.encoder);
         let commands = sections::time("render.submit", || {
-            self.gpu.queue.submit(self.encoder.finish())
+            self.commands.push(self.encoder.finish());
+            self.gpu.queue.submit(self.commands)
         });
         self.timer.submitted();
         if settles_light {

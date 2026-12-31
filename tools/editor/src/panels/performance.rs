@@ -157,7 +157,7 @@ fn list_systems(cx: &EditorContext) -> Vec<EditorReportItem> {
         rows.push(columns([
             system.name().to_owned(),
             format!("{:.1}", timing.total_ms),
-            format!("{:.3}", timing.total_ms / timing.run_count as f64),
+            format!("{:.3}", timing.average_ms()),
             format!("{:.3}", timing.max_ms),
         ]));
     }
@@ -296,6 +296,7 @@ impl Panel for Performance {
         let Some(graph) = cx.shell.find_node(GRAPH).filter(|_| !is_pressed) else {
             return;
         };
+        cx.runtime().ask_for_details();
         let long_ms = cx.runtime().long_frame_ms();
         let picked = self.pick.as_ref().map(|pick| pick.frame);
         let frames = match &self.pick {

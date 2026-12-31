@@ -1,5 +1,6 @@
 use plana_core::angle::Radians;
 use plana_core::math::{Vec2, Vec4};
+use plana_core::measuring::Measuring;
 use plana_core::ui_draw::{NO_TEXTURE, UiDrawList, UiRect, UiRectDraw, UiScissor};
 use plana_render::SCENE_PICTURE;
 
@@ -120,6 +121,7 @@ fn the_scene_under_a_page_that_fills_the_display_is_not_drawn_and_goes_on_after_
             ..UiRectDraw::default()
         }])
     };
+    let _measuring = Measuring::start();
     for texture in [image_number, NO_TEXTURE] {
         scene.ui = page(texture);
         for _ in 0..4 {

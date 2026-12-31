@@ -126,7 +126,7 @@ pub fn make_renderer_with(shaders: ShaderSource) -> Renderer {
     let config = GpuConfig {
         validation: true,
         shaders,
-        cache_folder: None,
+        pipeline_cache_file: None,
     };
     let mut renderer = Renderer::new(Gpu::open(config).unwrap()).unwrap();
     let files = engine_assets();
