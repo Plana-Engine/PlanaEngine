@@ -28,7 +28,8 @@ use plana_render_extract::{Clouds, Fog, PostProcess, PostProcessVolume, SkyAtmos
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
     AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GlobalTransform, Mesh,
-    ParticleEffect, PointLight, RectLight, ReflectionProbe, Replicated, SequencePlayer, SpotLight,
+    ParticleEffect, PointLight, PreviousGlobalTransformRuntime, RUNTIME_WRITE, RectLight,
+    ReflectionProbe, Replicated, SequencePlayer, SpotLight,
 };
 use plana_world::entity::EntityId;
 use plana_world::links::{parse_link, visit_links};
@@ -277,6 +278,18 @@ pub(crate) fn find_navigation_area(
         reach_m: NAVIGATION_REACH_M,
         origin,
     })
+}
+
+/// Where something stood a tick ago says nothing once it is away, and would make all that was ever near differ from the
+/// file.
+fn forget_last_tick(world: &mut World, parked: &FxHashMap<EntityId, usize>) {
+    for &entity in parked.keys() {
+        if let Some(last) =
+            world.get_mut_with::<PreviousGlobalTransformRuntime>(&RUNTIME_WRITE, entity)
+        {
+            *last = PreviousGlobalTransformRuntime::default();
+        }
+    }
 }
 
 impl DividedLevel {
@@ -614,6 +627,7 @@ impl DividedLevel {
             unit_of.insert(entity, index);
             of_units.entry(index).or_default().push(entity);
         }
+        forget_last_tick(world, &unit_of);
         for (index, entities) in of_units {
             let parked = Arc::new(world.park(&entities));
             let unit = Rc::make_mut(&mut self.units[index]);

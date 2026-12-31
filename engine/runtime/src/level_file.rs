@@ -124,6 +124,15 @@ impl ParkedUnit {
             Self::InFile(file, _) => Some(file),
         }
     }
+    /// The entities whose values are not only in the file.
+    pub fn count_in_memory(&self) -> usize {
+        match self {
+            Self::InMemory(parked) => parked.with_uuids().len(),
+            Self::InFile(_, difference) => {
+                (difference.as_ref()).map_or(0, |it| it.changed.with_uuids().len())
+            }
+        }
+    }
     pub fn holds(&self, entity: EntityId) -> bool {
         let entities = match self {
             Self::InMemory(parked) => parked.with_uuids(),

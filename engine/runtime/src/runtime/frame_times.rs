@@ -20,6 +20,7 @@ use plana_world::scheduler::Timing;
 use plana_world::system::{System, SystemStage};
 
 use super::Runtime;
+use crate::level_file::ParkedUnit;
 use crate::sounds::Audio;
 
 const DETAILS_BEGIN: &str = "stages, systems, sections, worker threads and GPU passes are measured only from now on, \
@@ -428,6 +429,7 @@ impl Runtime {
         let slowest = times.slowest_recent();
         let debug_lines = self.world.service::<DebugDraw>();
         let audio = self.world.service::<Audio>();
+        let parked = self.divided_level().parked();
         let mut told = json_object! {
             "frames_executed": stats.frames,
             "sim_ticks_executed": self.simulation.tick,
@@ -460,6 +462,8 @@ impl Runtime {
             "audio_output": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "world": json_object! {
                 "alive_entities": self.world.entities().count(),
+                "parked_entities": self.world.entities().parked_count(),
+                "parked_in_memory": parked.map(ParkedUnit::count_in_memory).sum::<usize>(),
                 "debug_lines": debug_lines.map_or(0, |debug| debug.lines().len()),
                 "hot_reload_events": stats.files_reloaded,
             },
@@ -486,7 +490,8 @@ impl Runtime {
     /// With the `most` largest meshes.
     fn inspect_memory(&self, most: usize) -> Json {
         let mut told = json_object! { "process_mb": process_memory_bytes().map(megabytes) };
-        if let Some(heap) = heap_use::ask_for_report() {
+        let heap = heap_use::ask_for_report().filter(|heap| heap.bytes > 0);
+        if let Some(heap) = heap {
             told.set("heap", inspect_heap(&heap, most));
         } else {
             told.set("missing", HEAP_BEGINS);

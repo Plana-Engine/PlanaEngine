@@ -14,8 +14,8 @@ use plana_world::entity::EntityId;
 
 use crate::arena::{Disk, Play, wait_until};
 use crate::streaming::{
-    CRATE, FAST_MPS, OTHER, ROWS, at, block_in_row, boxed, entity, find, frames_for, play_town,
-    run, uuid, write_town,
+    COLUMNS, CRATE, FAST_MPS, OTHER, ROWS, at, block_in_row, boxed, entity, find, frames_for,
+    play_town, run, uuid, write_town,
 };
 
 fn index_files(disk: &Disk) -> Vec<PathBuf> {
@@ -129,6 +129,26 @@ fn what_the_game_changed_outlives_its_place_in_the_file() {
         let rotation = play.world.expect::<Transform>(turned).rotation;
         assert_eq!(rotation, barely_turned);
     }
+}
+
+#[test]
+fn what_stayed_as_it_was_is_not_kept_in_memory_once_it_is_far_again() {
+    let mut play = play_on(disk_with_file(Vec::new()));
+    let kept = |play: &Play| {
+        let world = &play.inspect_performance(1)["world"];
+        world["parked_in_memory"].as_u64().unwrap()
+    };
+    play.frames(5);
+    let near = uuid(1, 3);
+    assert!(find(&play, near).is_some());
+    run(&mut play, 1.0, frames_for(900.0));
+    assert!(play.world.entities().is_parked(near));
+    // The crates fell to the ground, one beside each block of many parts.
+    let crates = (ROWS * COLUMNS) as u64;
+    wait_until(|| {
+        play.frames(1);
+        kept(&play) <= crates
+    });
 }
 
 #[test]

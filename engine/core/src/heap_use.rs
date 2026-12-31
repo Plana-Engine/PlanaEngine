@@ -138,8 +138,7 @@ fn name_functions(address: usize) -> Vec<Function> {
     backtrace::resolve(address as *mut _, |symbol| {
         let place = symbol.filename().and_then(find_our_place);
         if let (Some((module, file)), Some(name)) = (place, symbol.name()) {
-            let name = format!("{name:#}");
-            let name = shorten(&name);
+            let name = shorten(&format!("{name:#}"));
             found.push(Function {
                 file: format!("{module}/{file}").into(),
                 module: module.into(),
@@ -166,25 +165,24 @@ fn find_our_place(file: &Path) -> Option<(String, String)> {
 }
 
 /// `<a::B<c::D> as e::F>::g::<h>::{closure#0}` is `g`. Of what is inlined the symbols have no more than that.
-fn shorten(name: &str) -> &str {
+fn shorten(name: &str) -> String {
     let mut depth = 0_u32;
-    let mut last = CLOSURE;
-    let mut start = 0;
+    let mut outside = String::new();
     for (at, letter) in name.char_indices() {
         match letter {
             '<' | '{' | '(' => depth += 1,
             '>' if name[..at].ends_with('-') => {}
             '>' | '}' | ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => outside.push(letter),
             _ => {}
         }
-        let is_letter = letter.is_alphanumeric() || letter == '_';
-        if depth > 0 || !is_letter {
-            start = at + letter.len_utf8();
-        } else {
-            last = &name[start..at + letter.len_utf8()];
-        }
     }
-    last
+    let words = outside.split(|it: char| !it.is_alphanumeric() && it != '_');
+    // Windows writes `closure$0`.
+    let mut names = words.filter(|word| {
+        *word != CLOSURE && word.starts_with(|it: char| it.is_alphabetic() || it == '_')
+    });
+    names.next_back().unwrap_or(CLOSURE).to_owned()
 }
 
 impl HeapReport {
@@ -287,6 +285,9 @@ mod tests {
             ("a::b::<fn() -> c::D>::e_1", "e_1"),
             ("c", "c"),
             ("{closure#0}", "closure"),
+            ("a::b::closure$0", "b"),
+            ("a::impl$3::clone::closure$1", "clone"),
+            ("closure$0", "closure"),
         ] {
             assert_eq!(shorten(name), short);
         }
