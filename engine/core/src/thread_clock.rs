@@ -48,8 +48,10 @@ pub fn go_first() {
 mod system {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::System::Threading::{
-        GetCurrentThread, GetCurrentThreadId, OpenThread, SetThreadPriority,
-        THREAD_PRIORITY_ABOVE_NORMAL, THREAD_QUERY_LIMITED_INFORMATION,
+        GetCurrentThread, GetCurrentThreadId, OpenThread, SetThreadInformation, SetThreadPriority,
+        THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED,
+        THREAD_POWER_THROTTLING_STATE, THREAD_PRIORITY_ABOVE_NORMAL,
+        THREAD_QUERY_LIMITED_INFORMATION, ThreadPowerThrottling,
     };
     use windows::Win32::System::WindowsProgramming::QueryThreadCycleTime;
 
@@ -71,6 +73,24 @@ mod system {
         let set = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
         if let Err(problem) = set {
             log::warn!("Other programs may delay a thread of the game: {problem}");
+        }
+        // Never to save power: Windows then prefers the fast cores, also for a game without a window in front.
+        let speed = THREAD_POWER_THROTTLING_STATE {
+            Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: THREAD_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask: 0,
+        };
+        // SAFETY: changes only the calling thread, and reads the state while it is here.
+        let set = unsafe {
+            SetThreadInformation(
+                GetCurrentThread(),
+                ThreadPowerThrottling,
+                (&raw const speed).cast(),
+                size_of_val(&speed) as u32,
+            )
+        };
+        if let Err(problem) = set {
+            log::warn!("Windows may run a thread of the game on slow cores: {problem}");
         }
     }
 
