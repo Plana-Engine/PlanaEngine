@@ -1,7 +1,7 @@
 //! Content paths (`engine://...`, `game://...`) over folders on the disk and `.pak` files.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fs::File;
+use std::fs::{DirEntry, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +15,7 @@ use plana_core::json_object;
 use rayon::prelude::*;
 
 use crate::disk::{path_text, real_path, write_file_atomic};
-use crate::pak::{PACKAGE_DATA_FOLDER_NAME, PakIndex, read_pak_index};
+use crate::pak::{PACKAGE_DATA_FOLDER_NAME, PakEntry, PakIndex, read_pak_index};
 use crate::process::executable_folder;
 use plana_core::files::Files;
 
@@ -566,58 +566,82 @@ impl FileSystem {
 
     /// The paths in a folder that end in `suffix`, sorted.
     pub fn list_files(&self, folder: &str, suffix: &str, recursive: bool) -> Vec<String> {
+        let found = self.find_files(folder, suffix, recursive, |_| (), |_| ());
+        found.into_keys().collect()
+    }
+
+    /// Of a file that more than one mount has, the one that is read.
+    fn find_files<T>(
+        &self,
+        folder: &str,
+        suffix: &str,
+        recursive: bool,
+        in_pak: impl Fn(&PakEntry) -> T,
+        on_disk: impl Fn(DirEntry) -> T,
+    ) -> BTreeMap<String, T> {
+        let mut found = BTreeMap::new();
         if folder.is_empty() {
-            return Vec::new();
+            return found;
         }
         let folder = normalize_slashes(folder);
         let Some((alias, inside)) = folder
             .split_once("://")
             .filter(|(alias, _)| !alias.is_empty())
         else {
-            return self.list_files_on_disk(&folder, suffix, recursive);
+            return self.find_files_on_disk(&folder, suffix, recursive, on_disk);
         };
         let inside = inside.trim_matches('/');
         if !inside.is_empty() && !stays_below_mount(inside) {
-            return Vec::new();
+            return found;
         }
         let slash = if inside.is_empty() { "" } else { "/" };
         let prefix = format!("{alias}://{inside}{slash}");
         let cooked = format!("{alias}://{COOKED_FOLDER}");
-        let mut found = BTreeSet::new();
         for mount in self.mounts.iter().filter(|mount| mount.alias == alias) {
-            let mut keep = |path: String| {
-                if path.ends_with(suffix) && (!mount.cooked_only || path.starts_with(&cooked)) {
-                    found.insert(path);
-                }
+            let is_wanted = |path: &str| {
+                path.ends_with(suffix) && (!mount.cooked_only || path.starts_with(&cooked))
             };
             if let Some(pak) = &mount.pak {
                 pak.range(prefix.clone()..)
-                    .map(|(path, _)| path)
-                    .take_while(|path| path.starts_with(&prefix))
-                    .filter(|path| recursive || !path[prefix.len()..].contains('/'))
-                    .for_each(|path| keep(path.clone()));
+                    .take_while(|(path, _)| path.starts_with(&prefix))
+                    .filter(|(path, _)| recursive || !path[prefix.len()..].contains('/'))
+                    .filter(|(path, _)| is_wanted(path))
+                    .for_each(|(path, entry)| {
+                        found.entry(path.clone()).or_insert_with(|| in_pak(entry));
+                    });
             } else {
-                list_loose_files(&mount.root.join(inside), &prefix, recursive, &mut keep);
+                let folder = mount.root.join(inside);
+                list_loose_files(&folder, &prefix, recursive, &mut |path, entry| {
+                    if is_wanted(&path) {
+                        found.entry(path).or_insert_with(|| on_disk(entry));
+                    }
+                });
             }
         }
-        found.into_iter().collect()
+        found
     }
 
-    fn list_files_on_disk(&self, folder: &str, suffix: &str, recursive: bool) -> Vec<String> {
-        let mut found = BTreeSet::new();
+    fn find_files_on_disk<T>(
+        &self,
+        folder: &str,
+        suffix: &str,
+        recursive: bool,
+        on_disk: impl Fn(DirEntry) -> T,
+    ) -> BTreeMap<String, T> {
+        let mut found = BTreeMap::new();
         if self.refuses_disk_paths || !Path::new(folder).has_root() {
             log::error!(
                 "list_files('{folder}') needs an 'alias://' prefix such as 'engine://' or 'game://'"
             );
-            return Vec::new();
+            return found;
         }
         let prefix = format!("{}/", folder.trim_end_matches('/'));
-        list_loose_files(Path::new(folder), &prefix, recursive, &mut |path| {
+        list_loose_files(Path::new(folder), &prefix, recursive, &mut |path, entry| {
             if path.ends_with(suffix) {
-                found.insert(path);
+                found.insert(path, on_disk(entry));
             }
         });
-        found.into_iter().collect()
+        found
     }
 
     pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>> {
@@ -644,14 +668,40 @@ impl FileSystem {
         })
     }
 
-    /// Another number once one of the files is written, added or gone. Reads none of them.
-    pub fn stamp_files(&self, paths: &[String]) -> u64 {
-        let stamp = |path: &String| {
-            let place = self.locate(path, false);
-            let place = place.map(|it| (it.offset_bytes, it.size_bytes, it.written));
-            hash_string64(&format!("{path} {place:?}"))
+    /// Another number once the file is written or gone. Does not read it.
+    pub fn stamp_file(&self, path: &str) -> u64 {
+        let place = self.locate(path, false);
+        let place = place.map(|it| (it.offset_bytes, it.size_bytes, it.written));
+        hash_string64(&format!("{path} {place:?}"))
+    }
+
+    /// Another number once one of the files in the folder that end in `suffix` is written, added or gone. Windows tells
+    /// size and time of all with the list of the folder; to ask for each file opens it, which takes seconds for a large
+    /// level.
+    pub fn stamp_folder(&self, folder: &str, suffix: &str) -> u64 {
+        enum Found {
+            InPak(u64, u64),
+            OnDisk(DirEntry),
+        }
+        let in_pak = |entry: &PakEntry| Found::InPak(entry.offset_bytes, entry.size_bytes);
+        let files = self.find_files(folder, suffix, true, in_pak, Found::OnDisk);
+        let files: Vec<_> = files.into_iter().collect();
+        let stamp = |(path, found): &(String, Found)| match found {
+            Found::InPak(offset_bytes, size_bytes) => {
+                hash_string64(&format!("{path} {offset_bytes} {size_bytes}"))
+            }
+            Found::OnDisk(entry) => {
+                let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+                let metadata = if is_link {
+                    std::fs::metadata(entry.path())
+                } else {
+                    entry.metadata()
+                };
+                let place = metadata.ok().map(|it| (it.len(), it.modified().ok()));
+                hash_string64(&format!("{path} {place:?}"))
+            }
         };
-        let stamps: Vec<_> = paths.par_iter().map(stamp).collect();
+        let stamps: Vec<_> = files.par_iter().map(stamp).collect();
         stamps
             .into_iter()
             .fold(0, |all, stamp| mix_bits(all ^ stamp))
@@ -787,7 +837,12 @@ fn save_folder(config: &FileSystemConfig, repository: Option<&Path>) -> PathBuf 
     person_folder(game, &config.executable_folder).join("saves")
 }
 
-fn list_loose_files(folder: &Path, prefix: &str, recursive: bool, keep: &mut impl FnMut(String)) {
+fn list_loose_files(
+    folder: &Path,
+    prefix: &str,
+    recursive: bool,
+    keep: &mut impl FnMut(String, DirEntry),
+) {
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) => {
@@ -804,7 +859,7 @@ fn list_loose_files(folder: &Path, prefix: &str, recursive: bool, keep: &mut imp
         };
         // A link to nothing is only left out.
         if kind.is_file() || kind.is_symlink() && entry.path().is_file() {
-            keep(format!("{prefix}{name}"));
+            keep(format!("{prefix}{name}"), entry);
         } else if recursive && kind.is_dir() {
             list_loose_files(&entry.path(), &format!("{prefix}{name}/"), recursive, keep);
         }

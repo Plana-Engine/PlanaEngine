@@ -48,6 +48,45 @@ fn the_mount_with_the_highest_priority_is_read_and_written() {
 }
 
 #[test]
+fn the_stamp_of_a_folder_tells_every_change_of_its_files() {
+    let (content, over_it) = (temporary_folder(), temporary_folder());
+    let mut files = with_content(content.path());
+    let place = |name: &str| content.path().join("yard").join(name);
+    put(&place("Crate.entity.json"), "one");
+    put(&place("Post.entity.json"), "one");
+    let mut seen = Vec::new();
+    let mut note = |files: &FileSystem| {
+        let stamp = files.stamp_folder("engine://yard/", ".entity.json");
+        assert_eq!(files.stamp_folder("engine://yard/", ".entity.json"), stamp);
+        let is_new = !seen.contains(&stamp);
+        seen.push(stamp);
+        is_new
+    };
+    assert!(note(&files));
+    put(&place("notes.txt"), "not of the stamp");
+    assert!(!note(&files));
+    put(&place("Crate.entity.json"), "longer");
+    assert!(note(&files));
+    put(&place("Lamp.entity.json"), "one");
+    assert!(note(&files));
+    std::fs::rename(place("Lamp.entity.json"), place("Light.entity.json")).unwrap();
+    assert!(note(&files));
+    let post = std::fs::File::options()
+        .write(true)
+        .open(place("Post.entity.json"))
+        .unwrap();
+    let later = SystemTime::now() + Duration::from_secs(100);
+    post.set_modified(later).unwrap();
+    drop(post);
+    assert!(note(&files), "the same size at another time");
+    std::fs::remove_file(place("Post.entity.json")).unwrap();
+    assert!(note(&files));
+    put(&over_it.path().join("yard/Crate.entity.json"), "of the mod");
+    files.mount_folder("engine", over_it.path(), 200, Access::ReadOnly);
+    assert!(note(&files), "the file that is read is another");
+}
+
+#[test]
 fn a_content_path_never_leaves_its_mount() {
     let content = temporary_folder();
     let files = with_content(content.path());

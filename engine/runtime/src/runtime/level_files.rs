@@ -7,9 +7,10 @@ use log::{error, info};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_core::asset_path::{PrefabPath, SCENE_SUFFIX};
 use plana_core::error::{Error, Result};
+use plana_core::hash::mix_bits;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::scene_files::list_files_of;
+use plana_core::scene_files::{ENTITY_SUFFIX, entity_folder_of};
 use plana_core::uuid::Uuid;
 use plana_world::entity::EntityId;
 use plana_world::scene::edits::SceneEditSet;
@@ -107,7 +108,9 @@ impl Runtime {
     /// Of a scene file and the files of its entities.
     pub(super) fn stamp_scene(&self, scene: &str) -> Option<u64> {
         level_folder_of(scene)?;
-        Some(self.files.stamp_files(&list_files_of(&*self.files, scene)))
+        let entities = entity_folder_of(scene)?;
+        let entities = self.files.stamp_folder(&entities, ENTITY_SUFFIX);
+        Some(mix_bits(self.files.stamp_file(scene) ^ entities))
     }
 
     pub(super) fn stamp_level(&self, scene: u64, forms: &ParkedFiles) -> LevelStamp {
