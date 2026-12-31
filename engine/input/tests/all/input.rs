@@ -1,11 +1,10 @@
 use std::path::PathBuf;
 
 use plana_core::reflect::FieldFilter;
+use plana_input::actions::InputBindingsParams;
 use plana_platform::file_system::{Access, FileSystem};
-use plana_world::input::actions::InputBindingsParams;
-use plana_world::input::prompts::InputPromptParams;
 use plana_world::tuning_file::{load_tuning_file, tuning_file_json};
-use plana_world::world::{TuningOwner, World};
+use plana_world::world::World;
 
 #[test]
 fn the_bindings_file_of_a_game_replaces_the_defaults_and_is_written_the_same() {
@@ -24,8 +23,7 @@ fn the_bindings_file_of_a_game_replaces_the_defaults_and_is_written_the_same() {
             Access::ReadOnly,
         );
         let mut world = World::new(1);
-        world.register_tuning::<InputBindingsParams>(TuningOwner::Game);
-        world.register_tuning::<InputPromptParams>(TuningOwner::Game);
+        plana_input::register_types(&mut world);
         let path = "game://tuning/input_bindings.json";
         load_tuning_file(&mut world, "input_bindings", &files, path).unwrap();
         let defaults = InputBindingsParams::default();

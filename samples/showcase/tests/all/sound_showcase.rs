@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use plana_core::math::{Vec3, WorldPosition};
 use plana_runtime::sounds::Audio;
-use plana_world::player_settings::{HeadphoneSound, SoundSettings};
+use plana_settings::{HeadphoneSound, SoundSettings};
 
 use crate::on_foot::{OnFoot, SEC, on_floor};
 

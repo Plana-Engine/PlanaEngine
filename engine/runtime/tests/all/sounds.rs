@@ -10,13 +10,13 @@ use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
 use plana_physics::components::Collider;
 use plana_runtime::sounds::{Audio, SoundPlayer, inspect_sounds};
+use plana_settings::SoundSettingsRequest;
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{
     AmbientSound, AmbientSoundRuntime, Camera, ChildOf, FootstepSound, Projection, ReverbZone,
     SoundPlayRequest, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
-use plana_world::player_settings::SoundSettingsRequest;
 
 use crate::arena::{Pause, Play, Round, write_text};
 

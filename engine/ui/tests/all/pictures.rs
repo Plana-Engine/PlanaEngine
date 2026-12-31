@@ -4,11 +4,11 @@ use plana_core::asset_path::UiImagePath;
 use plana_core::math::{Mat4, Vec4, WorldPosition};
 use plana_core::reflect::Reflect;
 use plana_core::ui_draw::UiShape;
+use plana_input::InputPrompts;
 use plana_ui::components::{ImageNode, NodeRuntime};
 use plana_ui::resources::UiCamera;
 use plana_ui::{UiFrame, UiShownVideo, UiVideoFrame};
 use plana_world::ViewModel;
-use plana_world::input::InputPrompts;
 use plana_world::world::World;
 
 use crate::support::{TestUi, assert_vec_near, at, frame, id};

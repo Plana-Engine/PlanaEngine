@@ -2,7 +2,7 @@ use plana_render::settings::{
     AdvancedSettings, AntiAliasingMode, GiSettings, PostProcessSettings, ScreenReflectionQuality,
     ScreenReflectionSettings, ToneCurveSettings, ToneMapOperator, VisualizationMode,
 };
-use plana_world::player_settings::GraphicsQuality;
+use plana_settings::GraphicsQuality;
 use plana_world::{Reflect, Resource};
 
 /// Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow budget,

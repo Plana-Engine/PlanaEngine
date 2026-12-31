@@ -14,16 +14,17 @@ use plana_gameplay::interaction::{
 };
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_gameplay::player_character_input::PlayerCharacters;
+use plana_input::InputActions;
+use plana_input::actions::{ActionState, ResolvedInputActions};
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody, Sensor};
 use plana_world::components::{Camera, ChildOf, Transform};
 use plana_world::entity::{EntityId, EntityRef};
-use plana_world::input::actions::{ActionState, ResolvedInputActions};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::Message;
 use plana_world::world::params::Messages;
-use plana_world::{Component, InputActions, Reflect};
+use plana_world::{Component, Reflect};
 
 use crate::{Session, id};
 

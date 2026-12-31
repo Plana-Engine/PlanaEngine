@@ -18,6 +18,7 @@ use plana_core::scene_files::read_scene;
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::FixedAngleCamera;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
+use plana_input::actions::ResolvedInputActions;
 use plana_runtime::sequences::{SequenceService, TrackSpan};
 use plana_world::components::{
     Camera, ChildOf, DirectionalLight, DirectionalLightRuntime, GlobalTransform, Mesh, Projection,
@@ -25,7 +26,6 @@ use plana_world::components::{
     SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
-use plana_world::input::actions::ResolvedInputActions;
 use plana_world::world_systems::choose_active_camera;
 
 use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, TICK_SEC, write, write_text};

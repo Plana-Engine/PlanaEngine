@@ -1,4 +1,4 @@
-use plana_world::{InputActions, InputAxes};
+use plana_input::{InputActions, InputAxes};
 
 /// What the player can do by a button; the keys are in input_bindings.
 #[derive(Clone, Copy, Debug, PartialEq, InputActions)]

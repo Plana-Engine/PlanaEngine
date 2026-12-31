@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use plana_core::input::{InputFrame, KeyCode};
+use plana_input::actions::InputBindingsParams;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render_extract::{FlightInput, FlightKeys, RenderExtractor, ViewerCamera};
 use plana_world::components::{FreeFlyCamera, Transform};
 use plana_world::draw_pose::DrawnCamera;
-use plana_world::input::actions::InputBindingsParams;
 use plana_world::world_systems::ActiveCamera;
 
 use super::Runtime;

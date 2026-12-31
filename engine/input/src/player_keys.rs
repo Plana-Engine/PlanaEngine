@@ -6,11 +6,11 @@ use plana_core::Reflect;
 use plana_core::input::KeyCode;
 use plana_core::string_id::StringId;
 
-use crate::Resource;
-use crate::components::RuntimeKey;
-use crate::input::actions::{InputBindingsParams, InputKeyList};
-use crate::input::prompts::InputDeviceKind;
-use crate::world::{Request, World};
+use crate::actions::{InputBindingsParams, InputKeyList};
+use crate::prompts::InputDeviceKind;
+use plana_world::Resource;
+use plana_world::components::RuntimeKey;
+use plana_world::world::{Request, World};
 
 /// The keys the player chose for an action on one kind of device
 #[derive(Clone, Debug, PartialEq, Reflect)]

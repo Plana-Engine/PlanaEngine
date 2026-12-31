@@ -8,8 +8,8 @@ use plana_core::asset_path::PrefabPath;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_input::{InputActions, InputAxes};
 use plana_world::system::SystemStage;
-use plana_world::{InputActions, InputAxes};
 
 pub struct Template3d;
 

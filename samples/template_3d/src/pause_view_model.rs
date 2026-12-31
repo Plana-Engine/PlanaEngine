@@ -6,7 +6,7 @@ use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::{GamePauseRequest, GameQuitRequest};
 use plana_gameplay::ui::{Actions, UiActions};
 use plana_gameplay::view_text;
-use plana_world::player_settings::{SoundSettings, SoundSettingsRequest};
+use plana_settings::{SoundSettings, SoundSettingsRequest};
 use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, Sender};
 use plana_world::{Reflect, ViewModel};

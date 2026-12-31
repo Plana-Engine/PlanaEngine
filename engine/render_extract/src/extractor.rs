@@ -13,12 +13,12 @@ use plana_render::scene::{
     DebugLine, GiGrid, LightGlow, LocalLight, MaterialOverrides, ObjectShape, RenderScene,
     SceneObject,
 };
+use plana_settings::GraphicsSettings;
 use plana_world::SystemParam;
 use plana_world::components::RenderExtractKey;
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::light_units::exposure_from_ev100;
-use plana_world::player_settings::GraphicsSettings;
 use plana_world::world::Service;
 use plana_world::world::params::{Res, SrvMut};
 

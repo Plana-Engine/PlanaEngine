@@ -158,7 +158,7 @@ impl Runtime {
             self.set_local_players(count);
         }
         let save_results = self.do_save_requests(&mut asked);
-        self.write_player_settings_if_changed();
+        self.write_settings_if_changed();
         if let Some(scene) = asked.scene {
             self.load_asked_scene(scene);
         }

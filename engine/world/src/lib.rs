@@ -8,10 +8,8 @@ pub mod components;
 pub mod debug_draw;
 pub mod draw_pose;
 pub mod entity;
-pub mod input;
 pub mod light_units;
 pub mod links;
-pub mod player_settings;
 pub mod pool;
 pub mod prefab;
 pub mod query;
@@ -26,7 +24,6 @@ pub mod view_model;
 pub mod world;
 pub mod world_systems;
 
-pub use input::actions::{InputActions, InputAxes};
 pub use plana_core::{NamedEnum, Reflect};
 pub use pool::Component;
 pub use view_model::ViewModel;

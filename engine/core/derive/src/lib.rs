@@ -677,7 +677,7 @@ fn input_names(input: &DeriveInput, of: &str) -> Result<Tokens> {
         .iter()
         .map(|variant| snake_case(&variant.to_string()));
     Ok(quote! {
-        impl ::plana_world::input::actions::#of for #name {
+        impl ::plana_input::actions::#of for #name {
             const ALL: &'static [Self] = &[#(Self::#variants),*];
             fn name(self) -> &'static str {
                 match self {

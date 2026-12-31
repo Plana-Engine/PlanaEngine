@@ -6,7 +6,7 @@ use plana_gameplay::save_game::{
     DeleteSaveRequest, LoadGameRequest, SaveGameRequest, SaveSlotResultMessage, SaveSlots,
 };
 use plana_runtime::runtime::Runtime;
-use plana_world::player_settings::{SoundSettings, SoundSettingsRequest};
+use plana_settings::{SoundSettings, SoundSettingsRequest};
 
 use crate::arena::{ARENA, ArenaGame, CAVE, CRATE, Play};
 

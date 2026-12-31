@@ -53,13 +53,15 @@ flowchart TD
         Audio["audio"]
     end
     subgraph Base
+        Settings["settings"]
+        Input["input"]
         World["world"]
         Asset["asset"]
         RHI["rhi"]
         Platform["platform"]
     end
 
-    Games --> Gameplay & AI & Water & Particles & UI
+    Games --> Gameplay & AI & Water & Particles & UI & Settings
     CLI --> Launch & Editor
     Editor --> Agent --> Runtime
     Launch --> Runtime
@@ -67,11 +69,12 @@ flowchart TD
     Cooker --> Asset & Platform
     Launcher --> RHI
     Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Net
-    Gameplay --> Physics & Anim
-    RenderExtract --> Render & Water & Particles & Anim
+    Gameplay --> Physics & Anim & Input
+    RenderExtract --> Render & Water & Particles & Anim & Settings
     AI & Water --> Physics
     Physics & Anim --> World & Asset
-    UI & Net --> World
+    UI & Settings --> Input --> World
+    Net --> World
     Audio --> Asset
     Render --> Asset & RHI
     RHI --> Platform
@@ -95,22 +98,24 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
 | `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `asset`, `rhi` |
 | `plana_particles` | `.particle.json`과 이펙트의 진행 | `core` |
-| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝, 입력 바인딩 | `core` |
+| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝 | `core` |
+| `plana_input` | 입력 액션과 축, 바인딩, 키 변경, 버튼 그림 | `core`, `world` |
+| `plana_settings` | 그래픽·사운드 설정, 설정 파일 형식과 버전 변환 | `core`, `world`, `input` |
 | `plana_physics` | Rapier, 캐릭터 이동, 랙돌, 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `asset`, `world` |
 | `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `asset`, `world` |
 | `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `asset` |
 | `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `world` |
-| `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `world` |
+| `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `world`, `input` |
 | `plana_ai` | 시야와 청각, 행동 상태 머신, NavMesh와 길 따라가기 | `core`, `world`, `physics` |
 | `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `asset`, `world`, `physics` |
-| `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `asset`, `world`, `physics`, `anim` |
-| `plana_dylib` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
-| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
-| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
+| `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `asset`, `world`, `input`, `physics`, `anim` |
+| `plana_dylib` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `input`, `settings`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
+| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `asset`, `render`, `particles`, `world`, `input`, `settings`, `physics`, `anim`, `water` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `input`, `settings`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
 | `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `rhi`, `render` |
-| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `net`, `render_extract`, `runtime` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `input`, `audio`, `gameplay`, `net`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
-| `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
+| `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `input`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
@@ -146,7 +151,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   다른 모듈은 `plana_core`의 `Files` trait만 받으므로 테스트는 `MemoryFiles`를 넣습니다.
   쓰기는 임시 파일을 완성한 뒤 바꿔 끼우므로, 도중에 꺼져도 반만 쓴 파일이 남지 않습니다.
 - **OS는 바깥쪽 모듈만 부름**: 시뮬레이션, UI, 소리, 렌더러는 `platform`을 쓰지 않아서 창, 프로세스, 다운로드를 부를 수 없습니다.
-  키와 스틱의 상태는 `core`, 바인딩과 버튼 그림은 튜닝이라 `plana_world::input`에 있고, SDL에서 읽는 일만 `platform`에 있습니다.
+  키와 스틱의 상태는 `core`, 액션과 축, 바인딩과 버튼 그림은 `plana_input`에 있고, SDL에서 읽는 일만 `platform`에 있습니다.
 - **파일 감시**: 폴더의 변경은 OS가 알려 주고(`FolderWatcher`), 에셋처럼 정해진 파일은 시각과 크기를 비교합니다(`FileWatcher`).
 - **메모리를 쥔 곳**: 프로그램 전체의 할당자(`heap_samples.rs`)가 약 2 MB마다 하나씩 할당한 자리의 콜 스택을 기억합니다.
   누가 성능을 물을 때부터 기억하므로 그전에 할당한 것은 나오지 않고, 함수 이름은 백그라운드에서 찾습니다.
@@ -568,6 +573,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   배포한 게임은 프로그램이 끝나고, Editor에서는 플레이만 멈춥니다.
   화면의 키 안내는 문구에 키 이름을 적지 않고 `InputPrompt` 노드(액션 이름)로 그립니다.
 - **플레이어 설정**: 설정 화면에서 고르는 값은 세이브·튜닝과 따로 `save://settings.json`에 있고 요청으로만 바꿉니다.
+  `plana_input`이 키 변경과 충돌 처리를 맡고, `plana_settings::Settings`는 바꾼 키를 그래픽·사운드 설정과 함께 파일 형식으로 변환합니다.
+  파일을 읽고 쓰는 일은 `runtime`이 맡습니다.
   그래픽 품질은 `render` 튜닝을 고치지 않고 그 위에 상한만 씌웁니다.
   플레이어가 바꾼 키도 `input_bindings` 튜닝 위에 덮어쓰므로, 기기의 입력은 `bindings_in_use`로 읽습니다.
 - **Hot Reload와 Fast Restart**: 데이터·셰이더·UI는 Hot Reload로 바로 반영합니다.

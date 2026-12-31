@@ -22,6 +22,7 @@ use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::{Player, PlayerInputs, Players};
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_input::InputAxes;
 use plana_physics::character::CharacterMoveInput;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
@@ -35,7 +36,7 @@ use plana_world::system::SystemStage::{Gameplay, Input};
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut, Sender, TickRandom};
 use plana_world::world::{Commands, Entities};
-use plana_world::{Component, InputAxes, NamedEnum, Reflect, Resource};
+use plana_world::{Component, NamedEnum, Reflect, Resource};
 use tempfile::TempDir;
 
 pub const ARENA: &str = "game://scenes/arena.scene.json";

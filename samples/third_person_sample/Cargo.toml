@@ -13,6 +13,7 @@ crate-type = ["rlib", "dylib"]
 plana_core.workspace = true
 plana_dylib.workspace = true
 plana_gameplay.workspace = true
+plana_input.workspace = true
 plana_world.workspace = true
 
 [dev-dependencies]

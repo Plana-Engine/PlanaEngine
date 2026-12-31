@@ -12,8 +12,8 @@ use plana_core::math::Vec2;
 use plana_core::names::find_closest_name;
 use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::string_id::StringId;
+use plana_input::player_keys::bindings_in_use;
 use plana_runtime::runtime::Runtime;
-use plana_world::input::player_keys::bindings_in_use;
 
 #[derive(Clone, Debug, Reflect)]
 pub struct SimulatedGamepad {
