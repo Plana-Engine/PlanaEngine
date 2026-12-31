@@ -183,9 +183,9 @@ fn a_snapshot_stays_as_it_was_while_the_world_goes_on_at_once() {
             stage.world.restore_snapshot(saved).unwrap();
             // Of a world that was just restored, and that nothing has changed yet.
             let again = stage.world.capture_snapshot().unwrap();
-            assert!(play_on(&mut stage) == *first_time);
+            assert!(play_on(&mut stage) == *first_time, "it went another way");
             stage.world.restore_snapshot(&again).unwrap();
-            assert!(play_on(&mut stage) == *first_time);
+            assert!(play_on(&mut stage) == *first_time, "it went another way");
         }
     }
 }
