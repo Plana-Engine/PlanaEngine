@@ -10,6 +10,7 @@ use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::sections::{self, SectionTime};
 use plana_core::ui_draw::UiDrawList;
+use plana_core::workers;
 use plana_render::Renderer;
 use plana_render::scene::RenderScene;
 use plana_rhi::WindowSurface;
@@ -84,6 +85,7 @@ impl RenderThread {
         let (orders, ordered) = channel::<(Box<Renderer>, PictureOrder)>();
         let (sender, drawn) = channel();
         let work = move || {
+            workers::go_first();
             for (mut renderer, order) in ordered {
                 let picture = order.draw(&mut renderer);
                 let done = Drawn {

@@ -292,7 +292,7 @@ impl Runtime {
             reported_untaken_requests: BTreeSet::new(),
             had_focus: false,
             stats: FrameStats::default(),
-            times: FrameTimes::watching_workers(),
+            times: FrameTimes::starting_threads(),
             measuring: None,
             details_asked_at: Cell::new(None),
         };
