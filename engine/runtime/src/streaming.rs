@@ -660,7 +660,6 @@ impl Divider {
             Rc::make_mut(&mut cell.needs).join(needs);
             cell.bounds = cell.bounds.joined_with(bounds);
         }
-        let cell_count = cells.len();
         let units: Vec<_> = cells.into_values().chain(alone).collect();
         let mut far_view = FarViewMaker::new(world, assets, scene);
         for (index, unit) in units.iter().enumerate().filter(|(_, unit)| !unit.moves) {
@@ -668,7 +667,7 @@ impl Divider {
             let entities: Vec<_> = things.flatten().copied().collect();
             far_view.add_unit(index, unit.bounds, &entities, &mut measure);
         }
-        let (far_view, order) = far_view.finish(|unit| unit >= cell_count);
+        let (far_view, order) = far_view.finish();
         let level = DividedLevel {
             ground: Rc::new(map_ground(&units)),
             far_view: Rc::new(far_view),

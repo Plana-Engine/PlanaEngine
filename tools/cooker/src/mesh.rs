@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::before_simplified::BeforeSimplified;
 use crate::format::{
     self, AssetKind, Chunk, CollisionHeader, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS,
     MAX_MORPH_TARGETS, MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, OctahedralNormal,
@@ -9,7 +10,9 @@ use crate::format::{
     vertex_flag,
 };
 use bytemuck::{Pod, Zeroable};
-use meshoptimizer::{SIMPLIFY_ERROR_ABSOLUTE, SIMPLIFY_PRUNE, SIMPLIFY_VERTEX_LOCK, Stream};
+use meshoptimizer::{
+    SIMPLIFY_ERROR_ABSOLUTE, SIMPLIFY_PERMISSIVE, SIMPLIFY_PRUNE, SIMPLIFY_VERTEX_LOCK, Stream,
+};
 use plana_asset::mesh::MeshCollision;
 use plana_asset::mesh_codec::PackedList;
 use plana_core::bail;
@@ -634,52 +637,62 @@ fn add_skirts(levels: &mut [Level], streams: &mut Streams, longest_side_m: f32) 
     }
 }
 
-/// As few triangles as leave the surface, its light and its texture no further than `allowed_m` from where they are. One
-/// unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish. `colors` is empty or has one
-/// for each vertex.
+/// As few triangles as leave the surface, its colors and its texture no further than `allowed_m` from where they are.
+/// One unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish. `colors` is empty or has
+/// one for each vertex. What is flat within the error becomes flat, also where its sides have other normals or another
+/// texture, like the hole of a window. `indices` are a level of the `finest`, whose picture they show.
 pub fn simplify_to_error(
     indices: &[u32],
+    finest: &[u32],
     vertices: &[RawVertex],
     colors: &[Vec4],
     allowed_m: f32,
     uv_size_m: f32,
 ) -> Result<Vec<u32>> {
-    // A normal that turns by a right angle counts as much as a surface that is off by all that is allowed.
-    let normal = allowed_m * std::f32::consts::FRAC_1_SQRT_2;
-    // So does a channel of the color that goes from nothing to all.
+    // A channel of the color that goes from nothing to all counts as much as a surface that is off by all that is
+    // allowed.
     let color = allowed_m;
-    let weights = [
-        normal, normal, normal, uv_size_m, uv_size_m, color, color, color, color,
-    ];
+    let weights = [uv_size_m, uv_size_m, color, color, color, color];
     let floats = floats_of(vertices);
     let attributes = vertices.iter().enumerate().flat_map(|(index, vertex)| {
-        let [x, y, z] = vertex.normal;
         let [u, v] = vertex.uv0;
         let [r, g, b, a] = colors.get(index).copied().unwrap_or_default().to_array();
-        [x, y, z, u, v, r, g, b, a]
+        [u, v, r, g, b, a]
     });
     let attributes: Vec<f32> = attributes.collect();
-    let mut simplified = vec![0; indices.len()];
-    let count = meshoptimizer::simplify_with_attributes(
-        &mut simplified,
-        indices,
-        indices.len(),
-        floats,
-        vertices.len(),
-        size_of::<RawVertex>(),
-        &attributes,
-        size_of_val(&weights),
-        &weights,
-        weights.len(),
-        None,
-        0,
-        allowed_m,
-        SIMPLIFY_ERROR_ABSOLUTE | SIMPLIFY_PRUNE,
-        None,
-    )
-    .map_err(not_optimized)?;
-    simplified.truncate(count);
-    Ok(simplified)
+    let before = BeforeSimplified::new(finest, vertices, uv_size_m);
+    let mut left = indices.to_vec();
+    before.continue_picture(&mut left);
+    // A pass stops at edges that only the next one can collapse. Each keeps the error to what the one before left.
+    loop {
+        let mut simplified = vec![0; left.len()];
+        let count = meshoptimizer::simplify_with_attributes(
+            &mut simplified,
+            &left,
+            left.len(),
+            floats,
+            vertices.len(),
+            size_of::<RawVertex>(),
+            &attributes,
+            size_of_val(&weights),
+            &weights,
+            weights.len(),
+            None,
+            0,
+            allowed_m,
+            SIMPLIFY_ERROR_ABSOLUTE | SIMPLIFY_PRUNE | SIMPLIFY_PERMISSIVE,
+            None,
+        )
+        .map_err(not_optimized)?;
+        simplified.truncate(count);
+        before.continue_picture(&mut simplified);
+        let is_done = 10 * count >= 9 * left.len();
+        left = simplified;
+        if is_done {
+            break;
+        }
+    }
+    Ok(left)
 }
 
 /// The rough shape in at most so many triangles, whatever that costs.
@@ -697,7 +710,7 @@ pub fn simplify_to_count(
         vertices.len(),
         size_of::<RawVertex>(),
         None,
-        3 * most_triangles,
+        (3 * most_triangles).min(indices.len()),
         1.0,
         None,
     )
