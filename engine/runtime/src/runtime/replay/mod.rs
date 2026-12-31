@@ -44,8 +44,9 @@ const MAX_UNREPLAYABLE_CHANGES: usize = 64;
 const MAX_NAMED_DIFFERENCES: usize = 10;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
 const KEYFRAME_EVERY_SEC: f64 = 2.0;
-/// Each costs tens of MB in a large level.
-const MOST_KEYFRAMES: usize = 12;
+/// People go back to what they just saw. Each keyframe costs tens of MB in a large level, and an earlier time replays
+/// from the scene start.
+const KEYFRAMES_LAST_SEC: f64 = 30.0;
 
 pub(super) struct Keyframe {
     /// How many ticks and changes of the recording came before it.
@@ -80,24 +81,14 @@ impl Keyframes {
     }
     fn add(&mut self, keyframe: Keyframe) {
         self.kept.push(Rc::new(keyframe));
-        if self.kept.len() > MOST_KEYFRAMES {
-            let spare = find_spare(&self.kept, |keyframe| keyframe.time_sec);
-            self.dropped.push(self.kept.remove(spare));
-        }
+        let old = count_old(&self.kept, |keyframe| keyframe.time_sec);
+        self.dropped.extend(self.kept.drain(..old));
     }
 }
 
-/// The one whose neighbours are the closest for their age without it: people mostly go back a little, and need the near
-/// past the most. The first one and the newest stay.
-fn find_spare<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> usize {
-    let now_sec = kept.last().map_or(0.0, &time_sec);
-    let gap_per_age = |around: &[T]| {
-        let (before_sec, after_sec) = (time_sec(&around[0]), time_sec(&around[2]));
-        (after_sec - before_sec) / (now_sec - before_sec)
-    };
-    let gaps = kept.windows(3).map(gap_per_age).enumerate();
-    let closest = gaps.min_by(|a, b| a.1.total_cmp(&b.1));
-    closest.map_or(0, |(before, _)| before + 1)
+fn count_old<T>(kept: &[T], time_sec: impl Fn(&T) -> f64) -> usize {
+    let oldest_sec = kept.last().map_or(0.0, &time_sec) - KEYFRAMES_LAST_SEC;
+    kept.partition_point(|keyframe| time_sec(keyframe) < oldest_sec)
 }
 
 struct Recording {
@@ -685,27 +676,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_play_keeps_few_keyframes_and_the_newest_ones_close_together() {
+    fn a_long_play_keeps_every_keyframe_of_the_last_seconds_and_no_other() {
         let mut kept: Vec<f64> = Vec::new();
         let mut now_sec = 0.0;
         while now_sec < MAX_RECORDING_SEC {
             now_sec += KEYFRAME_EVERY_SEC;
             kept.push(now_sec);
-            if kept.len() > MOST_KEYFRAMES {
-                kept.remove(find_spare(&kept, |sec| *sec));
-            }
-            assert!(kept.len() <= MOST_KEYFRAMES);
-            assert_eq!(kept[0], KEYFRAME_EVERY_SEC);
-            for back_sec in [10.0, 60.0, 600.0] {
-                let wanted_sec = now_sec - back_sec;
-                if let Some(from_sec) = kept.iter().rfind(|sec| **sec <= wanted_sec) {
-                    let replayed_sec = wanted_sec - from_sec;
-                    assert!(
-                        replayed_sec <= back_sec * 2.5,
-                        "{back_sec} s back: {kept:?}"
-                    );
-                }
-            }
+            kept.drain(..count_old(&kept, |sec| *sec));
+            let first_sec = (now_sec - KEYFRAMES_LAST_SEC).max(KEYFRAME_EVERY_SEC);
+            assert_eq!(kept[0], first_sec);
+            assert_eq!(kept.last(), Some(&now_sec));
+            assert!(
+                kept.windows(2)
+                    .all(|pair| pair[1] - pair[0] == KEYFRAME_EVERY_SEC)
+            );
         }
     }
 }
