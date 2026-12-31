@@ -8,6 +8,7 @@ use std::time::Duration;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::sections;
+pub use crate::thread_clock::go_first;
 use crate::thread_clock::{ThreadClock, ThreadMoment};
 
 /// How long work that is waited for takes before the threads are woken again.
@@ -61,13 +62,25 @@ fn add_this_thread(pool: &'static str) {
 }
 
 impl WorkerPool {
-    /// `threads`: as many as the machine runs at once when it is `None`.
+    /// For work that no frame waits for. `threads`: as many as the machine runs at once when it is `None`.
     pub fn new(name: &'static str, threads: Option<usize>) -> Self {
+        Self::start(name, threads, || ())
+    }
+
+    /// For work that a frame waits for.
+    pub fn for_frames(name: &'static str, threads: usize) -> Self {
+        Self::start(name, Some(threads), go_first)
+    }
+
+    fn start(name: &'static str, threads: Option<usize>, prepare_thread: fn()) -> Self {
         let waiting = Arc::new(AtomicUsize::new(0));
         add_pool(name, Some(Arc::clone(&waiting)));
         let builder = ThreadPoolBuilder::new()
             .thread_name(move |index| format!("{name} {index}"))
-            .start_handler(move |_| add_this_thread(name))
+            .start_handler(move |_| {
+                add_this_thread(name);
+                prepare_thread();
+            })
             .num_threads(threads.unwrap_or(0));
         Self {
             threads: builder.build().expect("the threads of a pool start"),
@@ -111,12 +124,19 @@ impl WorkerPool {
 /// Of the common pool of rayon, which the systems and the renderer share their work out over.
 pub const FRAME_POOL: &str = "frame";
 
-/// Counts the common pool of rayon too from now on.
-pub fn watch_frame_pool() {
+/// The calling thread makes the frames. It and the common pool of rayon run before other programs from now on, and
+/// that pool is counted too. Without this the game stands still while other programs keep all processors busy.
+/// Threads that no frame waits for must stay as they are, not below: they would not run at all then, and a frame may still
+/// need what they hold.
+pub fn start_frame_threads() {
+    go_first();
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         add_pool(FRAME_POOL, None);
-        rayon::spawn_broadcast(|_| add_this_thread(FRAME_POOL));
+        rayon::spawn_broadcast(|_| {
+            add_this_thread(FRAME_POOL);
+            go_first();
+        });
     });
 }
 

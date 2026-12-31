@@ -1,4 +1,5 @@
-//! How long a thread really ran on a processor. The rest of the time that passed it waited, or the system ran others.
+//! How long a thread really ran on a processor, and which threads go first. The rest of the time that passed it waited,
+//! or the system ran others.
 
 #![allow(unsafe_code)]
 
@@ -36,11 +37,19 @@ impl ThreadClock {
     }
 }
 
+/// From now on the calling thread runs before those of other programs, for threads that a frame waits for. On Linux only
+/// an administrator may do that, so nothing changes there.
+pub fn go_first() {
+    #[cfg(windows)]
+    system::go_first();
+}
+
 #[cfg(windows)]
 mod system {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::System::Threading::{
-        GetCurrentThread, GetCurrentThreadId, OpenThread, THREAD_QUERY_LIMITED_INFORMATION,
+        GetCurrentThread, GetCurrentThreadId, OpenThread, SetThreadPriority,
+        THREAD_PRIORITY_ABOVE_NORMAL, THREAD_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::System::WindowsProgramming::QueryThreadCycleTime;
 
@@ -54,6 +63,14 @@ mod system {
             _ = QueryThreadCycleTime(thread, &raw mut ran);
             let passed = core::arch::x86_64::_rdtsc();
             ThreadMoment { ran, passed }
+        }
+    }
+
+    pub fn go_first() {
+        // SAFETY: changes only the calling thread.
+        let set = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
+        if let Err(problem) = set {
+            log::warn!("Other programs may delay a thread of the game: {problem}");
         }
     }
 
@@ -158,5 +175,28 @@ mod tests {
             black_box(0);
         }
         assert!(ThreadMoment::now().share_since(slept) > 0.05);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_the_threads_that_a_frame_waits_for_go_first() {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+            THREAD_PRIORITY_NORMAL,
+        };
+
+        use crate::workers::WorkerPool;
+
+        let priority_in = |pool: WorkerPool| {
+            let mut priority = 0;
+            // SAFETY: only asks about the calling thread.
+            let ask = || priority = unsafe { GetThreadPriority(GetCurrentThread()) };
+            pool.run("test.wait", "test.ask", ask);
+            priority
+        };
+        let of_frames = priority_in(WorkerPool::for_frames("test frames", 1));
+        assert_eq!(of_frames, THREAD_PRIORITY_ABOVE_NORMAL.0);
+        let of_others = priority_in(WorkerPool::new("test others", Some(1)));
+        assert_eq!(of_others, THREAD_PRIORITY_NORMAL.0);
     }
 }

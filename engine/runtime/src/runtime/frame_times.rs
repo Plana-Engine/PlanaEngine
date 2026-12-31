@@ -201,8 +201,8 @@ impl Default for FrameTimes {
 impl FrameTimes {
     pub const RECENT_FRAMES: usize = 600;
 
-    pub(super) fn watching_workers() -> Self {
-        workers::watch_frame_pool();
+    pub(super) fn starting_threads() -> Self {
+        workers::start_frame_threads();
         Self::default()
     }
 

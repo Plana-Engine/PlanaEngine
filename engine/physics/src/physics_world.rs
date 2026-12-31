@@ -52,7 +52,7 @@ pub struct BodyBounds {
 /// late holds up the whole step. Few threads are seldom late. How many there are never changes the result.
 static STEPPERS: LazyLock<Mutex<WorkerPool>> = LazyLock::new(|| {
     let threads = (rayon::current_num_threads() / 4).clamp(2, 8);
-    Mutex::new(WorkerPool::new("physics", Some(threads)))
+    Mutex::new(WorkerPool::for_frames("physics", threads))
 });
 
 /// A step blocks a thread while it waits for work that it left to the pool: two worlds at once would wait forever, so the
