@@ -258,3 +258,40 @@ fn snapshots_that_share_what_stayed_the_same_each_bring_back_their_own_time() {
         assert_eq!(&describe(&world), then);
     }
 }
+
+#[test]
+fn what_was_parked_comes_back_the_same_from_a_file() {
+    let mut world = World::new(7);
+    let parent = world.spawn("Lamp post");
+    let lamp = world.spawn("Lamp");
+    let post = Transform {
+        position: plana_core::math::WorldPosition::new(1_234.567_891_234, -0.1, 1e-7),
+        ..Transform::default()
+    };
+    world.insert(parent, post);
+    let link = world.entities().make_ref(parent);
+    world.insert(
+        lamp,
+        plana_world::components::ChildOf { parent: Some(link) },
+    );
+    world.insert(lamp, Transform::default());
+    world.insert(
+        lamp,
+        plana_world::components::PointLight {
+            range_m: 0.1 + 0.2,
+            ..Default::default()
+        },
+    );
+    world.sync_transforms();
+    let before = describe(&world);
+
+    let parked = world.park(&[parent, lamp]);
+    let files = world.parked_files();
+    let entities = parked.with_uuids().to_vec();
+    let read = std::thread::spawn(move || {
+        let text = files.write(&parked);
+        files.read(text.as_bytes(), entities).unwrap()
+    });
+    world.unpark(&read.join().unwrap());
+    assert_eq!(describe(&world), before);
+}

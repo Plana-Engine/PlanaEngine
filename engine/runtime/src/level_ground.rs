@@ -78,8 +78,8 @@ fn copy<T: Component<Key = Open> + Clone>(world: &mut World, from: EntityId, to:
 }
 
 /// Gives each mesh of a terrain, and each part of a wide `GroundCover`, an entity of its own. What they came from stays,
-/// for whoever has a link to it.
-pub(crate) fn take_ground_apart(world: &mut World, assets: &AssetManager) {
+/// for whoever has a link to it. Returns the pieces.
+pub(crate) fn take_ground_apart(world: &mut World, assets: &AssetManager) -> Vec<EntityId> {
     let meshes = world.query::<(EntityId, &Mesh)>();
     let is_at_top = |entity: EntityId| world.parent_of(entity).is_none();
     let terrains = meshes.iter().filter(|(entity, _)| is_at_top(*entity));
@@ -90,18 +90,25 @@ pub(crate) fn take_ground_apart(world: &mut World, assets: &AssetManager) {
         .iter()
         .filter(|(entity, cover)| is_at_top(*entity) && cover.size_m.max_element() > COVER_PIECE_M);
     let covers: Vec<_> = covers.map(|(entity, _)| entity).collect();
+    let mut made = Vec::new();
     for (terrain, pieces) in terrains {
-        take_terrain_apart(world, terrain, pieces);
+        made.extend(take_terrain_apart(world, terrain, pieces));
     }
     for cover in covers {
-        take_cover_apart(world, cover);
+        made.extend(take_cover_apart(world, cover));
     }
+    made
 }
 
-fn take_terrain_apart(world: &mut World, terrain: EntityId, pieces: Vec<GroundMesh>) {
+fn take_terrain_apart(
+    world: &mut World,
+    terrain: EntityId,
+    pieces: Vec<GroundMesh>,
+) -> Vec<EntityId> {
     let place = world.get::<Transform>(terrain).cloned().unwrap_or_default();
+    let mut made = Vec::new();
     let Some(mesh) = world.get::<Mesh>(terrain).cloned() else {
-        return;
+        return made;
     };
     let collider = world.get::<Collider>(terrain).cloned();
     for piece in pieces {
@@ -124,12 +131,14 @@ fn take_terrain_apart(world: &mut World, terrain: EntityId, pieces: Vec<GroundMe
             ..mesh.clone()
         };
         world.insert(entity, mesh);
+        made.push(entity);
     }
     if collider.is_some_and(|collider| collider.mesh_asset_path == mesh.mesh_asset_path) {
         world.remove::<Collider>(terrain);
     }
     world.remove::<MaterialOverride>(terrain);
     world.remove::<Mesh>(terrain);
+    made
 }
 
 fn moved(place: &Transform, offset: Vec3) -> Transform {
@@ -139,13 +148,14 @@ fn moved(place: &Transform, offset: Vec3) -> Transform {
     }
 }
 
-fn take_cover_apart(world: &mut World, whole: EntityId) {
+fn take_cover_apart(world: &mut World, whole: EntityId) -> Vec<EntityId> {
+    let mut made = Vec::new();
     let place = world.get::<Transform>(whole).cloned().unwrap_or_default();
     let (Some(mesh), Some(cover)) = (
         world.get::<Mesh>(whole).cloned(),
         world.get::<GroundCover>(whole).cloned(),
     ) else {
-        return;
+        return made;
     };
     let counts = (cover.size_m / COVER_PIECE_M).ceil().max(Vec2::ONE);
     let size_m = cover.size_m / counts;
@@ -167,9 +177,11 @@ fn take_cover_apart(world: &mut World, whole: EntityId) {
                 ..cover.clone()
             };
             world.insert(entity, piece);
+            made.push(entity);
         }
     }
     world.remove::<GroundCover>(whole);
     world.remove::<MaterialOverride>(whole);
     world.remove::<Mesh>(whole);
+    made
 }

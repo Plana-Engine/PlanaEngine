@@ -7,6 +7,7 @@ mod frame_times;
 mod graphics;
 mod input;
 mod inspect;
+mod level_files;
 mod level_streaming;
 mod material_edits;
 mod multiplayer;
@@ -70,7 +71,7 @@ use plana_world::world_systems::{ActiveCamera, add_world_systems};
 use self::changed_files::WatchedContent;
 use self::graphics::{Graphics, LostGraphics, RunningRecording};
 use self::input::InputReader;
-use self::level_streaming::FarViewWork;
+use self::level_streaming::{FarViewWork, LevelFileWork};
 use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
 use self::particle_edits::ParticleEdits;
@@ -163,6 +164,7 @@ pub struct Runtime {
     scene: OpenScene,
     loading: LoadingScene,
     far_view: FarViewWork,
+    level_files: LevelFileWork,
     particle_edits: ParticleEdits,
     material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
@@ -259,6 +261,7 @@ impl Runtime {
             scene: OpenScene::default(),
             loading,
             far_view: FarViewWork::default(),
+            level_files: LevelFileWork::default(),
             particle_edits: ParticleEdits::default(),
             material_edits: MaterialEdits::default(),
             loaded_save: None,
@@ -405,7 +408,9 @@ impl Runtime {
     }
     pub fn set_paused(&mut self, paused: bool) {
         self.simulation.paused = paused;
-        if !paused {
+        if paused {
+            self.open_whole_level();
+        } else {
             self.simulation.pending_steps = 0;
         }
     }

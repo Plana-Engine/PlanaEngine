@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
 pub use events::{Message, Request, SharedBy};
-pub use parking::ParkedEntities;
+pub use parking::{ParkedEntities, ParkedFiles};
 pub use resources::{GameField, GameResource, OnSceneLoad, Resource, Service};
 pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;

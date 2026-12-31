@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use log::warn;
@@ -28,6 +29,7 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::content_check::load_beside;
+use super::level_files::{LEVEL_FOLDER, draft_level};
 use crate::asset_cooking::CookProcess;
 use crate::streaming::DividedLevel;
 
@@ -63,7 +65,7 @@ fn list_names(folder: &Path) -> Vec<String> {
     names.collect()
 }
 
-fn folder_of_scene(scene: &str) -> String {
+pub(super) fn folder_of_scene(scene: &str) -> String {
     format!("{:016x}", hash_string64(scene))
 }
 
@@ -95,6 +97,36 @@ impl Runtime {
         world.sync_transforms();
         let (level, order) = DividedLevel::divide(&mut world, &self.assets, scene);
         Ok((world, level, order))
+    }
+
+    /// For a play that begins with what is near.
+    fn cook_level_file(
+        &self,
+        scene: &str,
+        world: &mut World,
+        level: &mut DividedLevel,
+        order: &FarMeshOrder,
+        folder: &Path,
+    ) -> Result<()> {
+        let stamp = self.stamp_level(self.stamp_scene(scene).unwrap_or(0), &world.parked_files());
+        let text = Arc::new(read_scene(&*self.files, scene)?.to_canonical_text());
+        level.park_everything(world);
+        let draft = draft_level(
+            world,
+            level,
+            stamp,
+            text,
+            world.uuid_counter(),
+            &order.all_keys,
+        );
+        level.bring_in_where(world, |_, _| true);
+        let Some(draft) = draft else {
+            return Ok(());
+        };
+        remove_others(folder, &BTreeSet::new())?;
+        let write = |file: &str, bytes: &[u8]| write_file_atomic(&folder.join(file), bytes);
+        draft.write(&AtomicBool::new(false), &write)?;
+        Ok(())
     }
 
     /// `None` for a scene in which nobody looks for a way.
@@ -134,13 +166,7 @@ impl Runtime {
             }
             Err(error) => return Err(error).context(scene.to_owned()),
         };
-        let files: BTreeSet<_> = files.into_iter().collect();
-        for passed in list_names(&folder)
-            .into_iter()
-            .filter(|it| !files.contains(it))
-        {
-            remove(&folder.join(passed))?;
-        }
+        remove_others(&folder, &files.into_iter().collect())?;
         Ok(Some(count))
     }
 
@@ -175,9 +201,15 @@ impl Runtime {
     pub fn cook_levels(&self, cooker: &Path, cooked_folder: &Path) -> Result<CookedLevels> {
         let mut total = CookedLevels::default();
         let navigation = cooked_folder.join(NAVIGATION_FOLDER);
-        let mut folders = BTreeSet::new();
+        let level_files = cooked_folder.join(LEVEL_FOLDER);
+        let (mut folders, mut level_folders) = (BTreeSet::new(), BTreeSet::new());
         for scene in self.files.list_files("game://", SCENE_SUFFIX, true) {
-            let (world, level, mut order) = self.open_level_beside(&scene)?;
+            let (mut world, mut level, mut order) = self.open_level_beside(&scene)?;
+            if !level.is_whole() {
+                let folder = level_files.join(folder_of_scene(&scene));
+                level_folders.insert(folder_of_scene(&scene));
+                self.cook_level_file(&scene, &mut world, &mut level, &order, &folder)?;
+            }
             if !order.wanted.is_empty() {
                 total.far_meshes += order.wanted.len();
                 self.find_meshes_of(&mut order);
@@ -195,14 +227,17 @@ impl Runtime {
                 total.navigation = total.navigation.plus(count);
             }
         }
-        for passed in list_names(&navigation)
-            .into_iter()
-            .filter(|it| !folders.contains(it))
-        {
-            remove(&navigation.join(passed))?;
-        }
+        remove_others(&navigation, &folders)?;
+        remove_others(&level_files, &level_folders)?;
         Ok(total)
     }
+}
+
+/// Leaves only these in the folder.
+fn remove_others(folder: &Path, kept: &BTreeSet<String>) -> Result<()> {
+    let names = list_names(folder).into_iter();
+    let mut others = names.filter(|name| !kept.contains(name));
+    others.try_for_each(|name| remove(&folder.join(name)))
 }
 
 fn remove(path: &Path) -> Result<()> {

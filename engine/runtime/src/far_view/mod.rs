@@ -1,6 +1,8 @@
 //! How the parked parts of a large level look from afar: one mesh in place of all the things of a cell, and further
 //! away one for many cells. The cooker makes them from the descriptions here.
 
+pub(crate) mod file;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use plana_anim::components::SkinnedMesh;
@@ -128,6 +130,17 @@ pub(crate) fn mesh_of(object: &SceneObject) -> Option<StringId> {
         ObjectShape::Cooked(mesh) => Some(mesh),
         _ => None,
     }
+}
+
+/// `number` tells the objects of a level apart.
+fn far_object(number: u64, shape: ObjectShape, position: WorldPosition) -> SceneObject {
+    let placement = Placement {
+        position,
+        ..Placement::default()
+    };
+    let mut object = SceneObject::new(u64::MAX - number, shape, placement);
+    object.stands_in_wind = true;
+    object
 }
 
 impl FarView {
@@ -379,18 +392,13 @@ impl<'a> FarViewMaker<'a> {
             });
             let key = format!("{}{hash}", self.order.key_start);
             self.object_count += 1;
-            let placement = Placement {
-                position: center,
-                ..Placement::default()
-            };
             let shape = ObjectShape::Cooked(StringId::new(&key));
-            let mut object = SceneObject::new(u64::MAX - self.object_count, shape, placement);
+            let mut object = far_object(self.object_count, shape, center);
             apply_material(parts[0].material.as_ref(), &mut object);
             object.cast_shadows = parts[0].cast_shadows;
             object.material = None;
             object.tint_color = Vec4::ONE;
             object.uv_scale = parts[0].instance_uv_scale();
-            object.stands_in_wind = true;
             tile.objects.push(object);
             self.order.all_keys.push(key.clone());
             self.order.wanted.push((key, description));

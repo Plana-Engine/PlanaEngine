@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::hash::{hash_string64, mix_bits};
 use plana_core::json::Json;
 use plana_core::json_object;
 use rayon::prelude::*;
@@ -84,6 +85,8 @@ struct FileLocation {
     disk_path: PathBuf,
     offset_bytes: u64,
     size_bytes: u64,
+    /// `None` for a file in a `.pak`.
+    written: Option<SystemTime>,
     in_pak: bool,
 }
 
@@ -96,6 +99,7 @@ impl FileLocation {
             disk_path: path,
             offset_bytes: 0,
             size_bytes: metadata.len(),
+            written: metadata.modified().ok(),
             in_pak: false,
         })
     }
@@ -128,8 +132,30 @@ impl Mount {
             disk_path: self.root.clone(),
             offset_bytes: entry.offset_bytes,
             size_bytes: entry.size_bytes,
+            written: None,
             in_pak: true,
         })
+    }
+}
+
+/// A file that stays readable, as it was, whatever happens to its path.
+pub struct OpenFile {
+    file: Mutex<File>,
+    offset_bytes: u64,
+}
+
+impl OpenFile {
+    pub fn read_at(&self, offset_bytes: u64, size_bytes: usize) -> Result<Vec<u8>> {
+        let mut bytes = vec![0; size_bytes];
+        let mut file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
+        file.seek(SeekFrom::Start(self.offset_bytes + offset_bytes))
+            .and_then(|_| file.read_exact(&mut bytes))
+            .map_err(|error| {
+                let message =
+                    format!("reading {size_bytes} bytes at {offset_bytes} failed: {error}");
+                Error::new(ErrorCode::IoFailed, message)
+            })?;
+        Ok(bytes)
     }
 }
 
@@ -604,6 +630,31 @@ impl FileSystem {
         location.read(&mut bytes)?;
         self.read_count.fetch_add(1, Ordering::Relaxed);
         Ok(bytes)
+    }
+
+    pub fn open_file(&self, path: &str) -> Result<OpenFile> {
+        let location = self.locate_for_read(path)?;
+        let file = File::open(&location.disk_path).map_err(|error| {
+            let message = format!("'{path}' does not open: {error}");
+            Error::new(ErrorCode::IoFailed, message)
+        })?;
+        Ok(OpenFile {
+            file: Mutex::new(file),
+            offset_bytes: location.offset_bytes,
+        })
+    }
+
+    /// Another number once one of the files is written, added or gone. Reads none of them.
+    pub fn stamp_files(&self, paths: &[String]) -> u64 {
+        let stamp = |path: &String| {
+            let place = self.locate(path, false);
+            let place = place.map(|it| (it.offset_bytes, it.size_bytes, it.written));
+            hash_string64(&format!("{path} {place:?}"))
+        };
+        let stamps: Vec<_> = paths.par_iter().map(stamp).collect();
+        stamps
+            .into_iter()
+            .fold(0, |all, stamp| mix_bits(all ^ stamp))
     }
 
     pub fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<()> {

@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use log::{error, warn};
 use plana_anim::shown_pose::ShownPoses;
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -14,14 +15,13 @@ use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{SaveScope, SaveSlots, save_game_to_json};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::FreeFlyCamera;
-use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::system::SystemStage;
 
 use super::{MAX_RECORDING_SEC, Recording};
 use crate::config::InputRecording;
 use crate::input_log::{InputLog, OtherPlayersLog};
-use crate::recording::{AtTick, OutsideChange, PlayRecording, RecordedStart};
+use crate::recording::{AtTick, KeptScene, OutsideChange, PlayRecording, RecordedStart};
 use crate::runtime::Runtime;
 use crate::runtime::scenes::{PlayStart, empty_scene};
 use crate::runtime::tunings::all_tunings_in_play;
@@ -156,25 +156,36 @@ impl Runtime {
             .ok()
     }
 
-    fn capture_recorded_start(&mut self) -> RecordedStart {
-        let save = self.capture_start_save();
-        let edited = self
-            .scene_with_edits(&self.scene.edits)
-            .unwrap_or_else(|error| {
-                let problem = error.message;
-                error!("Input recording starts from an empty scene: {problem}");
-                EditedScene {
-                    scene: empty_scene("", None),
-                    instance_edits: SceneEditSet::default(),
-                    skipped: Vec::new(),
-                }
+    /// The open scene with its edits.
+    pub(super) fn keep_open_scene(&self) -> Result<KeptScene> {
+        // The text of an effect is no scene.
+        let is_scene_file = self.scene.path_or_empty().ends_with(SCENE_SUFFIX);
+        if is_scene_file && self.scene.edits.is_empty() {
+            return Ok(KeptScene {
+                text: self.scene.text.clone(),
+                instance_edits: SceneEditSet::default(),
             });
+        }
+        let edited = self.scene_with_edits(&self.scene.edits)?;
         if !edited.skipped.is_empty() {
             warn!(
                 "Input recording leaves out edits of {} entities the scene file does not have",
                 edited.skipped.len()
             );
         }
+        Ok(edited.into())
+    }
+
+    fn capture_recorded_start(&mut self) -> RecordedStart {
+        let save = self.capture_start_save();
+        let scene = self.keep_open_scene().unwrap_or_else(|error| {
+            let problem = error.message;
+            error!("Input recording starts from an empty scene: {problem}");
+            KeptScene {
+                text: empty_scene("", None).to_canonical_text().into(),
+                instance_edits: SceneEditSet::default(),
+            }
+        });
         let state = self.world.resource::<GameState>();
         let slots = self.world.resource::<SaveSlots>();
         let played = self.played_time();
@@ -183,7 +194,7 @@ impl Runtime {
             game_sec: played.game_sec,
             scene_ticks: played.scene_ticks,
             scene_path: self.scene.path.clone(),
-            scene: Rc::new(edited.into()),
+            scene: Rc::new(scene),
             save,
             ui_screens: self.ui.copy_open_screens(),
             tuning: all_tunings_in_play(&self.world),
@@ -256,6 +267,6 @@ impl Runtime {
 
     /// The play since the scene was loaded, as a `.replay.json`.
     pub fn build_replay(&self) -> Result<Json> {
-        Ok(self.finish_recording()?.to_json())
+        self.finish_recording()?.to_json()
     }
 }

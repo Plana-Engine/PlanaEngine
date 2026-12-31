@@ -33,7 +33,7 @@ pub fn at(x: f64, y: f64, z: f64) -> Json {
 pub fn entity(uuid: Uuid, name: &str, components: Json) -> Json {
     json_object! { "uuid": uuid.to_string(), "name": name, "components": components }
 }
-fn boxed() -> Json {
+pub fn boxed() -> Json {
     json_object! { "mesh_asset_path": "engine://primitives/box" }
 }
 
@@ -94,7 +94,7 @@ pub fn write_town(disk: &Disk, rows: usize, others: Vec<Json>) {
     write(&disk.game(), "scenes/arena.scene.json", &scene);
 }
 
-fn play_town(rows: usize, others: Vec<Json>) -> Play {
+pub fn play_town(rows: usize, others: Vec<Json>) -> Play {
     let disk = Disk::new();
     write_town(&disk, rows, others);
     let mut play = Play::on(disk, |config| {
@@ -105,7 +105,7 @@ fn play_town(rows: usize, others: Vec<Json>) -> Play {
 }
 
 /// Forwards through the town, which is towards -z.
-fn run(play: &mut Play, forwards: f32, frames: u64) {
+pub fn run(play: &mut Play, forwards: f32, frames: u64) {
     for _ in 0..frames {
         play.input(0.0, forwards);
         play.frames(1);
@@ -114,7 +114,7 @@ fn run(play: &mut Play, forwards: f32, frames: u64) {
 pub fn frames_for(meters: f64) -> u64 {
     (meters / FAST_MPS / TICK_SEC) as u64
 }
-fn find(play: &Play, uuid: Uuid) -> Option<EntityId> {
+pub fn find(play: &Play, uuid: Uuid) -> Option<EntityId> {
     play.world.entities().find_by_uuid(uuid)
 }
 fn hero_z(play: &Play) -> f64 {

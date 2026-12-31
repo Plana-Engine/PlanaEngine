@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use plana_core::error::{ErrorCode, Result};
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::workers::WorkerPool;
@@ -260,6 +261,19 @@ impl AssetManager {
     /// Moves with every manifest that was read: what was worked out from assets before it can be out of date.
     pub fn manifest_revision(&self) -> u64 {
         self.manifest_revision.load(Ordering::Acquire)
+    }
+
+    /// Another number once a manifest names another file for one of these assets, or other parts of a model.
+    pub fn stamp_assets(&self, is_counted: impl Fn(&str) -> bool) -> u64 {
+        let state = self.state();
+        let assets = state.cooked_assets.iter();
+        let assets = assets
+            .filter(|(key, _)| is_counted(key))
+            .map(|(key, asset)| hash_string64(&format!("{key} {}", asset.path)));
+        let models = state.models.iter();
+        let models = models.map(|(key, model)| hash_string64(&format!("{key} {model:?}")));
+        // In any order.
+        assets.chain(models).fold(0, u64::wrapping_add)
     }
 
     /// Loads in the background unless it is loaded already. A bad key gives a lease that has failed.

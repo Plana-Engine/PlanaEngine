@@ -6,13 +6,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use plana_ai::navigation::components::NavigationSurface;
 use plana_ai::navigation::navigation_state::NavigationArea;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
+use plana_core::error::{Error, Result};
+use plana_core::json::Json;
+use plana_core::json_object;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
-use plana_core::reflect::{FieldFilter, Reflect as _};
+use plana_core::reflect::{FieldFilter, NamedEnum as _, Reflect as _, read_enum};
 use plana_core::sections;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
@@ -30,10 +34,13 @@ use plana_world::links::{parse_link, visit_links};
 use plana_world::pool::Component;
 use plana_world::world::{ParkedEntities, Resource, World};
 use plana_world::world_systems::ActiveCamera;
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::entity_bounds::{Bounds, ThingMeasure};
+use crate::far_view::file::{bounds_to_json, numbers, read_bounds, read_numbers};
 use crate::far_view::{FarPicture, FarView, FarViewMaker};
+use crate::level_file::{Comparison, LevelFile, ParkedUnit, UnitFile};
 use crate::level_ground::{count_things, take_ground_apart};
 use crate::scene_assets::collect_paths;
 
@@ -104,7 +111,9 @@ struct Unit {
     bounds: Bounds,
     moves: bool,
     needs: Rc<UnitNeeds>,
-    parked: Option<Rc<ParkedEntities>>,
+    parked: Option<ParkedUnit>,
+    /// As the play began with it; `None` when no file has it.
+    file: Option<Arc<UnitFile>>,
 }
 
 impl Unit {
@@ -132,13 +141,17 @@ pub(crate) struct DividedLevel {
     /// The still units over each square of the ground.
     ground: Rc<FxHashMap<(i64, i64), Vec<usize>>>,
     far_view: Rc<FarView>,
+    /// The ground that the scene file does not have by itself, in order.
+    ground_pieces: Rc<Vec<EntityId>>,
 }
 
 /// What a tick took out of the world and brought back.
 #[derive(Default)]
 pub(crate) struct LevelChange {
-    pub parked: Vec<Rc<ParkedEntities>>,
-    pub back: Vec<Rc<ParkedEntities>>,
+    pub parked: Vec<ParkedUnit>,
+    pub back: Vec<Arc<ParkedEntities>>,
+    /// Those of `parked` whose file may have the same.
+    pub to_compare: Vec<Comparison>,
 }
 
 /// Whether a unit has to be ready.
@@ -239,11 +252,15 @@ impl DividedLevel {
         if count_things(world, assets) < FEWEST_THINGS {
             return Default::default();
         }
-        take_ground_apart(world, assets);
+        let before = world.resource::<Self>();
+        let mut pieces = before.map_or_else(Vec::new, |level| level.ground_pieces.to_vec());
+        pieces.extend(take_ground_apart(world, assets));
         world.sync_transforms();
         let mut divider = Divider::new(world);
         divider.read_entities(world);
-        divider.make_level(world, assets, scene)
+        let (mut level, order) = divider.make_level(world, assets, scene);
+        level.ground_pieces = Rc::new(pieces);
+        (level, order)
     }
 
     /// What a picture from there shows in place of what is parked.
@@ -274,8 +291,22 @@ impl DividedLevel {
         let middle = (level.center() / NAVIGATION_ORIGIN_GRID_M).round() * NAVIGATION_ORIGIN_GRID_M;
         Some(WorldPosition::default() + middle)
     }
-    pub fn parked(&self) -> impl Iterator<Item = &Rc<ParkedEntities>> {
+    pub fn parked(&self) -> impl Iterator<Item = &ParkedUnit> {
         self.units.iter().filter_map(|unit| unit.parked.as_ref())
+    }
+
+    /// `None` when one is not parked, or not in memory.
+    pub fn parked_in_memory(&self) -> Option<Vec<Arc<ParkedEntities>>> {
+        let units = self.units.iter().map(|unit| match &unit.parked {
+            Some(ParkedUnit::InMemory(parked)) => Some(parked.clone()),
+            _ => None,
+        });
+        units.collect()
+    }
+    /// Of every unit, by its place in the level: what has to be read before it can come back.
+    pub fn files_of_parked(&self) -> Vec<Option<Arc<UnitFile>>> {
+        let parked = self.units.iter().map(|unit| unit.parked.as_ref());
+        parked.map(|parked| parked?.file().cloned()).collect()
     }
 
     /// Of every unit, by its place in the level. When `others_join`, the files around each `PlayerStart` stay loaded, so
@@ -308,15 +339,48 @@ impl DividedLevel {
         self.units.iter().map(need).collect()
     }
 
+    /// Takes out of the world whatever comes and goes.
+    pub fn park_everything(&mut self, world: &mut World) {
+        let units = self.units.iter().enumerate();
+        let in_world = units.filter(|(_, unit)| unit.parked.is_none());
+        let in_world: Vec<_> = in_world.map(|(index, _)| index).collect();
+        self.park(world, &in_world, &mut LevelChange::default());
+    }
+
+    /// Everything is parked when a play begins, and what is near comes in at once.
+    pub fn begin_play(&mut self, world: &mut World) -> LevelChange {
+        let viewers = find_viewers(world, false);
+        let is_near = |unit: &Unit| {
+            viewers.is_empty() || nearest_m(&unit.bounds, &viewers) <= unit.reach().out_m
+        };
+        let bring_in_where =
+            |level: &mut Self, world: &mut World, is_in: &dyn Fn(usize) -> bool| {
+                for index in (0..level.units.len()).filter(|&index| is_in(index)) {
+                    level.bring_in(world, index);
+                }
+            };
+        let near: Vec<_> = self.units.iter().map(is_near).collect();
+        let moves: Vec<_> = self.units.iter().map(|unit| unit.moves).collect();
+        bring_in_where(self, world, &|index| near[index] && moves[index]);
+        let carries = self.find_units_under_movers(world);
+        bring_in_where(self, world, &|index| {
+            near[index] || (!moves[index] && carries.contains(&index))
+        });
+        LevelChange {
+            parked: self.parked().cloned().collect(),
+            ..LevelChange::default()
+        }
+    }
+
     /// Brings in what is near and parks what is far.
-    pub fn follow_viewers(&mut self, world: &mut World, play_began: bool) -> LevelChange {
+    pub fn follow_viewers(&mut self, world: &mut World) -> LevelChange {
         let mut change = LevelChange::default();
         self.bring_in_controlled(world, &mut change);
-        let viewers = find_viewers(world, play_began);
+        let viewers = find_viewers(world, true);
         // Between two characters, or in a level without a camera, everything stays as it is.
         if !viewers.is_empty() {
             self.follow_moving(world, &viewers, &mut change);
-            self.follow_still(world, &viewers, play_began, &mut change);
+            self.follow_still(world, &viewers, &mut change);
         }
         change
     }
@@ -327,10 +391,7 @@ impl DividedLevel {
             let Some(entity) = world.entities().find_parked(id) else {
                 continue;
             };
-            let holds_it = |unit: &Unit| {
-                let parked = unit.parked.as_ref();
-                parked.is_some_and(|parked| parked.entities().any(|it| it == entity))
-            };
+            let holds_it = |unit: &Unit| unit.parked.as_ref().is_some_and(|it| it.holds(entity));
             if let Some(index) = self.units.iter().position(holds_it) {
                 change.back.extend(self.bring_in(world, index));
             }
@@ -351,16 +412,10 @@ impl DividedLevel {
                 far.push(index);
             }
         }
-        change.parked.extend(self.park(world, &far));
+        self.park(world, &far, change);
     }
 
-    fn follow_still(
-        &mut self,
-        world: &mut World,
-        viewers: &[DVec3],
-        play_began: bool,
-        change: &mut LevelChange,
-    ) {
+    fn follow_still(&mut self, world: &mut World, viewers: &[DVec3], change: &mut LevelChange) {
         let carries = self.find_units_under_movers(world);
         let mut next_in: Option<(f64, usize)> = None;
         let mut far: Vec<(f64, usize)> = Vec::new();
@@ -384,16 +439,11 @@ impl DividedLevel {
         if let Some((_, index)) = next_in {
             change.back.extend(self.bring_in(world, index));
         }
-        if play_began {
-            // One a tick, as a cell costs time. The farthest first; of two as far, the first.
-            let farthest = far.into_iter().reduce(|a, b| if b.0 > a.0 { b } else { a });
-            far = farthest.into_iter().collect();
-        }
-        let far: Vec<_> = far.into_iter().map(|(_, index)| index).collect();
+        // One a tick, as a cell costs time. The farthest first; of two as far, the first.
+        let farthest = far.into_iter().reduce(|a, b| if b.0 > a.0 { b } else { a });
+        let far: Vec<_> = farthest.into_iter().map(|(_, index)| index).collect();
         self.let_go_of_carried_away(world, &far);
-        change
-            .parked
-            .extend(sections::time("streaming.park", || self.park(world, &far)));
+        sections::time("streaming.park", || self.park(world, &far, change));
     }
 
     /// The still units near whatever moves, so that nothing falls out of the level.
@@ -435,6 +485,7 @@ impl DividedLevel {
                 moves: true,
                 needs: Rc::default(),
                 parked: None,
+                file: None,
             };
             let alone: Vec<_> = carried.iter().map(alone).collect();
             let stay = unit.things.iter().filter(|it| place_now(it).is_none());
@@ -443,15 +494,16 @@ impl DividedLevel {
         }
     }
 
-    fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Rc<ParkedEntities>> {
-        let parked = self.units[index].parked.take()?;
+    fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Arc<ParkedEntities>> {
+        let parked = self.units[index].parked.as_ref()?.read()?;
+        self.units[index].parked = None;
         sections::time("streaming.bring_in", || world.unpark(&parked));
         Some(parked)
     }
 
-    fn park(&mut self, world: &mut World, indices: &[usize]) -> Vec<Rc<ParkedEntities>> {
+    fn park(&mut self, world: &mut World, indices: &[usize], change: &mut LevelChange) {
         if indices.is_empty() {
-            return Vec::new();
+            return;
         }
         let mut unit_of: FxHashMap<EntityId, usize> = FxHashMap::default();
         let mut entities = Vec::new();
@@ -486,20 +538,33 @@ impl DividedLevel {
             unit_of.insert(entity, index);
             of_units.entry(index).or_default().push(entity);
         }
-        let mut all_parked = Vec::new();
         for (index, entities) in of_units {
-            let parked = Rc::new(world.park(&entities));
-            all_parked.push(parked.clone());
-            self.units[index].parked = Some(parked);
+            let parked = Arc::new(world.park(&entities));
+            let unit = &mut self.units[index];
+            if let Some(file) = &unit.file {
+                let comparison = Comparison::start(index, parked.clone(), file.clone());
+                change.to_compare.push(comparison);
+            }
+            unit.parked = Some(ParkedUnit::InMemory(parked.clone()));
+            change.parked.push(ParkedUnit::InMemory(parked));
         }
-        all_parked
+    }
+
+    /// Lets go of what a file has too. Changes nothing that anyone sees.
+    pub fn take_comparison(&mut self, comparison: &Comparison) -> Option<Arc<ParkedEntities>> {
+        let unit = self.units.get_mut(comparison.unit)?;
+        let is_as_compared = matches!(&unit.parked,
+            Some(ParkedUnit::InMemory(now)) if Arc::ptr_eq(now, &comparison.parked));
+        let (parked, values) = comparison.take().filter(|_| is_as_compared)?;
+        unit.parked = Some(parked);
+        Some(values)
     }
 
     /// Brings in the parked units that `is_wanted`, and returns which those were.
     pub fn bring_in_where(
         &mut self,
         world: &mut World,
-        is_wanted: impl Fn(&World, &ParkedEntities) -> bool,
+        is_wanted: impl Fn(&World, &ParkedUnit) -> bool,
     ) -> Vec<usize> {
         let units = self.units.iter().enumerate();
         let wanted = units.filter(|(_, unit)| {
@@ -507,6 +572,12 @@ impl DividedLevel {
             parked.is_some_and(|parked| is_wanted(world, parked))
         });
         let wanted: Vec<_> = wanted.map(|(index, _)| index).collect();
+        // Held until each unit asks for its own.
+        let of_wanted = wanted
+            .iter()
+            .filter_map(|&it| self.units[it].parked.as_ref());
+        let files: Vec<_> = of_wanted.filter_map(ParkedUnit::file).collect();
+        let _read: Vec<_> = files.par_iter().map(|file| file.read()).collect();
         for &index in &wanted {
             self.bring_in(world, index);
         }
@@ -514,9 +585,132 @@ impl DividedLevel {
     }
 
     /// The units that `bring_in_where` named, unless the level is another one by now.
-    pub fn park_again(&mut self, world: &mut World, mut units: Vec<usize>) {
+    pub fn park_again(&mut self, world: &mut World, mut units: Vec<usize>) -> Vec<Comparison> {
         units.retain(|&index| self.units.get(index).is_some_and(|it| it.parked.is_none()));
-        self.park(world, &units);
+        let mut change = LevelChange::default();
+        self.park(world, &units, &mut change);
+        change.to_compare
+    }
+}
+
+/// A level in the index of its file. An entity is its place among all of the scene, and after those the pieces of ground.
+impl DividedLevel {
+    /// `None` when a play cannot begin from a file. Every unit is parked when this is asked.
+    pub fn describe(&self, world: &World) -> Option<(Json, Vec<EntityId>)> {
+        let pieces: FxHashSet<_> = self.ground_pieces.iter().copied().collect();
+        let entities = world.entities();
+        let of_scene = entities.all_with_parked().into_iter();
+        let of_scene =
+            of_scene.filter(|it| !pieces.contains(it) && !world.is_spawned_at_runtime(*it));
+        let all: Vec<_> = of_scene.chain(self.ground_pieces.iter().copied()).collect();
+        // Whatever is always there is there before the ground is taken apart.
+        if self.ground_pieces.iter().any(|&it| entities.is_alive(it)) {
+            return None;
+        }
+        let place_of: FxHashMap<_, _> = all.iter().zip(0_u32..).collect();
+        let units: Option<Vec<_>> = self.units.iter().map(|it| it.to_json(&place_of)).collect();
+        let uuids = all.iter().map(|&it| entities.uuid_with_parked(it));
+        let uuids: Option<Vec<_>> = uuids.map(|uuid| Some(uuid?.to_string())).collect();
+        let index = json_object! {
+            "entities": uuids?,
+            "ground_pieces": self.ground_pieces.len(),
+            "units": Json::Array(units?),
+            "far_view": self.far_view.to_json()?,
+        };
+        Some((index, all))
+    }
+
+    /// `entities` are all of the index. Every unit is parked.
+    pub fn from_file(file: &LevelFile, entities: &[(EntityId, Uuid)]) -> Result<Self> {
+        let index = &file.index;
+        let units = index["units"]
+            .elements()
+            .iter()
+            .zip(file.list_units(entities)?);
+        let units: Vec<_> = units
+            .map(|(unit, file)| Unit::read(unit, entities, file))
+            .collect::<Result<_>>()?;
+        let pieces = index["ground_pieces"].as_usize().unwrap_or(0);
+        let pieces = entities.iter().rev().take(pieces).rev();
+        Ok(Self {
+            ground: Rc::new(map_ground(&units)),
+            far_view: Rc::new(FarView::from_json(&index["far_view"])?),
+            units,
+            ground_pieces: Rc::new(pieces.map(|&(piece, _)| piece).collect()),
+        })
+    }
+
+    /// The units that are as they were written need no memory from now on.
+    pub fn take_file(&mut self, units: Vec<Arc<UnitFile>>, written: &[Arc<ParkedEntities>]) {
+        for ((unit, file), written) in self.units.iter_mut().zip(units).zip(written) {
+            if matches!(&unit.parked, Some(ParkedUnit::InMemory(it)) if Arc::ptr_eq(it, written)) {
+                unit.parked = Some(ParkedUnit::InFile(file.clone(), None));
+            }
+            unit.file = Some(file);
+        }
+    }
+}
+
+impl Unit {
+    fn to_json(&self, place_of: &FxHashMap<&EntityId, u32>) -> Option<Json> {
+        let things = self.things.iter().map(|thing| {
+            let place = numbers(thing.place.to_array());
+            Some(json_object! { "root": *place_of.get(&thing.root)?, "place": place })
+        });
+        let things: Option<Vec<_>> = things.collect();
+        let meshes = self.needs.collider_meshes.iter();
+        let meshes = meshes.map(|(collider, motion, scale)| {
+            json_object! {
+                "collider": collider.to_json(FieldFilter::All),
+                "motion": motion.name(),
+                "scale": numbers(scale.to_array().map(f64::from)),
+            }
+        });
+        Some(json_object! {
+            "things": Json::Array(things?),
+            "bounds": bounds_to_json(&self.bounds),
+            "moves": self.moves,
+            "files": self.needs.files.iter().cloned().collect::<Vec<_>>(),
+            "collider_meshes": Json::Array(meshes.collect()),
+        })
+    }
+
+    fn read(json: &Json, entities: &[(EntityId, Uuid)], file: Arc<UnitFile>) -> Result<Self> {
+        let thing = |json: &Json| {
+            let root = json["root"].as_usize().and_then(|it| entities.get(it));
+            let (root, _) = root.ok_or_else(|| Error::invalid("a unit names nobody"))?;
+            Ok(Thing {
+                root: *root,
+                place: DVec3::from_array(read_numbers(&json["place"])?),
+            })
+        };
+        let things: Vec<_> = json["things"]
+            .elements()
+            .iter()
+            .map(thing)
+            .collect::<Result<_>>()?;
+        let mesh = |json: &Json| {
+            let mut collider = Collider::default();
+            collider.patch(&json["collider"], FieldFilter::All)?;
+            let scale = read_numbers(&json["scale"])?.map(|it| it as f32);
+            Ok((
+                collider,
+                read_enum(&json["motion"])?,
+                Vec3::from_array(scale),
+            ))
+        };
+        let meshes = json["collider_meshes"].elements().iter().map(mesh);
+        Ok(Self {
+            things: Rc::new(things),
+            bounds: read_bounds(&json["bounds"])?,
+            moves: json["moves"].as_bool().unwrap_or(false),
+            needs: Rc::new(UnitNeeds {
+                files: json["files"].texts().map(str::to_owned).collect(),
+                collider_meshes: meshes.collect::<Result<_>>()?,
+            }),
+            parked: Some(ParkedUnit::InFile(file.clone(), None)),
+            file: Some(file),
+        })
     }
 }
 
@@ -643,6 +837,7 @@ impl Divider {
                     moves,
                     needs: Rc::new(needs),
                     parked: None,
+                    file: None,
                 });
                 continue;
             }
@@ -654,6 +849,7 @@ impl Divider {
                 moves,
                 needs: Rc::default(),
                 parked: None,
+                file: None,
             });
             Rc::make_mut(&mut cell.things).push(thing);
             Rc::make_mut(&mut cell.needs).join(needs);
@@ -671,6 +867,7 @@ impl Divider {
             ground: Rc::new(map_ground(&units)),
             far_view: Rc::new(far_view),
             units,
+            ground_pieces: Rc::default(),
         };
         (level, order)
     }

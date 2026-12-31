@@ -22,7 +22,7 @@ pub use plana_derive::Component;
 /// `moves_entity`, or `moves_entity = Self::is_moving`: the engine moves an entity that has it, or whose value says so.
 /// `by_value`: written through `Tracked::set`, so that readers notice real changes. `authoring_only`: systems cannot
 /// read it. `only_by_commands`: `Commands` insert it, which check it; a query does not write it.
-pub trait Component: Reflect {
+pub trait Component: Reflect + Send + Sync {
     type Key: 'static;
     const OWNED: bool;
     /// Registers the component this one is the runtime state of.
@@ -447,10 +447,10 @@ pub trait AnyPool: Any {
     /// Whether the engine moves the entity because of its value.
     fn moves(&self, entity: EntityId) -> bool;
     /// Removes the values of these entities and returns them with who has each; `None` when they have none.
-    fn take_out(&mut self, entities: &[EntityId]) -> Option<Box<dyn Any>>;
+    fn take_out(&mut self, entities: &[EntityId]) -> Option<TakenValues>;
     /// Inserts copies of what `take_out` returned.
     fn put_back(&mut self, taken: &dyn Any);
-    fn taken_to_json(&self, taken: &dyn Any, filter: FieldFilter) -> Vec<(EntityId, Json)>;
+    fn file_form(&self) -> FileForm;
 
     /// Whether some values of the component make their entity one that all machines of a multiplayer game share.
     fn can_share(&self) -> bool;
@@ -474,6 +474,22 @@ pub trait AnyPool: Any {
         !self.is_owned() && !self.info().fixed_at_spawn
     }
 }
+
+/// What `AnyPool::take_out` gave: the values with who has each.
+pub type TakenValues = Box<dyn Any + Send + Sync>;
+
+/// How the values of a component are written and read, on any thread.
+#[derive(Clone, Copy)]
+pub struct FileForm {
+    pub component: &'static str,
+    pub to_json: fn(&dyn Any) -> Vec<(EntityId, Json)>,
+    pub from_json: fn(Vec<(EntityId, &Json)>) -> Result<TakenValues>,
+    /// Copies of the values of whom each closure picks.
+    pub pick: fn(&[PickedValues]) -> TakenValues,
+    pub default_json: fn() -> Json,
+}
+
+pub type PickedValues<'a> = (&'a dyn Any, &'a dyn Fn(EntityId) -> bool);
 
 pub(crate) fn taken_values<T: Component>(taken: &dyn Any) -> &[(EntityId, T)] {
     taken
@@ -609,24 +625,46 @@ impl<T: Component> AnyPool for Pool<T> {
     fn moves(&self, entity: EntityId) -> bool {
         T::MOVES_ENTITY.is_some_and(|is_moving| self.get(entity).is_some_and(is_moving))
     }
-    fn take_out(&mut self, entities: &[EntityId]) -> Option<Box<dyn Any>> {
+    fn take_out(&mut self, entities: &[EntityId]) -> Option<TakenValues> {
         let mut taken = Vec::new();
         for &entity in entities {
             if let Some((block, place)) = self.members.remove(entity) {
                 taken.push((entity, self.values[block].remove(place)));
             }
         }
-        (!taken.is_empty()).then(|| Box::new(taken) as Box<dyn Any>)
+        (!taken.is_empty()).then(|| Box::new(taken) as TakenValues)
     }
     fn put_back(&mut self, taken: &dyn Any) {
         for (entity, value) in taken_values::<T>(taken) {
             self.insert(*entity, value.clone());
         }
     }
-    fn taken_to_json(&self, taken: &dyn Any, filter: FieldFilter) -> Vec<(EntityId, Json)> {
-        let values = taken_values::<T>(taken).iter();
-        values
-            .map(|(entity, value)| (*entity, value.to_json(filter)))
-            .collect()
+    fn file_form(&self) -> FileForm {
+        FileForm {
+            component: T::info().name,
+            to_json: |taken| {
+                let values = taken_values::<T>(taken).iter();
+                let to_json =
+                    |(entity, value): &(EntityId, T)| (*entity, value.to_json(FieldFilter::All));
+                values.map(to_json).collect()
+            },
+            from_json: |values| {
+                let read = values.into_iter().map(|(entity, json)| {
+                    let mut value = T::default();
+                    value.patch(json, FieldFilter::All)?;
+                    Ok((entity, value))
+                });
+                let read: Vec<_> = read.collect::<Result<_>>()?;
+                Ok(Box::new(read))
+            },
+            pick: |from| {
+                let picked = from.iter().flat_map(|(taken, is_picked)| {
+                    let values = taken_values::<T>(*taken).iter();
+                    values.filter(|(entity, _)| is_picked(*entity)).cloned()
+                });
+                Box::new(picked.collect::<Vec<_>>())
+            },
+            default_json: || T::default().to_json(FieldFilter::All),
+        }
     }
 }

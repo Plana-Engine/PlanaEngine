@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use log::{debug, error, info, warn};
@@ -27,8 +26,8 @@ use plana_net::transport::{NetAddress, Transport};
 use plana_net::udp::UdpTransport;
 use plana_world::components::Replicated;
 use plana_world::entity::EntityId;
+use plana_world::world::World;
 use plana_world::world::entities::HOST_PEER;
-use plana_world::world::{ParkedEntities, World};
 
 use super::Runtime;
 use crate::players::{LocalPersons, disconnect_player, find_player, join_player};
@@ -197,8 +196,8 @@ impl Runtime {
         self.check_multiplayer_can_start()?;
         let config = self.session_config(max_players);
         let mut session = Session::host(transport, config, self.people_here());
-        if let Some(scene) = &self.scene.path {
-            session.enter_scene(&mut self.world, scene);
+        if let Some(scene) = self.scene.path.clone() {
+            self.with_whole_level(|runtime| session.enter_scene(&mut runtime.world, &scene));
         }
         self.start_multiplayer(session);
         Ok(())
@@ -404,11 +403,14 @@ impl Runtime {
         let Some(game) = &mut self.multiplayer else {
             return;
         };
-        let list_shared = |units: &[Rc<ParkedEntities>]| -> Vec<Uuid> {
-            let shared = |unit| self.world.list_parked_with::<Replicated>(unit);
-            units.iter().flat_map(|unit| shared(unit)).collect()
-        };
-        let (parked, back) = (list_shared(&change.parked), list_shared(&change.back));
+        let world = &self.world;
+        let parked = change.parked.iter();
+        let parked: Vec<_> = parked
+            .flat_map(|unit| unit.list_with::<Replicated>(world))
+            .collect();
+        let back = change.back.iter();
+        let back = back.flat_map(|unit| world.list_parked_with::<Replicated>(unit));
+        let back: Vec<_> = back.collect();
         if !(parked.is_empty() && back.is_empty()) {
             game.session.tell_level_change(&parked, &back);
         }
