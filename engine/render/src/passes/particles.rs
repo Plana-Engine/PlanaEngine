@@ -327,7 +327,9 @@ impl Particles {
         let scene = source.scene;
         let last_frame = self.last_particle_frame.replace(scene.particle_frame);
         let is_new_step = last_frame != Some(scene.particle_frame);
-        let new_ranges = match self.slots.lay_out(gpu, &scene.particle_emitters) {
+        let left_out = scene.left_out.as_ref();
+        let left_out = left_out.map_or(&[][..], |left_out| &left_out.emitters);
+        let new_ranges = match self.slots.lay_out(gpu, &scene.particle_emitters, left_out) {
             Ok(new_ranges) => new_ranges,
             Err(error) => {
                 if !self.has_reported_no_room {

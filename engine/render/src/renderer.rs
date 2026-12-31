@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
+use std::time::Instant;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
@@ -49,6 +50,14 @@ impl fmt::Debug for Picture {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Picture({} x {})", self.width, self.height)
     }
+}
+
+/// How long one frame took to draw.
+#[derive(Clone, Debug, Default)]
+pub struct DrawingTime {
+    /// On the thread that draws, without waiting for the graphics card.
+    pub cpu_ms: f64,
+    pub gpu: GpuTimes,
 }
 
 /// What the next frame of the same view goes on from.
@@ -231,6 +240,30 @@ impl Renderer {
             frames += 1;
         }
         Ok(frames)
+    }
+
+    /// Draws a scene as it is drawn while the game runs, and waits for the graphics card.
+    pub fn measure(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        size: (u32, u32),
+    ) -> Result<DrawingTime> {
+        // A scene that stands still would not light its probes any more.
+        self.settled_light.forget();
+        let start = Instant::now();
+        self.draw(scene, manager, size)?;
+        let cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
+        self.gpu.finish_frame(self.last_commands.take())?;
+        Ok(DrawingTime {
+            cpu_ms,
+            gpu: self.timer.read_latest().clone(),
+        })
+    }
+
+    /// The paths of the materials that the objects of the last frame have.
+    pub fn drawn_materials(&self) -> impl Iterator<Item = &str> {
+        self.assets.materials.drawn_paths()
     }
 
     fn draw_frame(

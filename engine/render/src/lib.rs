@@ -53,5 +53,5 @@ pub use cooking::cook_shaders;
 pub use frame::FrameCounts;
 pub use meshes::MeshSize;
 pub use passes::occlusion_culling::OcclusionCounts;
-pub use renderer::{Picture, Renderer};
+pub use renderer::{DrawingTime, Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

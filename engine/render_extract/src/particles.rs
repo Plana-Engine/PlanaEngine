@@ -210,6 +210,7 @@ fn particle_light(
             * weighted_exposure(exposure, light.exposure_weight),
         range_m: light.range_m,
         cast_shadows: light.cast_shadows,
+        effect_key: Some(instance.states[0].render_key),
         ..LocalLight::new(LocalLightShape::Point, instance.origin.translated(offset_m))
     })
 }

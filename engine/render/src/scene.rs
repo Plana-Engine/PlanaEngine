@@ -330,6 +330,8 @@ pub struct LocalLight {
     /// Glowing area of the mesh the light shines from; 0 without such a mesh.
     pub source_area_m2: f32,
     pub entity_id: u64,
+    /// The `ParticleEmitter::effect_key` of the effect that it belongs to.
+    pub effect_key: Option<u64>,
 }
 
 impl LocalLight {
@@ -346,6 +348,7 @@ impl LocalLight {
             volumetric_scale: 1.0,
             source_area_m2: 0.0,
             entity_id: 0,
+            effect_key: None,
         }
     }
 }
@@ -614,6 +617,15 @@ impl GiGrid {
 /// Materials that are drawn in place of the files with these paths.
 pub type MaterialOverrides = BTreeMap<String, Material>;
 
+/// What was taken out of a scene to measure how much faster it is drawn without.
+#[derive(Clone, Debug, Default)]
+pub struct LeftOut {
+    /// Their particles stay for later frames.
+    pub emitters: Vec<ParticleEmitter>,
+    /// The paths of materials in whose place the plain one of the engine is drawn.
+    pub materials: BTreeSet<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct RenderScene {
     /// Else what is not on the GPU yet is drawn in a later frame.
@@ -669,6 +681,8 @@ pub struct RenderScene {
     pub plant_pushes: Vec<PlantPush>,
     pub snow_ground: Option<SnowGround>,
     pub material_overrides: Arc<MaterialOverrides>,
+    /// Only for `Renderer::measure`. The light that reflection probes captured stays as it is then.
+    pub left_out: Option<LeftOut>,
 }
 
 impl RenderScene {
@@ -725,6 +739,7 @@ impl Default for RenderScene {
             plant_pushes: Vec::new(),
             snow_ground: None,
             material_overrides: Arc::default(),
+            left_out: None,
         }
     }
 }

@@ -94,7 +94,10 @@ pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats, StartedFrame};
 pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame, megabytes};
 pub(crate) use self::graphics::find_shader_compiler_of;
-pub use self::graphics::{FrameRecording, PictureSink, TOOL_LETTERS, UiImages};
+pub use self::graphics::{
+    DrawingCost, DrawingCosts, DrawnKind, DrawnThing, FrameRecording, GroupCost, PictureSink,
+    TOOL_LETTERS, UiImages,
+};
 pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
