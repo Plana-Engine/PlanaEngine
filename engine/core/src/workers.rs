@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(load().waiting, Some(0));
         let mut threads = 0;
         pool.run("test.wait", "test.shares", || {
-            threads = rayon::current_num_threads()
+            threads = rayon::current_num_threads();
         });
         assert_eq!(threads, 1);
     }
