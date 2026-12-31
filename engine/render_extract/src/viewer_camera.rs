@@ -6,16 +6,16 @@ use plana_core::angle::Radians;
 use plana_core::input::InputFrame;
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, pitch_yaw_roll_deg_of};
 use plana_core::math::{quat_from_pitch_yaw_roll_deg, yaw_rad_of};
+use plana_input::actions::{
+    FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionName as _, InputAxisName as _, InputBindingsParams,
+};
+use plana_input::{InputActions, InputAxes};
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
 use plana_world::components::{
     FreeFlyCamera, GlobalTransform, Projection, ProjectionKind, Transform,
 };
 use plana_world::draw_pose::DrawnCamera;
-use plana_world::input::actions::{
-    FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionName as _, InputAxisName as _, InputBindingsParams,
-};
-use plana_world::{InputActions, InputAxes};
 
 use crate::camera::{Viewer, cut_key, render_camera};
 use crate::post_process::PostProcess;

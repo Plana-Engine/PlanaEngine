@@ -12,6 +12,12 @@ use plana_core::reflect::{FieldFilter, Reflect};
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::wants_mouse_lock;
 use plana_gameplay::ui::{UiActionNames, UiActionRequest};
+use plana_input::actions::{
+    InputActionName as _, InputAxisName as _, InputBindingsParams, PointerState, UI_INPUT_CONTEXT,
+    UiInputAction, UiInputAxis,
+};
+use plana_input::player_keys::{ControlSettingsRequest, bindings_in_use};
+use plana_input::prompts::InputDeviceKind;
 use plana_platform::file_system::FileSystem;
 use plana_platform::platform::{Platform, TextInputState};
 use plana_render::camera::Camera as RenderCamera;
@@ -23,12 +29,6 @@ use plana_ui::resources::{
 use plana_ui::{UiFrame, UiWorld, UiWorldConfig, pick_start_language};
 use plana_world::components::SoundPlayRequest;
 use plana_world::draw_pose::DrawnCamera;
-use plana_world::input::actions::{
-    InputActionName as _, InputAxisName as _, InputBindingsParams, PointerState, UI_INPUT_CONTEXT,
-    UiInputAction, UiInputAxis,
-};
-use plana_world::input::player_keys::{ControlSettingsRequest, bindings_in_use};
-use plana_world::input::prompts::InputDeviceKind;
 use plana_world::world::{Request, World};
 
 use super::Runtime;

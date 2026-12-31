@@ -3,9 +3,9 @@
 use plana_core::asset_path::SoundCuePath;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::{InteractionMessage, Offers};
+use plana_settings::{HeadphoneSound, SoundSettingsRequest};
 use plana_world::components::SoundPlayRequest;
 use plana_world::entity::{EntityId, EntityRef};
-use plana_world::player_settings::{HeadphoneSound, SoundSettingsRequest};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;

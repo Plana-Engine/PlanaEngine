@@ -3,7 +3,7 @@ use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::FieldFilter;
-use plana_world::input::actions::{
+use plana_input::actions::{
     DEFAULT_INPUT_CONTEXT, FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionMap, InputActionName as _,
     InputBindingsParams, InputMouseMode, UI_INPUT_CONTEXT, UiInputAction,
 };

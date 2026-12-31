@@ -6,10 +6,11 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
-use plana_world::input::actions::{InputBindingsParams, InputContextBindings};
+use plana_input::actions::{InputBindingsParams, InputContextBindings};
+use plana_input::{InputActions, InputAxes};
+use plana_world::Resource;
 use plana_world::world::World;
 use plana_world::world::resources::NoOne;
-use plana_world::{InputActions, InputAxes, Resource};
 
 /// The input actions and axes of the game (GameTypes::input_actions, GameTypes::input_axes).
 #[derive(Clone, Debug, Default, Resource)]

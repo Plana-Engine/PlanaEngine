@@ -5,11 +5,11 @@ use plana_core::math::{Vec2, Vec3};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_gameplay::player_character_input::PlayerCharacters;
+use plana_input::InputActions;
+use plana_input::actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::Collider;
-use plana_world::InputActions;
 use plana_world::entity::EntityId;
-use plana_world::input::actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::system::SystemStage::Input;
 
 use crate::{Session, id};

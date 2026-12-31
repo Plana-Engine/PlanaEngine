@@ -14,6 +14,7 @@ fontique = { version = "0.14", default-features = false, features = ["fontconfig
 log.workspace = true
 parley = { version = "0.14", default-features = false, features = ["std"] }
 plana_core.workspace = true
+plana_input.workspace = true
 plana_world.workspace = true
 rustc-hash.workspace = true
 skrifa = "0.50"

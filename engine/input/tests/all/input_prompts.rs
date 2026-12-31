@@ -2,8 +2,8 @@ use plana_core::asset_path::UiImagePath;
 use plana_core::input::GamepadFamily;
 use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
 use plana_core::math::Vec2;
-use plana_world::input::actions::{DEFAULT_INPUT_CONTEXT, InputBindingsParams};
-use plana_world::input::prompts::{
+use plana_input::actions::{DEFAULT_INPUT_CONTEXT, InputBindingsParams};
+use plana_input::prompts::{
     InputDeviceKind, InputPromptImage, InputPromptParams, resolve_action_images,
     resolve_input_device,
 };

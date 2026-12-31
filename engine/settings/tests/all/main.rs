@@ -1,22 +1,27 @@
+use plana_core::Reflect;
 use plana_core::bail;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::reflect::FieldFilter;
 use plana_core::schema_upgrade::SchemaUpgradeStep;
-use plana_world::audio_clock::AudioClock;
-use plana_world::player_settings::{
-    GraphicsQuality, GraphicsSettings, HeadphoneSound, PlayerSettings, SoundSettings,
-};
+use plana_core::string_id::StringId;
+use plana_input::actions::InputBindingsParams;
+use plana_input::player_keys::ControlSettingsRequest;
+use plana_settings::{GraphicsQuality, GraphicsSettings, HeadphoneSound, Settings, SoundSettings};
 
-use crate::parse;
+fn parse(text: &str) -> Json {
+    Json::parse(text.as_bytes()).expect("valid JSON")
+}
 
-fn read(graphics: &str, sound: &str) -> Option<PlayerSettings> {
+fn read(graphics: &str, sound: &str) -> Option<Settings> {
     let text = format!(r#"{{"schema_version": 1, "graphics": {graphics}, "sound": {sound}}}"#);
-    PlayerSettings::from_json(parse(&text)).ok()
+    Settings::from_json(parse(&text)).ok()
 }
 
 #[test]
 fn settings_read_back_what_they_wrote_and_hold_only_changed_volumes() {
-    let settings = PlayerSettings {
+    let settings = Settings {
         graphics: GraphicsSettings {
             quality: GraphicsQuality::Medium,
         },
@@ -25,7 +30,7 @@ fn settings_read_back_what_they_wrote_and_hold_only_changed_volumes() {
             headphones: HeadphoneSound::On,
             ..SoundSettings::default()
         },
-        ..PlayerSettings::default()
+        ..Settings::default()
     };
     let written = settings.to_json();
     assert_eq!(
@@ -35,8 +40,8 @@ fn settings_read_back_what_they_wrote_and_hold_only_changed_volumes() {
                 "sound": {"music_volume": 0.25, "headphones": "On"}}"#
         )
     );
-    assert_eq!(PlayerSettings::from_json(written).unwrap(), settings);
-    let untouched = PlayerSettings::default();
+    assert_eq!(Settings::from_json(written).unwrap(), settings);
+    let untouched = Settings::default();
     assert!(!untouched.to_json().contains("Sound"));
     assert_eq!(read("{}", "{}"), Some(untouched));
 }
@@ -66,7 +71,7 @@ fn settings_refuse_what_they_do_not_know() {
     ] {
         assert_eq!(read(graphics, sound), None, "{graphics} {sound}");
     }
-    assert!(PlayerSettings::from_json(parse(r#"{"schema_version": 1}"#)).is_err());
+    assert!(Settings::from_json(parse(r#"{"schema_version": 1}"#)).is_err());
 }
 
 #[test]
@@ -79,7 +84,7 @@ fn old_settings_are_upgraded_and_newer_ones_refused() {
         root.remove("graphics_quality");
         Ok(())
     };
-    let upgrade = |text: &str| PlayerSettings::from_json_upgrading(parse(text), &[WRAP_QUALITY]);
+    let upgrade = |text: &str| Settings::from_json_upgrading(parse(text), &[WRAP_QUALITY]);
     let old = upgrade(r#"{"schema_version": 1, "graphics_quality": "Low"}"#).unwrap();
     assert_eq!(old.graphics.quality, GraphicsQuality::Low);
     assert!(upgrade(r#"{"schema_version": 2, "graphics": {}}"#).is_ok());
@@ -91,18 +96,32 @@ fn old_settings_are_upgraded_and_newer_ones_refused() {
     ] {
         assert!(upgrade(refused).is_err(), "{refused}");
     }
-    assert!(PlayerSettings::from_json(Json::Null).is_err());
+    assert!(Settings::from_json(Json::Null).is_err());
 }
 
 #[test]
-fn the_audio_clock_covers_whole_ticks_and_carries_fractions() {
-    let mut clock = AudioClock::default();
-    assert!((0..14_400).all(|_| clock.take_tick_frames(1.0 / 60.0) == 800));
-    let mut odd = AudioClock::default();
-    let frames: Vec<_> = (0..1440)
-        .map(|_| odd.take_tick_frames(1.0 / 144.0))
-        .collect();
-    assert!(frames.iter().all(|frames| [333, 334].contains(frames)));
-    assert_eq!(frames.iter().sum::<u64>(), 480_000);
-    assert_eq!(odd.take_tick_frames(0.0), 0);
+fn chosen_keys_are_kept_in_the_settings_and_outlive_their_action() {
+    let mut game = InputBindingsParams::default();
+    game.patch(
+        &parse(r#"{"contexts":{"Default":{"actions":{"jump":["Space"]}}}}"#),
+        FieldFilter::All,
+    )
+    .unwrap();
+    let mut settings = Settings::default();
+    assert!(!settings.to_json().contains("controls"));
+    for action in ["jump", "unknown"] {
+        settings.controls.choose(
+            &game,
+            &ControlSettingsRequest {
+                context: StringId::new("Default"),
+                action: StringId::new(action),
+                key: KeyCode::KeyJ,
+            },
+        );
+    }
+    assert_eq!(settings.controls.chosen.len(), 1);
+    let restored = Settings::from_json(settings.to_json()).unwrap();
+    assert_eq!(restored, settings);
+    let without_jump = InputBindingsParams::default();
+    assert_eq!(restored.controls.apply(&without_jump), without_jump);
 }

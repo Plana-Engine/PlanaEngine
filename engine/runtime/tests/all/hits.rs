@@ -8,6 +8,7 @@ use plana_gameplay::hits::{HitMessage, HitRequest};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_input::{InputActions, InputAxes};
 use plana_net::LineConditions;
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
 use plana_world::components::Transform;
@@ -17,7 +18,7 @@ use plana_world::system::SystemStage::{Gameplay, Input, PrePhysics};
 use plana_world::time::FixedTime;
 use plana_world::world::params::{MessageWriter, Messages, Res, ResMut, Sender};
 use plana_world::world::{Entities, Message, SharedBy};
-use plana_world::{Component, InputActions, InputAxes, Reflect, Resource};
+use plana_world::{Component, Reflect, Resource};
 
 use crate::multiplayer::{Disk, FIELD, prefab};
 

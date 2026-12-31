@@ -16,7 +16,9 @@ plana_asset.workspace = true
 plana_core.workspace = true
 plana_dylib.workspace = true
 plana_gameplay.workspace = true
+plana_input.workspace = true
 plana_physics.workspace = true
+plana_settings.workspace = true
 plana_world.workspace = true
 
 [dev-dependencies]

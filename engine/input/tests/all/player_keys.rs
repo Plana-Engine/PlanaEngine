@@ -2,9 +2,8 @@
 
 use plana_core::input::KeyCode;
 use plana_core::string_id::StringId;
-use plana_world::input::actions::InputBindingsParams;
-use plana_world::input::player_keys::{ControlSettings, ControlSettingsRequest};
-use plana_world::player_settings::PlayerSettings;
+use plana_input::actions::InputBindingsParams;
+use plana_input::player_keys::{ControlSettings, ControlSettingsRequest};
 
 use crate::id;
 use crate::input_bindings::patched;
@@ -60,21 +59,4 @@ fn a_chosen_key_replaces_those_of_its_device_and_is_swapped_with_who_had_it() {
     choose(&mut settings, &game, id("wave"), KeyCode::Space);
     assert_eq!(on(&settings, id("move.up")), [KeyCode::Space]);
     assert_eq!(on(&settings, id("wave")), [KeyCode::Space]);
-}
-
-#[test]
-fn chosen_keys_are_kept_in_the_settings_and_outlive_their_action() {
-    let game = patched(GAME);
-    let mut settings = PlayerSettings::default();
-    assert!(!settings.to_json().contains("controls"));
-    choose(&mut settings.controls, &game, id("jump"), KeyCode::KeyJ);
-    choose(&mut settings.controls, &game, id("unknown"), KeyCode::KeyK);
-    assert_eq!(settings.controls.chosen.len(), 1);
-    assert_eq!(
-        PlayerSettings::from_json(settings.to_json()).unwrap(),
-        settings
-    );
-
-    let without_jump = InputBindingsParams::default();
-    assert_eq!(settings.controls.apply(&without_jump), without_jump);
 }

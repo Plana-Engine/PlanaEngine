@@ -1,9 +1,9 @@
 use plana_core::error::Result;
 use plana_gameplay::ui::{Actions, UiActions, register_ui_actions};
+use plana_input::actions::InputBindingsParams;
+use plana_input::player_keys::{ControlSettings, ControlSettingsRequest};
+use plana_settings::{SoundSettings, SoundSettingsRequest};
 use plana_world::components::RUNTIME_WRITE;
-use plana_world::input::actions::InputBindingsParams;
-use plana_world::input::player_keys::{ControlSettings, ControlSettingsRequest};
-use plana_world::player_settings::{SoundSettings, SoundSettingsRequest};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::world::World;
@@ -17,7 +17,7 @@ enum ControlsAction {
 }
 
 /// After the types of `plana_gameplay`.
-pub fn register_player_settings(world: &mut World) -> Result<()> {
+pub fn register_settings(world: &mut World) -> Result<()> {
     world.set_resource(SoundSettings::default());
     world.register_request::<SoundSettingsRequest>();
     world.set_resource(ControlSettings::default());
@@ -59,7 +59,7 @@ fn take_control_settings(
 }
 
 /// A player changes the settings in the pause menu, so this runs while the game is paused.
-pub fn add_player_settings_systems(systems: &mut Scheduler) {
+pub fn add_settings_systems(systems: &mut Scheduler) {
     systems
         .add_with(
             &RUNTIME_WRITE,

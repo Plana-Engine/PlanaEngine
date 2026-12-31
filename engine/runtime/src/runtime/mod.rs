@@ -58,13 +58,11 @@ use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
 use plana_platform::platform::Platform;
 use plana_render_extract::{ParticleEngine, RenderExtractor};
+use plana_settings::Settings;
 use plana_water::add_water;
 use plana_world::audio_clock::AudioClock;
 use plana_world::debug_draw::DebugDrawParams;
 use plana_world::draw_pose::DrawnCamera;
-use plana_world::input::actions::InputBindingsParams;
-use plana_world::input::prompts::InputPromptParams;
-use plana_world::player_settings::PlayerSettings;
 use plana_world::scheduler::Scheduler;
 use plana_world::time::{FixedTime, FrameTime, PlayedTime};
 use plana_world::world::{TuningOwner, World};
@@ -85,10 +83,10 @@ use self::ui::GameUi;
 use self::viewer::ViewerPlaces;
 use crate::config::RuntimeConfig;
 use crate::interpolation::add_interpolation;
-use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
+use crate::settings::{add_settings_systems, register_settings};
 use crate::sounds::add_sounds;
 use crate::streaming::DividedLevel;
 
@@ -177,7 +175,7 @@ pub struct Runtime {
     /// A replay plays as the persons who were recorded; the next scene file is played by this machine's own again.
     own_persons: LocalPersons,
     local_persons: LocalPersons,
-    settings_in_file: PlayerSettings,
+    settings_in_file: Settings,
     ui: GameUi,
     viewer_places: ViewerPlaces,
     graphics: Option<Graphics>,
@@ -274,7 +272,7 @@ impl Runtime {
             local_players,
             own_persons: default_persons,
             local_persons: default_persons,
-            settings_in_file: PlayerSettings::default(),
+            settings_in_file: Settings::default(),
             ui,
             viewer_places: ViewerPlaces::default(),
             graphics,
@@ -346,7 +344,7 @@ impl Runtime {
             );
         }
         self.watch_tuning_files();
-        self.load_player_settings();
+        self.load_settings();
         let slots = self.list_save_slots();
         self.world.set_resource(SaveSlots { slots });
         if let Err(error) = self.open_speaker() {
@@ -459,11 +457,10 @@ fn make_world(
     let mut world = World::new(seed);
     let shared_files: Rc<dyn Files> = Rc::new(files.clone());
     world.prefabs.files = Some(shared_files.clone());
-    world.register_tuning::<InputBindingsParams>(TuningOwner::Game);
-    world.register_tuning::<InputPromptParams>(TuningOwner::Game);
+    plana_input::register_types(&mut world);
     world.register_tuning::<DebugDrawParams>(TuningOwner::Engine);
     plana_gameplay::register_types(&mut world);
-    register_player_settings(&mut world)?;
+    register_settings(&mut world)?;
     world.set_resource(AudioClock::default());
     world.set_resource(PlayedTime::default());
     world.set_resource(FixedTime::default());
@@ -477,7 +474,7 @@ fn make_world(
 
     let mut systems = Scheduler::default();
     add_world_systems(&mut systems);
-    add_player_settings_systems(&mut systems);
+    add_settings_systems(&mut systems);
     PhysicsWorld::new(Some(assets.clone())).add_to(&mut world, &mut systems);
     plana_gameplay::add_systems(&mut systems);
     plana_anim::register_types(&mut world);

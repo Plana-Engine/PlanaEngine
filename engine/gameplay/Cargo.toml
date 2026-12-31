@@ -14,6 +14,7 @@ plana_anim.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_derive.workspace = true
+plana_input.workspace = true
 plana_physics.workspace = true
 plana_world.workspace = true
 

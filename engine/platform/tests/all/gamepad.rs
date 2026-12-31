@@ -5,10 +5,10 @@ use std::sync::MutexGuard;
 
 use plana_core::input::GamepadFamily;
 use plana_core::input::{InputFrame, KeyCode};
-use plana_platform::platform::{Platform, PlatformConfig, PlatformMode};
-use plana_world::input::actions::{
+use plana_input::actions::{
     InputActionName as _, InputBindingsParams, UI_INPUT_CONTEXT, UiInputAction,
 };
+use plana_platform::platform::{Platform, PlatformConfig, PlatformMode};
 use sdl3::sys::gamepad::{
     SDL_GAMEPAD_AXIS_COUNT, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,
     SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,

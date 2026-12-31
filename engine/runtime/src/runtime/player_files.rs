@@ -6,8 +6,8 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
-use plana_world::input::player_keys::ControlSettings;
-use plana_world::player_settings::{GraphicsSettings, PlayerSettings, SoundSettings};
+use plana_input::player_keys::ControlSettings;
+use plana_settings::{GraphicsSettings, Settings, SoundSettings};
 
 use super::Runtime;
 
@@ -39,12 +39,12 @@ impl Runtime {
         }
     }
 
-    pub(super) fn load_player_settings(&mut self) {
+    pub(super) fn load_settings(&mut self) {
         if !self.files.exists(SETTINGS_PATH) {
             return;
         }
         let read = self.files.read_json(SETTINGS_PATH);
-        match read.and_then(PlayerSettings::from_json) {
+        match read.and_then(Settings::from_json) {
             Ok(settings) => {
                 self.settings_in_file = settings;
                 self.put_settings_of_file();
@@ -64,7 +64,7 @@ impl Runtime {
             .set_resource(self.settings_in_file.controls.clone());
     }
 
-    pub(super) fn write_player_settings_if_changed(&mut self) {
+    pub(super) fn write_settings_if_changed(&mut self) {
         let world = &self.world;
         let (Some(graphics), Some(sound), Some(controls)) = (
             world.resource::<GraphicsSettings>(),
@@ -73,7 +73,7 @@ impl Runtime {
         ) else {
             return;
         };
-        let chosen = PlayerSettings {
+        let chosen = Settings {
             graphics: graphics.clone(),
             sound: sound.clone(),
             controls: controls.clone(),

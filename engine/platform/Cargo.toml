@@ -76,7 +76,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-plana_world.workspace = true
+plana_input.workspace = true
 
 [lints]
 workspace = true
