@@ -18,7 +18,7 @@ use components::{
     NavigationAgent, NavigationAgentRuntime, NavigationMoveRequest, NavigationObstacle,
     NavigationRebuildRequest, NavigationStopRequest, NavigationSurface,
 };
-use follow_paths::follow_paths;
+use follow_paths::{follow_paths, walk_out_of_sight};
 use navigation_state::{NAVIGATION_WRITE, NavigationState};
 
 /// Adds the components, requests, state and systems.
@@ -40,4 +40,7 @@ pub fn add_navigation(world: &mut World, systems: &mut Scheduler) {
     systems
         .add_with(&NAVIGATION_WRITE, PrePhysics, follow_paths)
         .writes_only_with::<NavigationAgent>(ScopeOrder::BeforeOthers);
+    systems
+        .add(PrePhysics, walk_out_of_sight)
+        .after(follow_paths);
 }

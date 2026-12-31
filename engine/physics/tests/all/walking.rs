@@ -888,3 +888,34 @@ fn a_crate_does_not_hold_a_character_in_a_wall() {
     let at = stage.position(walker);
     assert!(at.x > f64::from(radius_m), "in the wall at {at:?}");
 }
+
+#[test]
+fn a_crowd_walks_the_same_on_one_and_on_four_threads() {
+    let places_on = |threads| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads);
+        pool.build().unwrap().install(|| {
+            let mut stage = Stage::new();
+            stage.spawn([0.0, -0.5, 0.0], box_of([100.0, 0.5, 100.0]));
+            stage.spawn([0.0, 1.0, -12.0], box_of([30.0, 1.0, 0.5]));
+            stage.spawn_body([3.0, 0.5, 4.0], box_of([0.5; 3]), RigidBody::default());
+            // Pairs that run into each other, and between the pairs plenty of room.
+            let crowd: Vec<EntityId> = (0_u8..48)
+                .map(|index| {
+                    let (column, side) = (f64::from(index / 2 % 12), f64::from(index % 2));
+                    let row = f64::from(index / 24);
+                    let at = [column * 5.0 - 27.0 + side * 1.6, 0.0, row * 12.0];
+                    let walker = stage.spawn_character(at);
+                    let input = stage.world.get_mut::<CharacterMoveInput>(walker);
+                    let input = input.unwrap();
+                    input.move_input = Vec2::new(0.4 - 0.8 * side as f32, 0.9);
+                    input.move_speed_mps = 2.0 + f32::from(index) * 0.05;
+                    walker
+                })
+                .collect();
+            stage.step(300);
+            let places = crowd.iter().map(|&walker| stage.position(walker));
+            places.collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(places_on(1), places_on(4));
+}

@@ -558,7 +558,8 @@ fn sync_to_world<'w>(
     for (&entity, character) in &simulation.characters {
         let runtime = characters.get(entity);
         let is_moved = runtime.is_none_or(|it| physics_moves(held.contains(entity), it));
-        if !entities.is_alive(entity) || !is_moved || steering.is_elsewhere(entity) {
+        let is_led = character.presence == Presence::OutOfSight;
+        if is_led || !entities.is_alive(entity) || !is_moved || steering.is_elsewhere(entity) {
             continue;
         }
         if let Some(mut transform) = transforms.get_mut(entity) {

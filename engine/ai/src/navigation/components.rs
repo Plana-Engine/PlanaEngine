@@ -5,7 +5,7 @@ use plana_world::entity::EntityRef;
 use plana_world::world::Request;
 use plana_world::{Component, NamedEnum, Reflect};
 
-use super::navigation_state::NavigationKey;
+use super::navigation_state::{NavigationKey, OUTPOST_REACH_M};
 
 /// Gives the scene a navigation mesh, built from its static colliders when the scene starts
 #[derive(Clone, Debug, Reflect, Component)]
@@ -45,6 +45,11 @@ pub struct NavigationAgentRuntime {
     pub corners: Vec<WorldPosition>,
     /// The way ends where the mesh ends for now, not at the destination
     pub ends_early: bool,
+    /// The corners tell how high the ground is all along the way, for who walks it without physics
+    pub follows_ground: bool,
+    /// So much mesh around it is what it needs to find a way
+    #[field(default = OUTPOST_REACH_M)]
+    pub mesh_reach_m: f64,
     pub next_corner: u32,
     pub planned_mesh_version: Option<u64>,
     pub planned_teleport_serial: u32,

@@ -102,22 +102,33 @@ const AREA_DELAY_SEC: f32 = 1.0;
 const AREA_STEP_M: f64 = 16.0;
 
 /// Around an agent far from the players. One who walks takes the mesh along.
-const OUTPOST_REACH_M: f64 = 128.0;
-const OUTPOST_STEP_M: f64 = 64.0;
+pub const OUTPOST_REACH_M: f64 = 64.0;
+/// Whoever finds no way out of that gets more of the mesh, up to this.
+pub(crate) const MOST_OUTPOST_REACH_M: f64 = 256.0;
+/// Some tiles have several floors.
+const SHARE_OF_TILES: f64 = 0.75;
+/// The mesh of a tick later must be done in time. Agents who wait for one get theirs in turns.
+const MOST_WAITED_FOR_TILES: f64 = 12_000.0;
 
-/// How many a mesh can have beside this area.
-fn count_outposts_beside(area: &NavigationArea) -> usize {
-    /// Some tiles have several floors.
-    const SHARE_OF_TILES: f64 = 0.75;
+fn tiles_in(reach_m: f64) -> f64 {
     let tile_size_m = f64::from(NavigationMeshConfig::default().tile_size_m());
-    let tiles_in = |reach_m: f64| PI * (reach_m / tile_size_m).powi(2);
-    let taken: f64 = area
-        .around
-        .iter()
-        .map(|(_, reach_m)| tiles_in(*reach_m))
-        .sum();
-    let left = MAX_TILES as f64 * SHARE_OF_TILES - taken;
-    (left / tiles_in(OUTPOST_REACH_M)).max(0.0) as usize
+    PI * (reach_m / tile_size_m).powi(2)
+}
+
+/// A mesh around an agent far from the players.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outpost {
+    pub place: WorldPosition,
+    pub reach_m: f64,
+    /// It only finds its way there and goes on without a mesh.
+    pub is_for_a_way: bool,
+    /// By the version of the mesh. Who waits longest comes first, or those who walk on would keep the others waiting.
+    pub last_way: Option<u64>,
+}
+impl Outpost {
+    fn serves(&self, agent: &Self) -> bool {
+        self.reach_m >= agent.reach_m && self.place.distance_to(agent.place) <= self.reach_m / 4.0
+    }
 }
 
 /// Where a level has a mesh: only so near to some places.
@@ -176,7 +187,7 @@ pub struct NavigationState {
     /// That of the mesh, or of the one that is being made.
     planned_area: Option<NavigationArea>,
     /// The places in the area that are there for agents far from the players.
-    outposts: Vec<WorldPosition>,
+    outposts: Vec<Outpost>,
     is_rebuild_asked: bool,
 }
 
@@ -215,6 +226,19 @@ impl NavigationState {
         let tile_size_m = NavigationMeshConfig::default().tile_size_m();
         self.rebuild.is_some() || !area.covers(place, f64::from(tile_size_m))
     }
+    /// Whether both can have ground and yet no mesh between them.
+    pub(crate) fn may_have_gap_between(&self, from: WorldPosition, to: WorldPosition) -> bool {
+        self.planned_area.as_ref().is_some_and(|area| {
+            let mut around = area.around.iter();
+            !around.any(|(center, reach_m)| {
+                let is_in = |place: WorldPosition| {
+                    let offset = place.offset_from(*center);
+                    offset.x.hypot(offset.z) <= *reach_m
+                };
+                is_in(from) && is_in(to)
+            })
+        })
+    }
     pub(crate) fn area(&self) -> Option<&NavigationArea> {
         self.area.as_ref()
     }
@@ -229,26 +253,36 @@ impl NavigationState {
     }
 
     /// `None`: the mesh covers the whole level. An area also reaches around each of the agents, wherever they are.
-    pub fn set_area(&mut self, area: Option<NavigationArea>, agents: &[WorldPosition]) {
+    pub fn set_area(&mut self, area: Option<NavigationArea>, agents: &[Outpost]) {
         let Some(mut area) = area else {
             self.area = None;
             self.outposts.clear();
             return;
         };
-        let mut outposts: Vec<WorldPosition> = Vec::new();
-        let most = count_outposts_beside(&area);
-        for &agent in agents {
-            if outposts.len() == most {
-                break;
-            }
-            let has_agent = |place: &&WorldPosition| place.distance_to(agent) <= OUTPOST_STEP_M;
-            if area.covers(agent, OUTPOST_REACH_M) || outposts.iter().any(|it| has_agent(&it)) {
+        let mut outposts: Vec<Outpost> = Vec::new();
+        let taken = area.around.iter().map(|(_, reach_m)| tiles_in(*reach_m));
+        let mut left = MAX_TILES as f64 * SHARE_OF_TILES - taken.sum::<f64>();
+        let mut left_for_ways = MOST_WAITED_FOR_TILES;
+        let mut agents: Vec<&Outpost> = agents.iter().collect();
+        agents.sort_by_key(|agent| agent.last_way);
+        for agent in agents {
+            let serves = |outpost: &&Outpost| outpost.serves(agent);
+            if area.covers(agent.place, agent.reach_m) || outposts.iter().any(|it| serves(&it)) {
                 continue;
             }
-            outposts.push(*self.outposts.iter().find(has_agent).unwrap_or(&agent));
+            let outpost = *self.outposts.iter().find(serves).unwrap_or(agent);
+            let tiles = tiles_in(outpost.reach_m);
+            if tiles > left || (agent.is_for_a_way && tiles > left_for_ways) {
+                continue;
+            }
+            left -= tiles;
+            if agent.is_for_a_way {
+                left_for_ways -= tiles;
+            }
+            outposts.push(outpost);
         }
-        let reaching = outposts.iter().map(|&place| (place, OUTPOST_REACH_M));
-        area.around.extend(reaching);
+        area.around
+            .extend(outposts.iter().map(|it| (it.place, it.reach_m)));
         self.outposts = outposts;
         self.area = Some(area);
     }

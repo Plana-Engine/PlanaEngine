@@ -8,7 +8,10 @@ use bytemuck::{cast_slice, pod_read_unaligned};
 use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use log::warn;
-use navmesh_rs::detour::{DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef, Status};
+use navmesh_rs::detour::{
+    DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef, STRAIGHTPATH_ALL_CROSSINGS,
+    Status,
+};
 use plana_core::angle::Degrees;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
@@ -314,6 +317,13 @@ enum WayEnd {
     NearestThatCanBeReached,
 }
 
+/// Of the ground that a way tells.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Heights {
+    AtCorners,
+    AllAlong,
+}
+
 fn find_nearest_within(query: &NavMeshQuery, point: Vec3, reach: Vec3) -> Option<OnMesh> {
     let filter = DefaultFilter::default();
     let found = query.find_nearest_poly(&point.to_array(), &reach.to_array(), &filter);
@@ -607,17 +617,21 @@ impl NavigationMesh {
 
     /// The corners of the shortest way, both ends included; empty when no way leads there.
     pub fn find_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+        self.find_way(from, to, Heights::AtCorners)
+    }
+
+    pub(crate) fn find_way(&self, from: Vec3, to: Vec3, heights: Heights) -> Vec<Vec3> {
         let find = || {
             let query = self.new_query()?;
             let start = self.find_nearest(&query, from)?;
             let end = self.find_nearest(&query, to)?;
-            self.connect(query, start, end, WayEnd::Exact)
+            self.connect(query, start, end, (WayEnd::Exact, heights))
         };
         find().unwrap_or_default()
     }
 
     /// For a destination past the ground that the mesh knows: the way to about where a straight line there leaves it.
-    pub(crate) fn find_path_toward(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+    pub(crate) fn find_way_toward(&self, from: Vec3, to: Vec3, heights: Heights) -> Vec<Vec3> {
         const ANY_HEIGHT_M: f32 = 1000.0;
         let size = self.parts.config.tile_size_m();
         let find = || {
@@ -635,7 +649,12 @@ impl NavigationMesh {
                 tile.baked.as_ref()?;
                 find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))
             })?;
-            self.connect(query, start, end, WayEnd::NearestThatCanBeReached)
+            self.connect(
+                query,
+                start,
+                end,
+                (WayEnd::NearestThatCanBeReached, heights),
+            )
         };
         find().unwrap_or_default()
     }
@@ -661,7 +680,7 @@ impl NavigationMesh {
         mut query: NavMeshQuery,
         (start, start_point): OnMesh,
         (end, mut end_point): OnMesh,
-        way_end: WayEnd,
+        (way_end, heights): (WayEnd, Heights),
     ) -> Option<Vec<Vec3>> {
         let nodes = self.most_nodes();
         let mut corridor = Vec::new();
@@ -690,14 +709,18 @@ impl NavigationMesh {
             (end_point, _) = query.closest_point_on_poly(last, &end_point).ok()?;
         }
         let mut corners = Vec::new();
+        let (most_corners, options) = match heights {
+            Heights::AtCorners => (corridor.len() + 2, 0),
+            Heights::AllAlong => (2 * corridor.len() + 2, STRAIGHTPATH_ALL_CROSSINGS),
+        };
         query
             .find_straight_path(
                 &start_point,
                 &end_point,
                 &corridor,
                 &mut corners,
-                corridor.len() + 2,
-                0,
+                most_corners,
+                options,
             )
             .ok()?;
         let mut path = Vec::<Vec3>::with_capacity(corners.len());
@@ -706,6 +729,7 @@ impl NavigationMesh {
             let point = Vec3::new(x, y, z);
             if let [.., before, last] = path.as_mut_slice()
                 && is_straight_through(*before, *last, point)
+                && heights == Heights::AtCorners
             {
                 *last = point;
             } else {

@@ -6,12 +6,13 @@ use std::f32::consts::PI;
 use plana_core::ground_motion::{GroundMoveLimits, facing_turn_step_rad, step_ground_velocity};
 use plana_core::math::{Quat, Vec2, Vec3, yaw_forward, yaw_forward_xz, yaw_rad_of};
 use plana_world::SystemParam;
-use plana_world::components::Transform;
+use plana_world::components::{GlobalOutOfSight, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, Steering, Taker};
 use rapier3d_f64::prelude::Vector;
+use rayon::prelude::*;
 
 use crate::bodies::Simulation;
 use crate::character::{
@@ -29,7 +30,7 @@ use crate::requests::{
 };
 use crate::surface::{SurfaceMaterialsParams, SurfaceType};
 use crate::systems::warn_if_moved_by_others;
-use crate::walker::{Presence, Slide};
+use crate::walker::{Presence, Slide, Walk, Walked};
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
@@ -39,6 +40,7 @@ pub struct Characters<'w> {
     movements: Query<'w, &'static CharacterMovement>,
     inputs: Query<'w, &'static CharacterMoveInput>,
     held: Query<'w, &'static CharacterExternalControl>,
+    out_of_sight: Query<'w, &'static GlobalOutOfSight>,
     ragdolls: Query<'w, &'static RagdollRuntime>,
     transforms: Query<'w, &'static Transform>,
     runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
@@ -96,6 +98,20 @@ pub(crate) fn physics_moves(is_held: bool, runtime: &CharacterMovementRuntime) -
     !is_held && !matches!(runtime.state, ExternalControl | Ragdoll)
 }
 
+/// What it leaves behind there must not come back with it.
+fn go_out_of_sight(runtime: &mut CharacterMovementRuntime, velocity_mps: Vec3) {
+    *runtime = CharacterMovementRuntime {
+        state: runtime.state,
+        velocity_mps,
+        speed_over_ground_mps: velocity_mps.x.hypot(velocity_mps.z),
+        is_grounded: true,
+        ground_surface: runtime.ground_surface,
+        ground_travel_m: runtime.ground_travel_m,
+        using_crouch_shape: runtime.using_crouch_shape,
+        ..CharacterMovementRuntime::default()
+    };
+}
+
 /// What holds a character up.
 #[derive(Clone, Copy)]
 struct Support {
@@ -134,12 +150,18 @@ struct Departure {
 
 /// One character in one tick.
 struct Mover<'a> {
-    simulation: &'a mut Simulation,
-    layers: &'a Layers,
+    walk: Walk<'a>,
     surfaces: &'a SurfaceMaterialsParams,
+    movement: &'a CharacterMovement,
+    delta_sec: f32,
+}
+
+/// Somebody who walks in this tick, and what it takes.
+struct Walker {
     entity: EntityId,
     movement: CharacterMovement,
-    delta_sec: f32,
+    input: CharacterMoveInput,
+    runtime: CharacterMovementRuntime,
 }
 
 impl PhysicsWorld {
@@ -152,7 +174,7 @@ impl PhysicsWorld {
     ) {
         let requests = world.requests.take(entities);
         let every: Vec<EntityId> = self.simulation.characters.keys().copied().collect();
-        let has_dynamic_bodies = self.simulation.has_dynamic_bodies();
+        let mut walkers = Vec::with_capacity(every.len());
         for entity in every {
             let Some(runtime) = world.runtimes.get_mut(entity) else {
                 continue;
@@ -170,57 +192,117 @@ impl PhysicsWorld {
                 continue;
             };
             let is_held = world.held.contains(entity);
-            let mut mover = Mover {
-                simulation: &mut self.simulation,
-                layers: &self.layers,
-                surfaces: &world.surfaces,
-                entity,
-                movement: movement.clone(),
-                delta_sec,
-            };
             if world.steering.is_elsewhere(entity) {
                 let is_moved = physics_moves(is_held, runtime);
-                mover.follow_remote(runtime, transform, is_moved, entities.is_host());
+                let is_pressing = is_moved && entities.is_host();
+                self.follow_remote(
+                    entity,
+                    runtime,
+                    transform,
+                    (is_moved, is_pressing),
+                    delta_sec,
+                );
                 continue;
             }
+            let simulation = &mut self.simulation;
             if runtime.state == CharacterMovementState::Ragdoll {
-                mover.park(runtime, transform, Presence::Fallen);
+                simulation.park_character(entity, runtime, transform, Presence::Fallen);
                 continue;
             }
             if is_held {
                 runtime.state = CharacterMovementState::ExternalControl;
                 runtime.velocity_mps = Vec3::ZERO;
-                mover.park(runtime, transform, Presence::Held);
+                simulation.park_character(entity, runtime, transform, Presence::Held);
                 continue;
             }
             if runtime.state == CharacterMovementState::ExternalControl {
                 runtime.state = CharacterMovementState::Grounded;
-                mover.snap_to(transform, Vec3::ZERO);
+                simulation.snap_character(entity, transform, Vec3::ZERO);
             }
-            let known = &mover.simulation.characters[&entity];
+            if world.out_of_sight.contains(entity) {
+                let from = simulation.characters[&entity].position;
+                go_out_of_sight(
+                    runtime,
+                    transform.position.offset_from(from).as_vec3() / delta_sec,
+                );
+                simulation.follow_out_of_sight(entity, transform);
+                continue;
+            }
+            if simulation.characters[&entity].presence == Presence::OutOfSight {
+                simulation.follow_out_of_sight(entity, transform);
+                simulation.land_character(entity, &self.layers);
+                runtime.is_grounded = true;
+            }
+            let known = &simulation.characters[&entity];
             let place = (known.position, known.rotation);
             warn_if_moved_by_others(&mut self.warned_moved_by_others, entity, transform, place);
-            let input = world.inputs.get(entity).cloned().unwrap_or_default();
-            if has_dynamic_bodies {
-                mover.meet_bodies();
+            walkers.push(Walker {
+                entity,
+                movement: movement.clone(),
+                input: world.inputs.get(entity).cloned().unwrap_or_default(),
+                runtime: runtime.clone(),
+            });
+        }
+        let steps = Steps {
+            requests: &requests,
+            surfaces: &world.surfaces,
+            layers: &self.layers,
+            delta_sec,
+        };
+        steps.run(&mut self.simulation, &mut walkers);
+        for walker in walkers {
+            if let Some(runtime) = world.runtimes.get_mut(walker.entity) {
+                *runtime = walker.runtime;
             }
-            mover.advance(runtime, &input, &requests);
+        }
+    }
+
+    /// Others still bump into a character that another machine steers. What it presses against there gives way here,
+    /// where this machine decides how things move.
+    fn follow_remote(
+        &mut self,
+        entity: EntityId,
+        runtime: &CharacterMovementRuntime,
+        transform: &Transform,
+        (is_moved, is_pressing): (bool, bool),
+        delta_sec: f32,
+    ) {
+        const PRESSING_MPS: f32 = 0.1;
+        let presence = match runtime.state {
+            CharacterMovementState::Ragdoll => Presence::Fallen,
+            _ if is_moved => Presence::Walks,
+            _ => Presence::Held,
+        };
+        let simulation = &mut self.simulation;
+        simulation.edit_character(entity, |character| {
+            character.is_crouching = runtime.using_crouch_shape;
+            character.presence = presence;
+        });
+        simulation.snap_character(entity, transform, runtime.velocity_mps);
+        if is_pressing && runtime.blocked_velocity_mps.length() > PRESSING_MPS {
+            let wanted_mps = runtime.velocity_mps + runtime.blocked_velocity_mps;
+            let slide = Slide {
+                displacement_m: vector(wanted_mps * delta_sec),
+                has_support: runtime.is_grounded,
+                climbs_steps: true,
+                leaves_ground: false,
+            };
+            let walk = simulation.begin_walk(entity, &self.layers);
+            let walked = walk.map(|mut walk| {
+                walk.slide_character(&slide, delta_sec);
+                walk.finish()
+            });
+            if let Some(walked) = walked {
+                simulation.finish_walk(walked);
+            }
+            simulation.snap_character(entity, transform, runtime.velocity_mps);
         }
     }
 }
 
-impl Mover<'_> {
-    fn meet_bodies(&mut self) {
-        self.simulation
-            .meet_bodies(self.entity, self.layers, self.delta_sec);
-    }
-
-    fn gravity_mps2(&self) -> f32 {
-        GRAVITY_MPS2 * self.movement.gravity_scale
-    }
-
-    fn snap_to(&mut self, transform: &Transform, velocity_mps: Vec3) {
-        self.simulation.edit_character(self.entity, |character| {
+impl Simulation {
+    fn snap_character(&mut self, entity: EntityId, transform: &Transform, velocity_mps: Vec3) {
+        self.edit_character(entity, |character| {
             character.position = transform.position;
             character.rotation = transform.rotation.normalize();
             character.velocity_mps = velocity_mps;
@@ -228,8 +310,9 @@ impl Mover<'_> {
         });
     }
 
-    fn park(
+    fn park_character(
         &mut self,
+        entity: EntityId,
         runtime: &mut CharacterMovementRuntime,
         transform: &Transform,
         presence: Presence,
@@ -242,41 +325,90 @@ impl Mover<'_> {
             using_crouch_shape: runtime.using_crouch_shape,
             ..CharacterMovementRuntime::default()
         };
-        (self.simulation).edit_character(self.entity, |character| character.presence = presence);
-        self.snap_to(transform, runtime.velocity_mps);
+        self.edit_character(entity, |character| character.presence = presence);
+        self.snap_character(entity, transform, runtime.velocity_mps);
+    }
+}
+
+/// What all steps of a tick have in common.
+struct Steps<'a> {
+    requests: &'a Requests,
+    surfaces: &'a SurfaceMaterialsParams,
+    layers: &'a Layers,
+    delta_sec: f32,
+}
+
+impl Steps<'_> {
+    /// Who has nobody and nothing loose around walks at the same time as the others like that. The rest come after
+    /// them, one by one, as each finds the way that the ones before left.
+    fn run(&self, simulation: &mut Simulation, walkers: &mut [Walker]) {
+        const FEWEST_FOR_A_THREAD: usize = 8;
+        let shared = &*simulation;
+        let walk_alone = |walker: &mut Walker| {
+            let has_company = shared.has_company(walker.entity, self.reach_m(walker));
+            (!has_company).then(|| self.walk(shared, walker)).flatten()
+        };
+        let walkers_at_once = walkers.par_iter_mut();
+        let walked: Vec<_> = walkers_at_once
+            .with_min_len(FEWEST_FOR_A_THREAD)
+            .map(walk_alone)
+            .collect();
+        let has_dynamic_bodies = simulation.has_dynamic_bodies();
+        let mut in_company = Vec::new();
+        for (walker, walked) in walkers.iter_mut().zip(walked) {
+            match walked {
+                Some(walked) => simulation.finish_walk(walked),
+                None => in_company.push(walker),
+            }
+        }
+        for walker in in_company {
+            if has_dynamic_bodies {
+                simulation.meet_bodies(walker.entity, self.layers, self.delta_sec);
+            }
+            if let Some(walked) = self.walk(simulation, walker) {
+                simulation.finish_walk(walked);
+            }
+        }
     }
 
-    /// Others still bump into a character that another machine steers. What it presses against there gives way here,
-    /// where this machine decides how things move.
-    fn follow_remote(
-        &mut self,
-        runtime: &CharacterMovementRuntime,
-        transform: &Transform,
-        is_moved: bool,
-        is_host: bool,
-    ) {
-        const PRESSING_MPS: f32 = 0.1;
-        let presence = match runtime.state {
-            CharacterMovementState::Ragdoll => Presence::Fallen,
-            _ if is_moved => Presence::Walks,
-            _ => Presence::Held,
+    /// Two who are further apart than this cannot meet in the tick.
+    fn reach_m(&self, walker: &Walker) -> f64 {
+        const SPARE_M: f32 = 1.0;
+        let entity = walker.entity;
+        let runtime = &walker.runtime;
+        let launch = self.requests.launches.get(&entity);
+        let speeds_mps = [
+            runtime.velocity_mps.length(),
+            runtime.ground_velocity_mps.length(),
+            walker.input.move_speed_mps.max(0.0),
+            launch.map_or(0.0, |launch| launch.velocity_mps.length()),
+        ];
+        let animated_m = self.requests.root_motions.get(&entity);
+        let animated_m = animated_m.map_or(0.0, |(displacement_m, _)| displacement_m.length());
+        let way_m = speeds_mps.iter().sum::<f32>() * self.delta_sec + animated_m;
+        (2.0 * way_m + SPARE_M).into()
+    }
+
+    fn walk(&self, simulation: &Simulation, walker: &mut Walker) -> Option<Walked> {
+        let mut mover = Mover {
+            walk: simulation.begin_walk(walker.entity, self.layers)?,
+            surfaces: self.surfaces,
+            movement: &walker.movement,
+            delta_sec: self.delta_sec,
         };
-        (self.simulation).edit_character(self.entity, |character| {
-            character.is_crouching = runtime.using_crouch_shape;
-            character.presence = presence;
-        });
-        self.snap_to(transform, runtime.velocity_mps);
-        if is_moved && is_host && runtime.blocked_velocity_mps.length() > PRESSING_MPS {
-            let wanted_mps = runtime.velocity_mps + runtime.blocked_velocity_mps;
-            let slide = Slide {
-                displacement_m: vector(wanted_mps * self.delta_sec),
-                has_support: runtime.is_grounded,
-                climbs_steps: true,
-                leaves_ground: false,
-            };
-            (self.simulation).slide_character(self.entity, &slide, self.layers, self.delta_sec);
-            self.snap_to(transform, runtime.velocity_mps);
-        }
+        mover.advance(
+            walker.entity,
+            &mut walker.runtime,
+            &walker.input,
+            self.requests,
+        );
+        Some(mover.walk.finish())
+    }
+}
+
+impl Mover<'_> {
+    fn gravity_mps2(&self) -> f32 {
+        GRAVITY_MPS2 * self.movement.gravity_scale
     }
 
     /// What holds the character up, or nothing in a fall, a jump or on the edge of a drop. A character that had support
@@ -290,12 +422,11 @@ impl Mover<'_> {
     ) -> Option<Support> {
         const SEPARATION_MPS: f32 = 0.1;
         const ABOVE_FEET_M: f64 = 0.1;
-        let (simulation, entity, layers) = (&*self.simulation, self.entity, self.layers);
-        let rise_mps = simulation.characters[&entity].velocity_mps.y - ground_velocity_mps.y;
+        let rise_mps = self.walk.character.velocity_mps.y - ground_velocity_mps.y;
         let stood_on = ground.filter(|ground| {
             !ground.is_steep
                 && rise_mps < SEPARATION_MPS
-                && !simulation.is_perched_on_edge(entity, ground, direction, layers)
+                && !self.walk.is_perched_on_edge(ground, direction)
         });
         if let Some(ground) = stood_on {
             return Some(Support {
@@ -307,7 +438,7 @@ impl Mover<'_> {
         let slides_down = ground.is_some_and(|ground| ground.is_steep);
         surface_before
             .filter(|_| !slides_down)
-            .filter(|_| simulation.has_ground_below(entity, ABOVE_FEET_M, step_down_m, layers))
+            .filter(|_| self.walk.has_ground_below(ABOVE_FEET_M, step_down_m))
             .map(|surface| Support {
                 surface,
                 is_touching: false,
@@ -316,13 +447,13 @@ impl Mover<'_> {
 
     fn advance(
         &mut self,
+        entity: EntityId,
         runtime: &mut CharacterMovementRuntime,
         input: &CharacterMoveInput,
         requests: &Requests,
     ) {
         // The animation of a standing character moves it no faster.
         const SWAY_MPS: f32 = 0.3;
-        let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;
         let (direction, input_share) = resolve_input(input, gets_up);
         let intent = Intent {
@@ -333,8 +464,8 @@ impl Mover<'_> {
             root_motion: requests.root_motions.get(&entity).copied(),
             animation_turn_rad: requests.turns_rad.get(&entity).copied(),
         };
-        (self.simulation).edit_character(entity, |character| character.presence = Presence::Walks);
-        let start = self.simulation.characters[&entity].position;
+        self.walk.character.presence = Presence::Walks;
+        let start = self.walk.character.position;
 
         // A clip that brakes still walks on after the stick is let go.
         let way = match intent.root_motion {
@@ -358,7 +489,7 @@ impl Mover<'_> {
         if direction.dot(runtime.blocked_velocity_mps) < 0.0 {
             // Turned away from a wall, it need not brake the speed that the wall already held back.
             let held_back_mps = std::mem::take(&mut runtime.blocked_velocity_mps);
-            self.set_velocity(self.simulation.characters[&entity].velocity_mps - held_back_mps);
+            self.set_velocity(self.walk.character.velocity_mps - held_back_mps);
         }
         let departure = self.choose_velocity(runtime, &intent, &footing, wants_jump);
         if departure.leaves_ground {
@@ -375,25 +506,24 @@ impl Mover<'_> {
             leaves_ground: departure.leaves_ground,
         };
         self.set_velocity(departure.velocity_mps);
-        (self.simulation).slide_character(entity, &slide, self.layers, self.delta_sec);
+        self.walk.slide_character(&slide, self.delta_sec);
         if intent.root_motion.is_none()
             && let Some(facing) = wanted_facing(input, direction, input_share, gets_up)
         {
             self.turn_toward(facing, intent.animation_turn_rad);
         }
 
-        let end = self.simulation.characters[&entity].position;
+        let end = self.walk.character.position;
         let moved_mps = end.offset_from(start).as_vec3() * (1.0 / self.delta_sec);
         let result = self.settle(&departure, moved_mps, footing.support, way);
         store_results(runtime, &result);
         // Looked at only while it does not get ahead: a look costs time.
         let gets_ahead = runtime.speed_over_ground_mps > 0.5 * input.move_speed_mps * input_share;
-        runtime.is_way_closed = runtime.is_grounded
-            && !gets_ahead
-            && (self.simulation).is_way_closed(entity, direction, self.layers);
+        runtime.is_way_closed =
+            runtime.is_grounded && !gets_ahead && self.walk.is_way_closed(direction);
         let braking_m = self.braking_m(runtime, &intent);
         runtime.wall_ahead_m = (input_share > 0.0 && runtime.is_grounded && braking_m > 0.0)
-            .then(|| (self.simulation).wall_ahead_m(entity, direction, braking_m, self.layers))
+            .then(|| self.walk.wall_ahead_m(direction, braking_m))
             .flatten();
         runtime.is_launched =
             (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
@@ -420,10 +550,10 @@ impl Mover<'_> {
 
     /// Finds the ground under the character and moves the character along with it.
     fn ride_ground(&mut self, runtime: &CharacterMovementRuntime, direction: Vec3) -> Footing {
-        let (entity, layers, delta_sec) = (self.entity, self.layers, self.delta_sec);
-        let ground = (self.simulation).find_ground(entity, runtime.is_grounded, layers);
+        let delta_sec = self.delta_sec;
+        let ground = self.walk.find_ground(runtime.is_grounded);
         let travel = (ground.as_ref()).map_or(Vector::ZERO, |ground| {
-            self.simulation.travel_of(ground, delta_sec)
+            self.walk.travel_of(ground, delta_sec)
         });
         let carrying_mps = (travel / f64::from(delta_sec)).as_vec3();
         let surface_before = runtime.is_grounded.then_some(runtime.ground_surface);
@@ -435,13 +565,13 @@ impl Mover<'_> {
         } else {
             (Vector::ZERO, Vec3::ZERO)
         };
-        let is_firm = carrier.is_some_and(|ground| !self.simulation.is_loose(ground));
+        let is_firm = carrier.is_some_and(|ground| !self.walk.is_loose(ground));
         let ground_before_mps = if runtime.is_grounded && is_firm {
             runtime.ground_velocity_mps
         } else {
             ground_mps
         };
-        (self.simulation).carry_character(entity, carrier, travel, layers);
+        self.walk.carry_character(carrier, travel);
         Footing {
             support,
             touched: touched.map(|support| support.surface),
@@ -458,7 +588,7 @@ impl Mover<'_> {
         wants_jump: bool,
     ) -> Departure {
         let ground_mps = footing.ground_mps;
-        let previous = self.simulation.characters[&self.entity].velocity_mps;
+        let previous = self.walk.character.velocity_mps;
         let horizontal = match intent.root_motion {
             Some((displacement_m, _)) if !runtime.is_launched => {
                 displacement_m * (1.0 / self.delta_sec)
@@ -512,7 +642,7 @@ impl Mover<'_> {
         support_before: Option<Support>,
         direction: Vec3,
     ) -> TickResult {
-        let (entity, layers, delta_sec) = (self.entity, self.layers, self.delta_sec);
+        let delta_sec = self.delta_sec;
         let leaves_ground = departure.leaves_ground;
         let mut velocity = departure.velocity_mps;
         // A ceiling stopped it.
@@ -521,16 +651,16 @@ impl Mover<'_> {
         }
         self.set_velocity(velocity);
         let support_before = support_before.filter(|_| !leaves_ground);
-        let ground = (self.simulation).find_ground(entity, support_before.is_some(), layers);
+        let ground = self.walk.find_ground(support_before.is_some());
         let weight_mps = self.movement.character_mass_kg * self.gravity_mps2() * delta_sec;
         let weight = vector(Vec3::Y * weight_mps);
         let pressed = ground.as_ref().filter(|_| !leaves_ground);
-        self.simulation.weigh_on(entity, pressed, weight);
+        self.walk.weigh_on(pressed, weight);
         // Also while the ground drops away faster than the character falls: it still sticks to that ground.
         let carrying_mps = pressed
             .filter(|ground| !ground.is_steep)
             .map_or(Vec3::ZERO, |ground| {
-                (self.simulation.travel_of(ground, delta_sec) / f64::from(delta_sec)).as_vec3()
+                (self.walk.travel_of(ground, delta_sec) / f64::from(delta_sec)).as_vec3()
             });
         let surface_before = support_before.map(|support| support.surface);
         TickResult {
@@ -544,9 +674,7 @@ impl Mover<'_> {
     }
 
     fn set_velocity(&mut self, velocity_mps: Vec3) {
-        if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
-            character.velocity_mps = velocity_mps;
-        }
+        self.walk.character.velocity_mps = velocity_mps;
     }
 
     fn update_jump_timers(
@@ -582,24 +710,20 @@ impl Mover<'_> {
     }
 
     fn update_crouch(&mut self, runtime: &mut CharacterMovementRuntime, wants_crouch: bool) {
-        let has_room = || self.simulation.has_room_to_stand(self.entity, self.layers);
+        let has_room = || self.walk.has_room_to_stand();
         if wants_crouch != runtime.using_crouch_shape && (wants_crouch || has_room()) {
             runtime.using_crouch_shape = wants_crouch;
-            (self.simulation).edit_character(self.entity, |character| {
-                character.is_crouching = wants_crouch;
-            });
+            self.walk.character.is_crouching = wants_crouch;
         }
     }
 
     fn rotation(&self) -> Quat {
-        self.simulation.characters[&self.entity].rotation
+        self.walk.character.rotation
     }
 
     fn turn_by(&mut self, yaw_rad: f32) {
-        if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
-            let turned = Quat::from_axis_angle(Vec3::Y, yaw_rad) * character.rotation;
-            character.rotation = turned.normalize();
-        }
+        let turned = Quat::from_axis_angle(Vec3::Y, yaw_rad) * self.rotation();
+        self.walk.character.rotation = turned.normalize();
     }
 
     fn turn_toward(&mut self, facing: Vec3, animation_turn_rad: Option<f32>) {

@@ -8,8 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use plana_ai::navigation::components::{NavigationAgent, NavigationSurface};
-use plana_ai::navigation::navigation_state::NavigationArea;
+use plana_ai::navigation::components::{
+    NavigationAgent, NavigationAgentRuntime, NavigationSurface,
+};
+use plana_ai::navigation::navigation_state::{NavigationArea, Outpost};
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::error::{Error, Result};
@@ -21,20 +23,23 @@ use plana_core::sections;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
-use plana_physics::character::CharacterMovement;
+use plana_physics::character::{
+    CharacterExternalControl, CharacterMovement, CharacterMovementRuntime, CharacterMovementState,
+};
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::{Clouds, Fog, PostProcess, PostProcessVolume, SkyAtmosphere, SkyColors};
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::NamedEnum;
 use plana_world::components::{
-    AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GlobalTransform, Mesh,
-    ParticleEffect, PointLight, PreviousGlobalTransformRuntime, RUNTIME_WRITE, RectLight,
-    ReflectionProbe, Replicated, SequencePlayer, SpotLight,
+    AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GlobalOutOfSight,
+    GlobalTransform, Mesh, ParticleEffect, PointLight, PreviousGlobalTransformRuntime,
+    RUNTIME_WRITE, RectLight, ReflectionProbe, Replicated, SequencePlayer, SpotLight,
 };
 use plana_world::entity::EntityId;
 use plana_world::links::{parse_link, visit_links};
 use plana_world::pool::Component;
+use plana_world::query::Without;
 use plana_world::world::{ParkedEntities, Resource, World};
 use plana_world::world_systems::ActiveCamera;
 use rayon::prelude::*;
@@ -94,6 +99,19 @@ struct Reach {
     out_m: f64,
 }
 
+impl Reach {
+    /// Of what can move and is so long.
+    fn of_mover(longest_m: f64) -> Self {
+        let out_m = (longest_m * PX_AT_1_M / LEAST_SEEN_PX).max(LEAST_OUT_M);
+        let in_m = out_m * IN_PER_OUT;
+        Self {
+            in_at_once_m: in_m,
+            in_m,
+            out_m,
+        }
+    }
+}
+
 /// An entity without a parent, and all that hangs under it.
 #[derive(Clone, Copy)]
 struct Thing {
@@ -126,8 +144,10 @@ enum Motion {
     Falls,
     /// The game moves it.
     Driven,
-    /// A character. Each costs too much to go on where nobody sees it, so it goes with the distance alone, unless
-    /// something links to it.
+    /// A character that finds its way: it goes on where nobody sees it, without physics.
+    FindsWay,
+    /// Any other character. Without a way it would need all of its physics to go on, so it goes with the distance alone,
+    /// unless something links to it.
     Walks,
 }
 
@@ -135,13 +155,13 @@ impl Motion {
     /// It is parked once it has rested so long far away. A lift waits longer on a floor than a box on the ground.
     fn rest_sec(self) -> f64 {
         match self {
-            Self::Still | Self::Falls | Self::Walks => 0.25,
+            Self::Still | Self::Falls | Self::FindsWay | Self::Walks => 0.25,
             Self::Driven => 30.0,
         }
     }
     /// Whether it may set out by itself, so that a play has it in the world from the first tick on.
     fn sets_out(self) -> bool {
-        self == Self::Driven
+        matches!(self, Self::Driven | Self::FindsWay)
     }
 }
 
@@ -166,20 +186,16 @@ impl Unit {
         self.motion != Motion::Still
     }
     fn reach(&self) -> Reach {
-        if !self.can_move() {
-            return STILL;
-        }
-        let longest_m = (self.bounds.max - self.bounds.min).max_element();
-        let out_m = (longest_m * PX_AT_1_M / LEAST_SEEN_PX).max(LEAST_OUT_M);
-        let in_m = out_m * IN_PER_OUT;
-        Reach {
-            in_at_once_m: in_m,
-            in_m,
-            out_m,
+        if self.can_move() {
+            Reach::of_mover((self.bounds.max - self.bounds.min).max_element())
+        } else {
+            STILL
         }
     }
-    fn begins_in_world(&self, distance_m: f64, setting_out: &NearPlaces) -> bool {
-        distance_m <= self.reach().out_m || (self.can_move() && setting_out.are_near(&self.bounds))
+    fn begins_in_world(&self, distance_m: f64, is_host: bool, pushing: &NearPlaces) -> bool {
+        distance_m <= self.reach().out_m
+            || (is_host && self.motion.sets_out())
+            || (self.can_move() && pushing.are_near(&self.bounds))
     }
     /// Its files begin to load here, and are given back past the second distance.
     fn loads_at_m(&self) -> (f64, f64) {
@@ -279,9 +295,76 @@ fn list_controlled(world: &World) -> Vec<Uuid> {
         .collect()
 }
 
+/// Those that meet the ground and things.
 fn list_characters(world: &World) -> Vec<EntityId> {
-    let characters = world.query::<(EntityId, &CharacterMovement)>();
+    let characters =
+        world.query_filtered::<(EntityId, &CharacterMovement), Without<GlobalOutOfSight>>();
     characters.iter().map(|(entity, _)| entity).collect()
+}
+
+/// Whether the character does nothing but stand or walk where the navigation sends it.
+fn only_finds_its_way(world: &World, entity: EntityId) -> bool {
+    use CharacterMovementState::{Crouching, Grounded};
+    let is_on_its_feet = |now: &CharacterMovementRuntime| {
+        let is_carried = now.ground_velocity_mps != Vec3::ZERO;
+        matches!(now.state, Grounded | Crouching) && !now.is_launched && !is_carried
+    };
+    world.has::<NavigationAgent>(entity)
+        && (world.get::<CharacterMovement>(entity)).is_some_and(|it| it.enabled)
+        && (world.get::<CharacterMovementRuntime>(entity)).is_none_or(is_on_its_feet)
+        && !world.has::<CharacterExternalControl>(entity)
+        && !world.is_steered_elsewhere(entity)
+}
+
+/// The characters that are too small to see from everywhere, which go on without physics, and those among them that are
+/// about to come back.
+#[derive(Default)]
+struct Unseen {
+    all: BTreeSet<EntityId>,
+    coming: Vec<DVec3>,
+}
+
+fn find_unseen(world: &World, viewers: &[DVec3]) -> Unseen {
+    let mut unseen = Unseen::default();
+    let walkers = world.query::<(
+        EntityId,
+        &CharacterMovement,
+        &NavigationAgent,
+        &GlobalTransform,
+    )>();
+    for (entity, movement, _, place) in &walkers {
+        let was_unseen = world.has::<GlobalOutOfSight>(entity);
+        let at = as_vector(place.position);
+        let distance_m = nearest_m(&Bounds::around(at, 0.0), viewers);
+        let height_m = 2.0 * movement.capsule(false, place.scale).half_height_m();
+        let reach = Reach::of_mover(height_m.into());
+        let is_far = if viewers.is_empty() {
+            was_unseen
+        } else if was_unseen {
+            distance_m >= reach.in_m
+        } else {
+            distance_m > reach.out_m
+        };
+        if is_far && only_finds_its_way(world, entity) {
+            unseen.all.insert(entity);
+            if distance_m < reach.in_m + LOAD_AHEAD_M {
+                unseen.coming.push(at);
+            }
+        }
+    }
+    unseen
+}
+
+fn mark_unseen(world: &mut World, viewers: &[DVec3]) {
+    let unseen = find_unseen(world, viewers).all;
+    let marked = world.query::<(EntityId, &GlobalOutOfSight)>();
+    let marked: BTreeSet<_> = marked.iter().map(|(entity, _)| entity).collect();
+    for &entity in marked.difference(&unseen) {
+        world.remove_with::<GlobalOutOfSight>(&RUNTIME_WRITE, entity);
+    }
+    for &entity in unseen.difference(&marked) {
+        world.insert_with(&RUNTIME_WRITE, entity, GlobalOutOfSight {});
+    }
 }
 fn falls(world: &World, mover: EntityId) -> bool {
     let body = world.get::<RigidBody>(mover);
@@ -299,6 +382,16 @@ fn find_heavy(world: &World) -> Vec<DVec3> {
     let bodies = world.list_movers().into_iter();
     let bodies = bodies.filter(|&mover| falls(world, mover));
     places_of(world, bodies.chain(list_characters(world)))
+}
+
+/// The same for the next tick.
+fn find_heavy_soon(world: &World, unseen: &Unseen) -> Vec<DVec3> {
+    let marked = world.query::<(EntityId, &GlobalOutOfSight)>();
+    let marked = marked.iter().map(|(entity, _)| entity);
+    let coming_back = marked.filter(|entity| !unseen.all.contains(entity));
+    let mut heavy = find_heavy(world);
+    heavy.extend(places_of(world, coming_back));
+    heavy
 }
 
 /// Whether it did in the last tick.
@@ -380,13 +473,34 @@ pub(crate) fn find_navigation_area(
         .collect();
     (!around.is_empty()).then_some(NavigationArea { around, origin })
 }
-/// Those that this machine leads.
-pub(crate) fn list_navigation_agents(world: &World) -> Vec<WorldPosition> {
+/// Those that this machine leads and that need a mesh around them. Whoever is out of sight needs one only to find a way.
+pub(crate) fn list_navigation_agents(world: &World) -> Vec<Outpost> {
     if !world.entities().is_host() {
         return Vec::new();
     }
-    let agents = world.query::<(&NavigationAgent, &GlobalTransform)>();
-    agents.iter().map(|(_, place)| place.position).collect()
+    let agents = world.query::<(
+        &NavigationAgentRuntime,
+        &GlobalTransform,
+        Option<&GlobalOutOfSight>,
+    )>();
+    let agents = agents.iter().filter(|(agent, place, out_of_sight)| {
+        out_of_sight.is_none() || agent.waits_for_mesh(place.position)
+    });
+    let agents = agents.map(|(agent, place, out_of_sight)| {
+        let is_for_a_way = out_of_sight.is_some();
+        let place = if is_for_a_way {
+            agent.middle_of_next_way(place.position)
+        } else {
+            place.position
+        };
+        Outpost {
+            place,
+            reach_m: agent.mesh_reach_m,
+            is_for_a_way,
+            last_way: agent.planned_mesh_version,
+        }
+    });
+    agents.collect()
 }
 
 /// Where something stood a tick ago says nothing once it is away, and would make all that was ever near differ from the
@@ -471,9 +585,13 @@ impl DividedLevel {
         } else {
             Vec::new()
         };
+        let is_host = world.entities().is_host();
         let mut heavy = Vec::new();
+        let mut coming = Vec::new();
         let pushing = if play_began {
-            heavy = find_heavy(world);
+            let mut unseen = find_unseen(world, &viewers);
+            heavy = find_heavy_soon(world, &unseen);
+            coming.append(&mut unseen.coming);
             find_pushing(world)
         } else {
             self.list_setting_out(world)
@@ -485,17 +603,21 @@ impl DividedLevel {
                 let is_pushed = || unit.can_move() && pushing.are_near(&unit.bounds);
                 unit.parked.is_none() || distance_m < unit.reach().in_m || is_pushed()
             } else {
-                viewers.is_empty() || unit.begins_in_world(distance_m, &pushing)
+                viewers.is_empty() || unit.begins_in_world(distance_m, is_host, &pushing)
             }
         };
-        let mut coming = Vec::new();
-        let on_ground = |unit: &&Rc<Unit>| matches!(unit.motion, Motion::Falls | Motion::Walks);
+        let on_ground = |unit: &&Rc<Unit>| {
+            use Motion::{Falls, FindsWay, Walks};
+            matches!(unit.motion, Falls | FindsWay | Walks)
+        };
         for unit in self.units.iter().filter(on_ground) {
             let Some(place) = unit.things.first().map(|thing| thing.place) else {
                 continue;
             };
             let distance_m = nearest_m(&unit.bounds, &viewers);
-            if (unit.parked.is_some() || !play_began) && is_in(unit, distance_m) {
+            let is_unseen =
+                unit.motion == Motion::FindsWay && is_host && distance_m > unit.reach().out_m;
+            if (unit.parked.is_some() || !play_began) && is_in(unit, distance_m) && !is_unseen {
                 heavy.push(place);
             } else if unit.parked.is_some()
                 && (distance_m < unit.loads_at_m().0 || soon_pushing.are_near(&unit.bounds))
@@ -526,12 +648,11 @@ impl DividedLevel {
         self.units.iter().enumerate().map(need).collect()
     }
 
-    /// Where everything is that is in the world from the first tick on because it may set out. On other machines than the
-    /// host's nothing does.
+    /// Where everything is that may push something from the first tick on. On other machines than the host's nothing does.
     fn list_setting_out(&self, world: &World) -> Vec<DVec3> {
         let is_host = world.entities().is_host();
         let units = self.units.iter();
-        let units = units.filter(|unit| is_host && unit.motion.sets_out());
+        let units = units.filter(|unit| is_host && unit.motion == Motion::Driven);
         units
             .filter_map(|unit| Some(unit.things.first()?.place))
             .collect()
@@ -548,10 +669,11 @@ impl DividedLevel {
     /// Of every unit, whether a play begins with it in the world.
     fn find_first_units(&self, world: &World) -> Vec<bool> {
         let viewers = find_viewers(world, false);
+        let is_host = world.entities().is_host();
         let setting_out = NearPlaces::new(&self.list_setting_out(world), PUSH_REACH_M);
         let is_first = |unit: &Rc<Unit>| {
             viewers.is_empty()
-                || unit.begins_in_world(nearest_m(&unit.bounds, &viewers), &setting_out)
+                || unit.begins_in_world(nearest_m(&unit.bounds, &viewers), is_host, &setting_out)
         };
         self.units.iter().map(is_first).collect()
     }
@@ -575,6 +697,8 @@ impl DividedLevel {
         let near = self.find_first_units(world);
         let can_move: Vec<_> = self.units.iter().map(|unit| unit.can_move()).collect();
         bring_in_where(self, world, &|index| near[index] && can_move[index]);
+        world.sync_transforms();
+        mark_unseen(world, &find_viewers(world, false));
         let carries = self.find_carrying_units(world);
         bring_in_where(self, world, &|index| {
             near[index] || (!can_move[index] && carries[index])
@@ -592,6 +716,7 @@ impl DividedLevel {
         let viewers = find_viewers(world, true);
         // Between two characters, or in a level without a camera, everything stays as it is.
         if !viewers.is_empty() {
+            mark_unseen(world, &viewers);
             self.follow_moving(world, &viewers, game_sec, &mut change);
             self.follow_still(world, &viewers, &mut change);
             if let Some(physics) = world.resource_mut::<PhysicsWorld>() {
@@ -647,6 +772,9 @@ impl DividedLevel {
             let since_sec = rests.then(|| unit.rests_since_sec.unwrap_or(game_sec));
             let has_rested =
                 since_sec.is_some_and(|since| game_sec - since >= unit.motion.rest_sec());
+            if unit.motion == Motion::FindsWay && only_finds_its_way(world, thing.root) {
+                continue;
+            }
             let goes_by_distance = !is_host || unit.motion == Motion::Walks;
             if has_rested || (is_far && goes_by_distance) {
                 resting.push(index);
@@ -1095,6 +1223,13 @@ impl Divider {
         let mut walking = FxHashSet::default();
         self.mark::<CharacterMovement>(world, &mut walking);
         motions.extend(walking.into_iter().map(|root| (root, Motion::Walks)));
+        let mut finding = FxHashSet::default();
+        self.mark::<NavigationAgent>(world, &mut finding);
+        for root in finding {
+            motions
+                .entry(root)
+                .and_modify(|motion| *motion = Motion::FindsWay);
+        }
         motions
     }
 

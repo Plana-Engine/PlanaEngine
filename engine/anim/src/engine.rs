@@ -13,7 +13,7 @@ use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
 use plana_world::components::{
-    AnimationKey, BoneSocket, ChildOf, GlobalTransform, GlobalVisibility,
+    AnimationKey, BoneSocket, ChildOf, GlobalOutOfSight, GlobalTransform, GlobalVisibility,
 };
 use plana_world::components::{Projection, ProjectionKind, Transform};
 use plana_world::entity::{EntityId, EntityRef};
@@ -171,6 +171,7 @@ pub struct Surroundings<'w> {
     meshes: Query<'w, &'static SkinnedMesh>,
     leaders: Query<'w, (EntityId, &'static LeaderPose)>,
     sockets: Query<'w, (&'static BoneSocket, &'static ChildOf)>,
+    out_of_sight: Query<'w, &'static GlobalOutOfSight>,
     visibility: Query<'w, &'static GlobalVisibility>,
     camera: Option<Res<'w, ActiveCamera>>,
     cameras: Query<'w, (&'static GlobalTransform, Option<&'static Projection>)>,
@@ -559,7 +560,9 @@ impl<'a> Character<'a> {
         required: &RequiredPoses,
         assets: &AssetManager,
     ) {
-        self.hosts_socket = required.socket_hosts.contains(&self.entity);
+        // What it carries feeds the game only where somebody is near.
+        self.hosts_socket = required.socket_hosts.contains(&self.entity)
+            && !around.out_of_sight.contains(self.entity);
         self.needs_pose = self.hosts_socket
             || required.leaders.contains(&self.entity)
             || around.is_shown(self.entity);
