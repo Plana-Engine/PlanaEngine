@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use log::warn;
@@ -11,7 +11,7 @@ use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::sections;
 use plana_core::string_id::StringId;
-use plana_core::workers::WorkerPool;
+use plana_core::workers;
 use plana_world::Resource;
 use plana_world::changes::{Changing, EntityBlock, SeenChanges};
 use plana_world::entity::EntityId;
@@ -50,21 +50,10 @@ pub struct BodyBounds {
 
 /// Rapier hands work to every thread of a pool and waits for the last one, so that a single thread that the machine runs
 /// late holds up the whole step. Few threads are seldom late. How many there are never changes the result.
-static STEPPERS: LazyLock<Mutex<WorkerPool>> = LazyLock::new(|| {
-    let threads = (rayon::current_num_threads() / 4).clamp(2, 8);
-    Mutex::new(WorkerPool::for_frames("physics", threads))
-});
-
-/// A step blocks a thread while it waits for work that it left to the pool: two worlds at once would wait forever, so the
-/// second one is stepped in the common pool.
 fn step(rapier: &mut RapierWorld, contacts: &ContactCollector) {
-    const SOLVER: &str = "physics.step.solver";
-    match STEPPERS.try_lock() {
-        Ok(steppers) => steppers.run(SOLVER, "physics.step_world", || {
-            rapier.step_with_events(&(), contacts);
-        }),
-        Err(_) => sections::time(SOLVER, || rapier.step_with_events(&(), contacts)),
-    }
+    workers::run_barrier("physics.step.solver", "physics.step_world", || {
+        rapier.step_with_events(&(), contacts);
+    });
 }
 
 /// What every body follows besides its own components.

@@ -4,12 +4,11 @@
 use std::cell::{Ref, RefCell};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use log::{error, warn};
-use plana_core::background;
 use plana_core::bail;
+use plana_core::blocking::{self, Task};
 use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::files::Files;
 use plana_core::hash::{hash_bytes64, hash_string64, mix_bits};
@@ -170,7 +169,7 @@ impl Comparison {
     pub fn start(unit: usize, parked: Arc<ParkedEntities>, file: Arc<UnitFile>) -> Self {
         let result = Arc::new(OnceLock::new());
         let (found, now) = (result.clone(), parked.clone());
-        background::spawn("level.compare", move || {
+        blocking::spawn("level.compare", move || {
             let compared = file.read().map(|before| {
                 let forms = &file.values.forms;
                 let changed = forms.find_changed(&now, &before);
@@ -293,7 +292,7 @@ impl LevelDraft {
 /// A level that is written while the game runs on.
 pub(crate) struct LevelWriting {
     is_cancelled: Arc<AtomicBool>,
-    done: Receiver<bool>,
+    done: Option<Task<bool>>,
     /// What the units were when it began.
     pub units: Vec<Arc<ParkedEntities>>,
     pub stamp: LevelStamp,
@@ -303,9 +302,8 @@ impl LevelWriting {
     pub fn start(draft: LevelDraft, files: Arc<FileSystem>, folder: String) -> Self {
         let is_cancelled = Arc::new(AtomicBool::new(false));
         let (units, stamp) = (draft.units.clone(), draft.stamp.clone());
-        let (tell, done) = channel();
         let cancelled = is_cancelled.clone();
-        background::spawn("level.write", move || {
+        let done = Task::start("level.write", move || {
             let write =
                 |name: &str, bytes: &[u8]| files.write_bytes(&format!("{folder}{name}"), bytes);
             let written = draft.write(&cancelled, &write);
@@ -323,26 +321,26 @@ impl LevelWriting {
                     error.message
                 );
             }
-            let _ = tell.send(matches!(written, Ok(Some(_))));
+            matches!(written, Ok(Some(_)))
         });
         Self {
             is_cancelled,
-            done,
+            done: Some(done),
             units,
             stamp,
         }
     }
     /// Whether it was written, once that is known.
-    pub fn take_result(&self) -> Option<bool> {
-        self.done.try_recv().ok()
+    pub fn take_result(&mut self) -> Option<bool> {
+        self.done
+            .take_if(|task| task.is_finished())
+            .map(Task::finish)
     }
 }
 
 impl Drop for LevelWriting {
     fn drop(&mut self) {
         self.is_cancelled.store(true, Ordering::Relaxed);
-        // Nothing writes into the folder of a game that is closed.
-        let _ = self.done.recv();
     }
 }
 

@@ -10,7 +10,6 @@ use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, Targ
 
 use super::culling::Culling;
 use super::{GroupsOfPass, SharedGroups, color_attachment};
-use crate::background::finish;
 use crate::draw_lists::{DrawList, Moment, SurfaceKind};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
@@ -23,6 +22,7 @@ use crate::surface_pipelines::{
     DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, MadeCode, NORMAL_ROUGHNESS_FORMAT, REACTIVE_FORMAT,
     SidedPipelines, SurfaceCode, SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
 };
+use plana_core::blocking;
 
 /// Defined for the surface code that shows single values instead of light.
 pub const DEBUG_VIEWS: &str = "DEBUG_VIEWS";
@@ -125,20 +125,20 @@ impl Surfaces {
             fragment: None,
             ..SurfaceUse::Depth.recipe(&"PbrLit".into())
         };
-        // The surface shaders take a driver longest, so nothing goes before them.
-        std::thread::scope(|scope| {
-            let shaders = scope.spawn(|| SurfaceShaders::new(gpu, None, surface_code));
-            Ok(Self {
-                debug_views: None,
-                solid_depth: SidedPipelines::new(gpu, &solid_depth)?,
-                sky: gpu.render_pipeline(&RenderRecipe {
-                    vertex: ShaderEntry::new("Fullscreen", "FarVertexMain"),
-                    targets: &LIT_TARGETS,
-                    depth: Some(depth_state(false)),
-                    ..RenderRecipe::fullscreen("Skybox", "FragmentMain")
-                })?,
-                shaders: finish(shaders)?,
-            })
+        let (shaders, solid_depth) = blocking::join(
+            || SurfaceShaders::new(gpu, None, surface_code),
+            || SidedPipelines::new(gpu, &solid_depth),
+        );
+        Ok(Self {
+            debug_views: None,
+            solid_depth: solid_depth?,
+            sky: gpu.render_pipeline(&RenderRecipe {
+                vertex: ShaderEntry::new("Fullscreen", "FarVertexMain"),
+                targets: &LIT_TARGETS,
+                depth: Some(depth_state(false)),
+                ..RenderRecipe::fullscreen("Skybox", "FragmentMain")
+            })?,
+            shaders: shaders?,
         })
     }
 

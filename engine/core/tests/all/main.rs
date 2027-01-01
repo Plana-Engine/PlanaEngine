@@ -16,6 +16,7 @@ mod reflection;
 mod scene_files;
 mod schema_upgrade;
 mod small_values;
+mod tasks;
 mod ui_control;
 mod ui_draw;
 

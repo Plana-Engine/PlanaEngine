@@ -135,3 +135,49 @@ fn a_program_for_tests_alone_leaves_out_no_unit_test() {
     assert!(!leaves_out_unit_tests(helper));
     assert!(!leaves_out_unit_tests("[package]\n\n[lib]\nname = \"a\"\n"));
 }
+
+#[test]
+fn engine_jobs_share_the_core_pools() {
+    let mut problems = Vec::new();
+    for folder in files::folders_in("engine") {
+        for path in files::list(&format!("engine/{folder}/src"), &[".rs"]) {
+            let source = files::read(&path);
+            let infrastructure = matches!(
+                path.as_str(),
+                "engine/platform/src/process.rs"
+                    | "engine/platform/src/crash_calls.rs"
+                    | "engine/runtime/src/runtime/graphics/render_thread.rs"
+            );
+            let workers = path == "engine/core/src/workers.rs";
+            let task = path == "engine/core/src/blocking.rs";
+            let mut lines = source.lines().enumerate().peekable();
+            while let Some((index, line)) = lines.next() {
+                let line = line.trim();
+                if line == "#[cfg(test)]"
+                    && lines
+                        .peek()
+                        .is_some_and(|(_, next)| next.starts_with("mod tests {"))
+                {
+                    break;
+                }
+                if line.starts_with("//") {
+                    continue;
+                }
+                let pool = line.contains("ThreadPoolBuilder") || line.contains("rayon::spawn");
+                let thread = ["thread::spawn", "thread::scope", "thread::Builder"]
+                    .iter()
+                    .any(|call| line.contains(call));
+                if (pool && !workers)
+                    || (thread && !infrastructure)
+                    || (line.contains(".recv()") && !infrastructure && !task && !workers)
+                {
+                    problems.push(format!("{path}:{}: {line}", index + 1));
+                }
+            }
+        }
+    }
+    files::assert_no_problems(
+        "Use rayon for scoped frame work, background::Prepared for later reads and blocking::Task for driver or file jobs:",
+        &problems,
+    );
+}

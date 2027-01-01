@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use plana_core::background;
+use plana_core::blocking;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
@@ -287,7 +287,7 @@ impl AssetManager {
             table.find_or_add(key, &cooked_path, &self.files, &self.counts)
         };
         if let Some(slot) = new {
-            background::spawn("asset.load", move || slot.load());
+            blocking::spawn("asset.load", move || slot.load());
         }
         lease
     }

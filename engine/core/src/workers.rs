@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, Once, PoisonError};
 use std::time::Duration;
 
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -15,7 +15,7 @@ use crate::thread_clock::{ThreadClock, ThreadMoment};
 const WAKE_AGAIN_AFTER: Duration = Duration::from_millis(1);
 
 /// Threads of their own for one kind of work, which live as long as the program.
-pub struct WorkerPool {
+pub(crate) struct WorkerPool {
     threads: ThreadPool,
     waiting: Arc<AtomicUsize>,
 }
@@ -61,7 +61,38 @@ fn add_this_thread(pool: &'static str) {
     });
 }
 
+/// A solver that blocks workers at a barrier must have the whole pool to itself.
+/// A second world must never join the first world's barrier.
+pub fn run_barrier(wait: &'static str, name: &'static str, work: impl FnOnce() + Send) {
+    static GROUP: LazyLock<Mutex<WorkerPool>> = LazyLock::new(|| {
+        let threads = (parallelism() / 4).clamp(2, 8);
+        Mutex::new(WorkerPool::for_frames("physics", threads))
+    });
+    match GROUP.try_lock() {
+        Ok(pool) => pool.run(wait, name, work),
+        Err(_) => sections::time(wait, work),
+    }
+}
+
+// The first caller may itself be in a smaller, private pool.
+pub(crate) fn parallelism() -> usize {
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    std::env::var("RAYON_NUM_THREADS")
+        .ok()
+        .and_then(|count| count.parse::<usize>().ok())
+        .filter(|&count| count > 0)
+        .map_or(available, |count| count.min(available))
+}
+
 impl WorkerPool {
+    pub(crate) fn install<T: Send>(&self, work: impl FnOnce() -> T + Send) -> T {
+        self.threads.install(work)
+    }
+
+    pub(crate) fn is_current(&self) -> bool {
+        self.threads.current_thread_index().is_some()
+    }
+
     /// For work that no frame waits for.
     pub fn new(name: &'static str, threads: usize) -> Self {
         Self::start(name, threads, || ())

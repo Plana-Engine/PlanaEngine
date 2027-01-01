@@ -112,3 +112,22 @@ fn a_copy_finds_the_same_ways_long_after_the_mesh_it_was_made_of_is_gone() {
     played.reset();
     assert_eq!(way(&saved), before);
 }
+
+#[test]
+fn a_rebuild_can_finish_inside_the_only_worker() {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap();
+    let (done, ready) = std::sync::mpsc::channel();
+    pool.spawn(move || {
+        let mut state = NavigationState::default();
+        state.begin_rebuild(ORIGIN, || boxes(&[ISLAND]));
+        state.finish_rebuild();
+        let _ = done.send(state.mesh().is_some());
+    });
+    assert_eq!(
+        ready.recv_timeout(std::time::Duration::from_secs(10)),
+        Ok(true)
+    );
+}

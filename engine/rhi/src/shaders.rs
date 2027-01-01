@@ -1,10 +1,9 @@
 //! Builds Slang modules to SPIR-V with the `slangc` program and keeps the results on disk by the contents of every
 //! file that went into them.
 
-use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -103,28 +102,13 @@ impl ShaderSource {
     pub fn build_all(&self, is_cancelled: &AtomicBool) {
         if let Self::Compiler(compiler) = self {
             let shaders = compiler.list_shaders().unwrap_or_default();
-            for_each_side_by_side(&shaders, |shader| {
+            plana_core::blocking::for_each(&shaders, |shader| {
                 if !is_cancelled.load(Ordering::Relaxed) {
                     let _ = compiler.build(shader);
                 }
             });
         }
     }
-}
-
-/// The threads mostly wait for the compiler, so they are not those that the frames calculate with.
-fn for_each_side_by_side<T: Sync>(items: &[T], work: impl Fn(&T) + Sync) {
-    let next = AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map_or(4, NonZero::get);
-    std::thread::scope(|scope| {
-        for _ in 0..threads.min(items.len()) {
-            scope.spawn(|| {
-                while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    work(item);
-                }
-            });
-        }
-    });
 }
 
 fn name_of_code(title: &str) -> String {
@@ -202,7 +186,7 @@ impl ShaderCompiler {
             )
         })?;
         let problems = Mutex::new(Vec::new());
-        for_each_side_by_side(shaders, |shader| {
+        plana_core::blocking::for_each(shaders, |shader| {
             if let Err(error) = self.cook_one(shader, folder) {
                 let mut problems = problems.lock().unwrap_or_else(PoisonError::into_inner);
                 problems.push(error.message);

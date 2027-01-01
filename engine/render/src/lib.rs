@@ -2,7 +2,6 @@
 
 mod arena;
 mod assets;
-mod background;
 pub mod camera;
 mod cloth_folds;
 mod clouds;

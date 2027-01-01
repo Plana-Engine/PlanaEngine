@@ -89,7 +89,9 @@ Hold every change against these; cite rules by slug.
 - Screens: rules and what is remembered are systems and resources; what a screen shows is a `#[derive(ViewModel)]` made by a function that only reads; what the player asks for is a `#[derive(UiActions)]` enum.
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
   `plana_core::logging::capture` gives a test the lines.
-- Threads: `rayon`; work that no frame waits for goes through `plana_core::background::spawn`, not `rayon::spawn`.
+- Threads: use `rayon` for work joined within the frame.
+  Use `plana_core::background::Prepared` for a result needed later, `background::spawn` for detached work and `plana_core::blocking` for driver, compiler and blocking file jobs.
+  Only `plana_core` sizes worker pools (ARCHITECTURE 3.1).
 
 ## 5. Rules for Every Module
 

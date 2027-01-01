@@ -8,7 +8,6 @@ use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_rhi::{Gpu, RayTracing, StorageBuffer};
 
-use crate::background::{Background, finish};
 use crate::gpu_types::GpuPlantLean;
 use crate::passes::culling::Culling;
 use crate::passes::debug_lines::DebugLines;
@@ -42,6 +41,7 @@ use crate::passes::water_ripples::WaterRipples;
 use crate::post_process::PostProcess;
 use crate::surface_pipelines::{MadeCode, SurfaceCode, make_code};
 use crate::toon::ToonImages;
+use plana_core::blocking::{self, Task};
 
 /// The passes that trace rays, on graphics cards that can.
 pub struct RayPasses {
@@ -97,61 +97,46 @@ impl WorldPasses {
     /// Side by side, as the drivers of graphics cards take most of the time to compile.
     fn new(gpu: &Gpu, surface_code: Vec<SurfaceCode>) -> Result<Self> {
         let traces_rays = gpu.ray_tracing == RayTracing::Supported;
-        std::thread::scope(|scope| {
-            let sky_light = scope.spawn(move || SkyLight::new(gpu));
-            let culling = scope.spawn(move || Culling::new(gpu));
-            let occlusion_culling = scope.spawn(move || OcclusionCulling::new(gpu));
-            let sun_shadows = scope.spawn(move || SunShadows::new(gpu));
-            let local_shadows = scope.spawn(move || LocalShadows::new(gpu));
-            let surfaces = scope.spawn(move || Surfaces::new(gpu, surface_code));
-            let toon = scope.spawn(move || Toon::new(gpu));
-            let rays = scope.spawn(move || traces_rays.then(|| RayPasses::new(gpu)).transpose());
-            let occlusion = scope.spawn(move || ScreenOcclusion::new(gpu));
-            let reflections = scope.spawn(move || ScreenReflections::new(gpu));
-            let reflection_probes = scope.spawn(move || ReflectionProbes::new(gpu));
-            let sea = scope.spawn(move || Sea::new(gpu));
-            let ground_marks = scope.spawn(move || GroundMarks::new(gpu));
-            let snow_mesh = scope.spawn(move || SnowMesh::new(gpu));
-            let water_ripples = scope.spawn(move || WaterRipples::new(gpu));
-            let fog = scope.spawn(move || Fog::new(gpu));
-            let particles = scope.spawn(move || Particles::new(gpu));
-            let particle_refraction = scope.spawn(move || ParticleRefraction::new(gpu));
-            let light_glows = scope.spawn(move || LightGlows::new(gpu));
-            let post_process = scope.spawn(move || PostProcess::new(gpu));
-            let selection_outline = scope.spawn(move || SelectionOutline::new(gpu));
-            let debug_lines = scope.spawn(move || DebugLines::new(gpu));
-            let deform = scope.spawn(move || Deform::new(gpu));
-            let mix_cloth_folds = scope.spawn(move || MixClothFolds::new(gpu));
-            Ok(Self {
-                sky_light: finish(sky_light)?,
-                culling: finish(culling)?,
-                occlusion_culling: finish(occlusion_culling)?,
-                sun_shadows: finish(sun_shadows)?,
-                local_shadows: finish(local_shadows)?,
-                surfaces: finish(surfaces)?,
-                toon: finish(toon)?,
-                rays: finish(rays)?,
-                occlusion: finish(occlusion)?,
-                reflections: finish(reflections)?,
-                reflection_probes: finish(reflection_probes)?,
-                sea: finish(sea)?,
-                ground_marks: finish(ground_marks)?,
-                plant_leans: StorageBuffer::new(gpu, "plant leans"),
-                snow_mesh: finish(snow_mesh)?,
-                water_ripples: finish(water_ripples)?,
-                fog: finish(fog)?,
-                particles: finish(particles)?,
-                particle_refraction: finish(particle_refraction)?,
-                light_glows: finish(light_glows)?,
-                post_process: finish(post_process)?,
-                selection_outline: finish(selection_outline)?,
-                debug_lines: finish(debug_lines)?,
-                deform: finish(deform)?,
-                sky_cover: SkyCover::default(),
-                mix_cloth_folds: finish(mix_cloth_folds)?,
-                toon_images: ToonImages::new(gpu),
-            })
-        })
+        macro_rules! passes {
+            ($($field:ident: $build:expr,)+) => {{
+                $(let mut $field = None;)+
+                blocking::scope(|scope| {
+                    $(scope.spawn(|_| $field = Some($build));)+
+                });
+                Ok(Self {
+                    $($field: $field.expect("scope finished")?,)+
+                    plant_leans: StorageBuffer::new(gpu, "plant leans"),
+                    sky_cover: SkyCover::default(),
+                    toon_images: ToonImages::new(gpu),
+                })
+            }};
+        }
+        passes! {
+            sky_light: SkyLight::new(gpu),
+            culling: Culling::new(gpu),
+            occlusion_culling: OcclusionCulling::new(gpu),
+            sun_shadows: SunShadows::new(gpu),
+            local_shadows: LocalShadows::new(gpu),
+            surfaces: Surfaces::new(gpu, surface_code),
+            toon: Toon::new(gpu),
+            rays: traces_rays.then(|| RayPasses::new(gpu)).transpose(),
+            occlusion: ScreenOcclusion::new(gpu),
+            reflections: ScreenReflections::new(gpu),
+            reflection_probes: ReflectionProbes::new(gpu),
+            sea: Sea::new(gpu),
+            ground_marks: GroundMarks::new(gpu),
+            snow_mesh: SnowMesh::new(gpu),
+            water_ripples: WaterRipples::new(gpu),
+            fog: Fog::new(gpu),
+            particles: Particles::new(gpu),
+            particle_refraction: ParticleRefraction::new(gpu),
+            light_glows: LightGlows::new(gpu),
+            post_process: PostProcess::new(gpu),
+            selection_outline: SelectionOutline::new(gpu),
+            debug_lines: DebugLines::new(gpu),
+            deform: Deform::new(gpu),
+            mix_cloth_folds: MixClothFolds::new(gpu),
+        }
     }
 }
 
@@ -174,9 +159,9 @@ type MadePasses = Result<(ScreenPasses, WorldPasses)>;
 
 /// What is made in the background.
 enum Making {
-    All(Background<MadePasses>),
+    All(Task<MadePasses>),
     /// Of the surface code that changed. The passes and what they have gathered stay.
-    SurfaceCode(Background<Result<Vec<MadeCode>>>),
+    SurfaceCode(Task<Result<Vec<MadeCode>>>),
 }
 
 impl Making {
@@ -203,7 +188,7 @@ pub struct PassSet {
 
 fn make_all_passes(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Making {
     let gpu = Arc::clone(gpu);
-    Making::All(Background::start("render passes", move || {
+    Making::All(Task::start("render.passes", move || {
         let written = surface_code.iter().map(|code| code.write(&gpu, None));
         gpu.prepare_shaders(&written.flatten().collect::<Vec<_>>());
         let made = (
@@ -217,7 +202,7 @@ fn make_all_passes(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Making {
 
 fn make_surface_code(gpu: &Arc<Gpu>, changed: Vec<SurfaceCode>) -> Making {
     let gpu = Arc::clone(gpu);
-    Making::SurfaceCode(Background::start("surface shaders", move || {
+    Making::SurfaceCode(Task::start("render.surface_shaders", move || {
         make_code(&gpu, changed, None)
             .into_iter()
             .map(|(path, made)| Ok((path, made?)))
