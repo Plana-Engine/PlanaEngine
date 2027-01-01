@@ -51,6 +51,8 @@ pub(super) struct LoadingScene {
     /// Of what comes and goes.
     pub(super) units: UnitAssets,
     unit_entities: FxHashSet<EntityId>,
+    /// The scene and the tick after which all that the next tick needs was there.
+    pub(super) level_ready_at: Option<(u64, u64)>,
     stage: SceneStage,
     /// The assets of the world as it is now are not listed yet.
     world_changed: bool,
@@ -66,6 +68,7 @@ impl LoadingScene {
             assets: SceneAssets::new(files, assets),
             units: UnitAssets::default(),
             unit_entities: FxHashSet::default(),
+            level_ready_at: None,
             stage: SceneStage::default(),
             world_changed: true,
             began: Instant::now(),
@@ -92,6 +95,7 @@ impl LoadingScene {
         self.assets.clear();
         self.units.clear();
         self.unit_entities.clear();
+        self.level_ready_at = None;
         self.stage = SceneStage::AwaitsFirstTick;
         self.world_changed = true;
         self.began = Instant::now();

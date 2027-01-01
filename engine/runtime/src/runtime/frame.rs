@@ -315,7 +315,8 @@ impl Runtime {
             self.stats.last_frame_ticks += 1;
             self.times.note_tick(start);
             game_sec += last_tick_sec;
-            if self.holds_ticks(span) {
+            // After the last one the next frame asks, which mostly has no tick of its own.
+            if tick + 1 < tick_count && self.holds_ticks(span) {
                 break;
             }
         }
