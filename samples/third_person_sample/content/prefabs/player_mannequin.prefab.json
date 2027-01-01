@@ -10,7 +10,7 @@
         "FallRespawn": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
           "transition_half_life_sec": 0.1

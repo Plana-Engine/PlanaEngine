@@ -170,7 +170,12 @@ fn a_running_jump_leaves_from_the_foot_on_the_ground() {
         let mut mannequin = Mannequin::new();
         mannequin.steps(60 + more_ticks, RUN_MPS);
         mannequin.take_posture(Posture::Jumping);
-        chosen[mannequin.step(RUN_MPS).state_moving_clip.unwrap()] = true;
+        let index = mannequin.step(RUN_MPS).state_moving_clip.unwrap();
+        let graph = mannequin.stage.graph(BLEND_SPACE_GRAPH);
+        let jump = &graph.states[&StringId::new("Jumping")];
+        let takeoff = &jump.moving_clips[index];
+        assert!(!takeoff.only_falls);
+        chosen[usize::from(takeoff.clip_path.as_str().ends_with("Mirror"))] = true;
     }
     assert_eq!(chosen, [true; 2]);
 
