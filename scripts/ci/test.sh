@@ -2,7 +2,8 @@
 # CI only: runs one part of the tests, so that CI can run the parts side by side. `rest` is what no other part has, and
 # `engine` is all but `games` and `tools`, so a new crate is in both.
 #   test.sh [--build] [--coverage <lcov file>] <part>
-#   In the merge queue: renderer|light|looks|levels|effects|runtime|programs|rest on Linux, games|tools|engine on Windows.
+#   In the merge queue: renderer|light|looks|levels|effects|runtime|drawn|programs|rest on Linux,
+#   games|tools|engine on Windows.
 # With --build it only builds them.
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
 # out then.
@@ -19,6 +20,8 @@ LOOKS=(plana_playtest showcase)
 LEVELS=(levels::)
 EFFECTS=(levels::effects::)
 RUNTIME=(plana_runtime plana_agent)
+# `drawn` has these tests of them, and `runtime` the others.
+DRAWN=(drawn_assets:: graphics:: particles:: sea:: ui_pictures::)
 SAMPLES=(first_person_sample template_3d third_person_sample)
 PROGRAMS=(plana plana_editor "${SAMPLES[@]}")
 # The crates that need the runtime or the engine library, which take long to build. The tests of the Editor need the
@@ -62,7 +65,14 @@ case "$part" in
         packages=("${LOOKS[@]/#/--package=}")
         names=("${EFFECTS[@]}")
         ;;
-    runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
+    runtime)
+        packages=("${RUNTIME[@]/#/--package=}")
+        names=("${DRAWN[@]/#/--skip=}")
+        ;;
+    drawn)
+        packages=("${RUNTIME[@]/#/--package=}")
+        names=("${DRAWN[@]}")
+        ;;
     programs) packages=("${PROGRAMS[@]/#/--package=}") ;;
     games) packages=("${GAMES[@]/#/--package=}") ;;
     tools) packages=("${TOOLS[@]/#/--package=}") ;;
