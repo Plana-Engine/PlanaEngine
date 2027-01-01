@@ -690,6 +690,31 @@ impl NavigationMesh {
         find_nearest_within(query, point, reach)
     }
 
+    /// The nearest place that can be reached from the polygon.
+    fn find_nearest_joined_to(
+        &self,
+        query: &NavMeshQuery,
+        from: PolyRef,
+        point: Vec3,
+        reach: Vec3,
+    ) -> Option<OnMesh> {
+        let at = point.to_array();
+        let mut nearest = None;
+        let mut nearest_m = f32::INFINITY;
+        let filter = DefaultFilter::default();
+        let found = query.query_polygons_with(&at, &reach.to_array(), &filter, &mut |_, _, it| {
+            if self.islands().are_joined(&self.mesh, from, it)
+                && let Ok((place, _)) = query.closest_point_on_poly(it, &at)
+                && Vec3::from_array(place).distance(point) < nearest_m
+            {
+                nearest_m = Vec3::from_array(place).distance(point);
+                nearest = Some((it, place));
+            }
+        });
+        found.ok()?;
+        nearest
+    }
+
     /// The corners of the shortest way, both ends included; empty when no way leads there.
     pub fn find_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
         self.find_way(from, to, Heights::AtCorners)
@@ -722,8 +747,23 @@ impl NavigationMesh {
             let end = on_line.find_map(|at| {
                 let tile = self.parts.tiles.get(&self.tile_at(at))?;
                 tile.baked.as_ref()?;
-                find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))
-            })?;
+                let end = find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))?;
+                Some((at, end))
+            });
+            let (at, mut end) = end?;
+            // A search for a way that does not exist would look at all that can be reached.
+            if self.most_nodes() > FEW_NODES
+                && !self.islands().are_joined(&self.mesh, start.0, end.0)
+            {
+                let farthest_m = offset.x.hypot(offset.z) + size;
+                let wider = |reach_m: &f32| Some(reach_m * 2.0);
+                let mut reaches = std::iter::successors(Some(size), wider)
+                    .take_while(|reach_m| *reach_m < 2.0 * farthest_m);
+                end = reaches.find_map(|reach_m| {
+                    let reach = Vec3::new(reach_m, ANY_HEIGHT_M, reach_m);
+                    self.find_nearest_joined_to(&query, start.0, at, reach)
+                })?;
+            }
             self.connect(
                 query,
                 start,
