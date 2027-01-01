@@ -597,30 +597,11 @@ impl<'w> Physics<'w> {
     /// The triangles of every body that stands still and blocks.
     /// Without an `origin` it is near their middle.
     pub fn collect_standing_shapes(&self, origin: Option<WorldPosition>) -> StandingShapes {
-        let colliders = (self.physics.standing_colliders())
-            .filter(|collider| self.entities.is_alive(Tag::of(collider).entity));
-        let mut middle: Option<(Vector, Vector)> = None;
-        let mut shapes = Vec::new();
-        for collider in colliders {
-            let at = collider.compute_aabb().center();
-            let (low, high) = middle.unwrap_or((at, at));
-            middle = Some((low.min(at), high.max(at)));
-            let shape = (collider.shared_shape().clone(), *collider.position());
-            shapes.push((self.entities.expect_uuid(Tag::of(collider).entity), shape));
-        }
-        shapes.sort_by_key(|(entity, _)| *entity);
-        let of_shapes = || {
-            let (low, high) = middle?;
-            let grid = NAVIGATION_ORIGIN_GRID_M;
-            Some(position_of(((low + high) * 0.5 / grid).round() * grid))
-        };
-        StandingShapes {
-            origin: origin.or_else(of_shapes).unwrap_or_default(),
-            shapes,
-            far: StandingFar::default(),
-        }
+        let mut standing = self.collect_unsorted(origin);
+        standing.shapes.sort_by_key(|(entity, _)| *entity);
+        standing
     }
-    /// With what is out of the world so near to these places, once `with_far` made it.
+    /// With what is out of the world so near to these places. Only `with_far` makes that and puts all in their order.
     pub fn collect_standing_shapes_around(
         &self,
         origin: Option<WorldPosition>,
@@ -632,7 +613,29 @@ impl<'w> Physics<'w> {
             .collect();
         StandingShapes {
             far: self.physics.standing_far(&places),
-            ..self.collect_standing_shapes(origin)
+            ..self.collect_unsorted(origin)
+        }
+    }
+    fn collect_unsorted(&self, origin: Option<WorldPosition>) -> StandingShapes {
+        let colliders = self.physics.standing_colliders();
+        let shapes = colliders.filter_map(|collider| {
+            let entity = Tag::of(collider).entity;
+            let shape = (collider.shared_shape().clone(), *collider.position());
+            (self.entities.is_alive(entity)).then(|| (self.entities.expect_uuid(entity), shape))
+        });
+        let shapes: Vec<_> = shapes.collect();
+        let middle = || {
+            let places = shapes.iter();
+            let places = places.map(|(_, (shape, place))| shape.compute_aabb(place).center());
+            let ends = places.map(|at| (at, at));
+            let (low, high) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
+            let grid = NAVIGATION_ORIGIN_GRID_M;
+            Some(position_of(((low + high) * 0.5 / grid).round() * grid))
+        };
+        StandingShapes {
+            origin: origin.or_else(middle).unwrap_or_default(),
+            shapes,
+            far: StandingFar::default(),
         }
     }
 }

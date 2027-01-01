@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use log::{info, warn};
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -36,7 +37,10 @@ impl Runtime {
         };
         recording.keyframes.dropped.pop();
         let time_sec = recording.time_sec;
-        if !recording.keyframes.is_due(time_sec) {
+        // Both in one tick would make a frame late.
+        let navigation = self.world.resource::<NavigationState>();
+        let waits = navigation.is_some_and(NavigationState::began_rebuild_in_this_tick);
+        if waits || !recording.keyframes.is_due(time_sec) {
             return;
         }
         let (recorded_ticks, replayed_changes) = (

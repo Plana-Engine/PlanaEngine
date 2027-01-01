@@ -304,6 +304,11 @@ impl NavigationState {
         std::mem::take(&mut self.is_rebuild_asked) || has_moved
     }
 
+    /// Whether a rebuild around the players and agents began in this tick, which takes a good part of a frame.
+    pub fn began_rebuild_in_this_tick(&self) -> bool {
+        self.rebuild.is_some() && self.delay_sec >= AREA_DELAY_SEC
+    }
+
     fn extent(&self, origin: WorldPosition) -> Extent {
         let area = self.area.as_ref();
         area.map_or(Extent::Everywhere, |area| area.on_mesh(origin))
