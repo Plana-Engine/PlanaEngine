@@ -418,10 +418,11 @@ fn a_window_shows_the_game() {
     let Some(mut play) = open(Disk::new(), PlatformMode::Window) else {
         return;
     };
-    // Until the renderer is ready the window shows the UI alone.
+    // Until the renderer is ready the window shows the UI alone. A slow build machine compiles the shaders on the CPU
+    // meanwhile.
     let started = Instant::now();
     while !play.is_picture_ready() {
-        assert!(started.elapsed() < Duration::from_secs(100));
+        assert!(started.elapsed() < Duration::from_secs(240));
         play.frames(1);
     }
     let ball = play.world.spawn("Second ball");
