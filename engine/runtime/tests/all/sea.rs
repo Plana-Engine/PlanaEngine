@@ -103,7 +103,12 @@ fn look_at_waves(has_beach: bool) -> Option<Vec<(f64, u32)>> {
         ..Material::default()
     };
     let _in_use = play.assets().add_made(WATER, material);
-    let exact_colors = json_object! { "anti_aliasing": "None", "auto_exposure_enabled": false };
+    // No color here comes from light, and the light probes of every frame take most of the time on the CPU.
+    let exact_colors = json_object! {
+        "anti_aliasing": "None",
+        "auto_exposure_enabled": false,
+        "gi.enabled": false,
+    };
     play.patch_tuning("render", &exact_colors).unwrap();
 
     let eye = WorldPosition::new(40.0, 55.0, -30.0);

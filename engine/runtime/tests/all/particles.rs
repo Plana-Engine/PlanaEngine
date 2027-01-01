@@ -1,6 +1,7 @@
 //! Particles across rewinds and repeated pictures of a running game.
 
 use plana_core::json::Json;
+use plana_core::json_object;
 use plana_core::uuid::Uuid;
 use plana_particles::simulation::{EffectInstance, EmitterState};
 use plana_platform::platform::PlatformMode;
@@ -122,6 +123,9 @@ fn a_rewind_shows_the_particles_that_were_there_at_first() {
     let Some(mut play) = open(three_effects(), PlatformMode::Headless) else {
         return;
     };
+    // A still picture with boxes among the particles waits for all light probes, which takes minutes on the CPU.
+    let without_probes = json_object! { "gi.enabled": false };
+    play.patch_tuning("render", &without_probes).unwrap();
     play.load_scene(SCENE).unwrap();
     play.frames(SHOWN_TICKS);
     assert_eq!(play.spawned().len(), 3);
