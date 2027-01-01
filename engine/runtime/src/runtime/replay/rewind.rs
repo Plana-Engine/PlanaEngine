@@ -18,7 +18,7 @@ use plana_world::world::World;
 
 use super::{
     InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindPosition,
-    RewindTimeline, RunningReplay, StartedRewind,
+    RewindTimeline, RunningReplay, StartedRewind, TICKS_COPIED_AHEAD,
 };
 use crate::config::InputRecording;
 use crate::recording::{KeptScene, OutsideChange, PlayRecording};
@@ -40,7 +40,16 @@ impl Runtime {
         // Both in one tick would make a frame late.
         let navigation = self.world.resource::<NavigationState>();
         let waits = navigation.is_some_and(NavigationState::began_rebuild_in_this_tick);
-        if waits || !recording.keyframes.is_due(time_sec) {
+        let left_sec = recording.keyframes.due_sec() - time_sec;
+        if left_sec > 0.0 {
+            let left_ticks = (left_sec / self.config.tick_sec()).ceil() as usize;
+            if let Some(part) = TICKS_COPIED_AHEAD.checked_sub(left_ticks) {
+                let copy = self.world.copy_ahead(part, TICKS_COPIED_AHEAD);
+                recording.copied_ahead.push(copy);
+            }
+            return;
+        }
+        if waits {
             return;
         }
         let (recorded_ticks, replayed_changes) = (
@@ -53,6 +62,7 @@ impl Runtime {
         match made {
             Ok(keyframe) => {
                 if let Some(recording) = &mut self.recorder.recording {
+                    recording.copied_ahead.clear();
                     recording.keyframes.add(keyframe);
                 }
             }

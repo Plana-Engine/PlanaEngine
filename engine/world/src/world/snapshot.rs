@@ -20,7 +20,16 @@ pub struct Snapshot {
     events: Vec<(TypeId, Box<dyn AnyQueue>)>,
 }
 
+/// Copies that a later snapshot takes over where nothing changed since, for as long as this is kept.
+pub struct CopiedAhead(#[expect(dead_code, reason = "only kept alive")] Vec<Rc<dyn Any>>);
+
 impl World {
+    /// One of `part_count` parts of the component pools.
+    pub fn copy_ahead(&self, part: usize, part_count: usize) -> CopiedAhead {
+        let pools = self.pools.iter().skip(part).step_by(part_count);
+        CopiedAhead(pools.map(AnyPool::save).collect())
+    }
+
     pub fn capture_snapshot(&self) -> Result<Snapshot> {
         if !self.commands.borrow().is_empty() {
             return Err(Error::refused(
