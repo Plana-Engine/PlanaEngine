@@ -58,8 +58,13 @@ fn a_new_game_has_content_and_no_code() {
     assert_eq!(project.description, "");
     assert!(game.join("content/scenes/main.scene.json").is_file());
     let agents = fs::read_to_string(game.join("AGENTS.md")).unwrap();
-    assert!(agents.contains("(QUALITY.md)"));
-    assert!(game.join("QUALITY.md").is_file());
+    assert_eq!(agents.lines().next(), Some("# The \"Last\" 경주"));
+    let documents: Vec<_> = fs::read_dir(&game)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    assert_eq!(documents, [game.join("AGENTS.md")]);
     assert!(!game.join("content/cooked").exists());
     assert!(!game.join("Cargo.toml").exists());
     assert!(!game.join("src").exists());
