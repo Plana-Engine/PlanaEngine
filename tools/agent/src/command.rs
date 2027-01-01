@@ -38,6 +38,7 @@ pub struct EditorCommand {
     /// Agents are not told of it.
     pub for_editor_only: bool,
     pub input_schema: Json,
+    validate: fn(&str, &Json) -> Result<()>,
     pub(crate) run: Handler,
 }
 
@@ -103,8 +104,13 @@ impl EditorCommand {
             description: format!("{description}. {}", kind.note()),
             for_editor_only: false,
             input_schema: schema_with_defaults::<P>(),
+            validate: |name, params| read_params::<P>(name, params).map(drop),
             run: Rc::new(move |commands, params| run(commands, read_params(name, params)?)),
         }
+    }
+
+    pub(crate) fn check_params(&self, params: &Json) -> Result<()> {
+        (self.validate)(self.name, params)
     }
 
     #[must_use]

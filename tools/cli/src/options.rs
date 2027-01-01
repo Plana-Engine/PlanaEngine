@@ -34,7 +34,8 @@ Exit codes:
 
 /// Opens a game, or the engine without one, in a maximized window.
 #[derive(Clone, Debug, Parser)]
-#[command(name = "plana", after_help = EXIT_CODES)]
+#[command(name = "plana", after_help = EXIT_CODES,
+    group(clap::ArgGroup::new("agent_requests").args(["rpc", "rpc_file", "mcp", "agent_port"]).multiple(true).conflicts_with("content_check")))]
 pub struct DevelopmentOptions {
     /// Game to open: the name of a folder in samples/, or the path of a game's folder anywhere, whose code is built first.
     /// Without one, an empty world

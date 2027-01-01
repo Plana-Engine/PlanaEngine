@@ -1,5 +1,6 @@
 //! Plays a scenario and writes the report about it.
 
+use std::rc::Rc;
 use std::time::Instant;
 
 use plana_core::error::{Error, Result, ResultContext as _};
@@ -7,13 +8,15 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_runtime::runtime::Runtime;
+use plana_world::scene::edits::SceneEditSet;
 
 use super::player_view::{PlayerView, find_position};
 use super::scenario::{Action, Check, HeldInput, Scenario, Step, Target, find_at_pointer};
+use crate::editor_commands::CommandOrigin;
 use crate::{EditSource, EditorCommands};
 
-/// How often a step looks at the world again: to steer, and to see whether it is over.
-const LOOK_AGAIN_SEC: f64 = 0.1;
+/// How often to steer and press repeated actions. Conditions are checked every tick.
+const STEER_SEC: f64 = 0.1;
 
 /// What a check found, and whether that is what it wants.
 struct Found {
@@ -29,10 +32,38 @@ enum StepEnd {
 /// Of the slowest, in the report.
 const MOST_SYSTEMS: usize = 5;
 
+struct StartingScene {
+    path: String,
+    edits: Rc<SceneEditSet>,
+}
+
+impl StartingScene {
+    fn for_scenario(runtime: &Runtime, scenario: &Scenario, runs: u32) -> Result<Option<Self>> {
+        let path = match scenario.scene.as_deref() {
+            Some(path) => path,
+            None if runs <= 1 => return Ok(None),
+            None => runtime.scene_path().ok_or_else(|| Error::refused(
+                "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between runs",
+            ))?,
+        };
+        let edits = runtime
+            .unsaved_scenes()
+            .into_iter()
+            .find(|pending| pending.path == Some(path))
+            .map(|pending| pending.edits.clone())
+            .unwrap_or_default();
+        Ok(Some(Self {
+            path: path.to_owned(),
+            edits: Rc::new(edits),
+        }))
+    }
+}
+
 struct Run<'a> {
     commands: &'a mut EditorCommands,
     source: EditSource,
     scenario: &'a Scenario,
+    start: Option<StartingScene>,
     tick_sec: f64,
     frames: u64,
     ticks: u64,
@@ -73,7 +104,9 @@ fn describe_frame_budget(runtime: &Runtime) -> Json {
 
 impl Run<'_> {
     fn call(&mut self, tool: &str, params: &Json) -> Result<Json> {
-        let answer = self.commands.invoke(tool, params, &self.source);
+        let answer = self
+            .commands
+            .invoke_from(tool, params, &self.source, CommandOrigin::Playtest);
         answer.context(tool)
     }
 
@@ -82,43 +115,51 @@ impl Run<'_> {
         ((duration_sec / self.tick_sec - 1e-9).ceil() as u64).max(1)
     }
 
-    /// The first frame can press what the others only hold. Counts ticks, because how many a frame runs depends on the
-    /// clock and on whether the simulation is paused.
-    fn advance(&mut self, ticks: u64, first_frame: Json, held: &Json) -> Result<()> {
-        let end = self.ticks + ticks;
-        let mut input = first_frame;
-        while self.ticks < end {
-            let step = json_object! { "frames": 1, "inputs": vec![input] };
-            if self.call("sim_step", &step)?["frames_executed"].as_u64() == Some(0) {
-                return Err(Error::refused("the engine is closing"));
-            }
-            self.frames += 1;
-            self.ticks += u64::from(self.commands.runtime().stats().last_frame_ticks);
-            input = held.clone();
+    fn advance(&mut self, input: Json) -> Result<()> {
+        let runtime = self.commands.runtime();
+        let scene = runtime.scene_generation();
+        let edits = runtime.scene_edits().record_count();
+        let step = json_object! { "frames": 1, "inputs": vec![input] };
+        if self.call("sim_step", &step)?["frames_executed"].as_u64() == Some(0) {
+            return Err(Error::refused("the engine is closing"));
         }
-        Ok(())
+        self.frames += 1;
+        let runtime = self.commands.runtime();
+        let ticks = runtime.stats().last_frame_ticks;
+        self.ticks += u64::from(ticks);
+        if runtime.scene_generation() == scene && runtime.scene_edits().record_count() != edits {
+            return Err(Error::refused(
+                "the scene was edited during a tick, stopping the playtest to keep those edits",
+            ));
+        }
+        if ticks != 1 {
+            return Err(Error::refused(format!(
+                "playtest needed one tick but the frame ran {ticks}"
+            )));
+        }
+        self.check_fail_if()
     }
 
-    /// Holds the input until `look` says that the step is over; `look` can add to the frame that comes next.
+    /// Looks every tick. Only the first tick of each interval takes new steering and repeated presses.
     fn hold_until(
         &mut self,
         held: &HeldInput,
         limit_sec: f64,
-        mut look: impl FnMut(&mut Self, &mut Json) -> Result<bool>,
+        mut look: impl FnMut(&mut Self, Option<&mut Json>) -> Result<bool>,
     ) -> Result<StepEnd> {
-        let interval = self.ticks_for(LOOK_AGAIN_SEC);
-        let end = self.ticks + self.ticks_for(limit_sec);
-        loop {
-            let mut frame = held.first_frame();
-            if look(self, &mut frame)? {
+        let interval = self.ticks_for(STEER_SEC);
+        let limit = self.ticks_for(limit_sec);
+        for elapsed in 0..=limit {
+            let steer = elapsed.is_multiple_of(interval) || elapsed == limit;
+            let mut frame = steer.then(|| held.first_frame());
+            if look(self, frame.as_mut())? {
                 return Ok(StepEnd::Reached);
             }
-            if self.ticks >= end {
-                return Ok(StepEnd::TimeIsUp);
+            if elapsed < limit {
+                self.advance(frame.unwrap_or_else(|| held.input.clone()))?;
             }
-            self.advance(interval.min(end - self.ticks), frame, &held.input)?;
-            self.check_fail_if()?;
         }
+        Ok(StepEnd::TimeIsUp)
     }
 
     fn evaluate(&mut self, check: &Check) -> Result<Found> {
@@ -148,7 +189,7 @@ impl Run<'_> {
         let point = find_position(world, target)?;
         let view = PlayerView::read(world)?;
         let look = view.look_along(point.offset_from(view.eye).as_vec3());
-        self.advance(1, json_object! { "look_delta": look }, &Json::object())
+        self.advance(json_object! { "look_delta": look })
     }
 
     fn move_to(
@@ -161,6 +202,7 @@ impl Run<'_> {
         let mut distance_m = 0.0;
         let mut feet = WorldPosition::default();
         let end = self.hold_until(held, max_sec, |run, frame| {
+            let Some(frame) = frame else { return Ok(false) };
             let world = &run.commands.runtime().world;
             let point = find_position(world, target)?;
             let view = PlayerView::read(world)?;
@@ -250,7 +292,8 @@ impl Run<'_> {
         let ticks_before = self.ticks;
         let done = self.run_action(&step.action);
         let (actual, done) = match done {
-            Ok(actual) => (actual, self.check_fail_if()),
+            Ok(actual) if self.ticks == ticks_before => (actual, self.check_fail_if()),
+            Ok(actual) => (actual, Ok(())),
             Err(error) => (None, Err(error)),
         };
         let mut entry = json_object! {
@@ -289,16 +332,24 @@ impl Run<'_> {
         (entry, is_met)
     }
 
-    fn play_once(&mut self, scene: Option<&str>) -> Played {
+    fn play_once(&mut self) -> Played {
         self.frames = 0;
         self.ticks = 0;
         let start = Instant::now();
         let scenario = self.scenario;
-        let mut failure = scene.and_then(|scene| {
-            let loaded = self.call("scene_load", &json_object! { "path": scene });
-            let reason = loaded.err()?.message;
+        let mut failure = self.start.as_ref().and_then(|scene| {
+            let origin = CommandOrigin::PlaytestStart(scene.edits.clone());
+            let params = json_object! { "path": scene.path.as_str() };
+            let loaded = self
+                .commands
+                .invoke_from("scene_load", &params, &self.source, origin);
+            let reason = loaded.context("scene_load").err()?.message;
             Some(json_object! { "step": 0, "reason": reason })
         });
+        let runtime = self.commands.runtime();
+        let started = failure.is_none();
+        let start_scene = runtime.scene_path().map(str::to_owned);
+        let unsaved = runtime.scene_edits().len();
         let mut steps = Vec::new();
         for (index, step) in scenario.steps.iter().enumerate() {
             if failure.is_some() {
@@ -313,6 +364,7 @@ impl Run<'_> {
         let checked: Vec<_> = scenario
             .goal
             .iter()
+            .filter(|_| started)
             .map(|goal| self.check_goal(goal))
             .collect();
         if failure.is_none() && checked.iter().any(|(_, is_met)| !is_met) {
@@ -331,6 +383,10 @@ impl Run<'_> {
             "steps": steps,
             "goal": goal,
         };
+        if started {
+            report.set("scene", start_scene);
+            report.set("unsaved_scene_edit_entities", unsaved);
+        }
         if let Some(failure) = failure {
             report.set("failure", failure);
         }
@@ -346,9 +402,9 @@ impl Run<'_> {
     }
 
     /// Plays the scenario over and over in the same process, to see whether every run passes and leaves as many entities.
-    fn soak(&mut self, scene: &str, runs: u32) -> Json {
+    fn soak(&mut self, runs: u32) -> Json {
         let start = Instant::now();
-        let first = self.play_once(Some(scene));
+        let first = self.play_once();
         let baseline = first.alive_entities;
         let mut is_stable = true;
         let mut total_frames = 0;
@@ -363,6 +419,8 @@ impl Run<'_> {
             let mut summary = json_object! { "run": summaries.len() + 1 };
             for key in [
                 "passed",
+                "scene",
+                "unsaved_scene_edit_entities",
                 "frames",
                 "sim_sec",
                 "wall_sec",
@@ -381,7 +439,7 @@ impl Run<'_> {
             if passed_runs == runs {
                 break;
             }
-            last = self.play_once(Some(scene));
+            last = self.play_once();
         }
         let alive_entities = last.alive_entities;
         let mut report = last.report;
@@ -409,20 +467,10 @@ impl Run<'_> {
     }
 }
 
-/// The scene that every run after the first starts with.
-fn scene_to_repeat(runtime: &Runtime, scenario: &Scenario) -> Result<String> {
-    let scene = scenario.scene.as_deref().or(runtime.scene_path());
-    scene.map(str::to_owned).ok_or_else(|| {
-        Error::refused(
-            "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between \
-             runs",
-        )
-    })
-}
-
 /// The report about the scenario, played `runs` times.
 pub fn play(commands: &mut EditorCommands, scenario: &Scenario, runs: u32) -> Result<Json> {
     let mut run = Run {
+        start: StartingScene::for_scenario(commands.runtime(), scenario, runs)?,
         source: commands.source().clone(),
         tick_sec: commands.runtime().config().tick_sec(),
         commands,
@@ -431,8 +479,7 @@ pub fn play(commands: &mut EditorCommands, scenario: &Scenario, runs: u32) -> Re
         ticks: 0,
     };
     if runs <= 1 {
-        return Ok(run.play_once(scenario.scene.as_deref()).report);
+        return Ok(run.play_once().report);
     }
-    let scene = scene_to_repeat(run.commands.runtime(), scenario)?;
-    Ok(run.soak(&scene, runs))
+    Ok(run.soak(runs))
 }

@@ -78,6 +78,36 @@ fn injected_game_input_plays_in_place_of_the_devices_and_lets_go_at_the_end() {
 }
 
 #[test]
+fn a_new_play_forgets_injected_keys_and_gamepads_but_not_the_devices() {
+    let mut platform = headless();
+    let mut held = holding(&[KeyCode::Space]);
+    held.player_gamepads[1]
+        .keys
+        .down
+        .insert(KeyCode::GamepadSouth);
+    platform.inject_input(holding(&[KeyCode::KeyW]));
+    let devices = platform.poll_events(0, 0.1);
+    for first in [true, false, true] {
+        platform.inject_game_input(held.clone());
+        let frame = platform.take_game_input(&devices);
+        assert_eq!(frame.was_key_pressed(KeyCode::Space), first);
+        assert_eq!(
+            frame.player_gamepads[1]
+                .keys
+                .pressed
+                .contains(KeyCode::GamepadSouth),
+            first
+        );
+        if !first {
+            platform.inject_game_input(InputFrame::default());
+            platform.reset_game_input();
+        }
+    }
+    platform.inject_input(holding(&[KeyCode::KeyW]));
+    assert!(!platform.poll_events(1, 0.1).was_key_pressed(KeyCode::KeyW));
+}
+
+#[test]
 fn without_a_window_there_is_no_full_screen_and_the_clipboard_holds_text_only() {
     let mut platform = headless();
     platform.set_window_full_screen(true);

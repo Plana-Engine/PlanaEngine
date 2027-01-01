@@ -71,6 +71,39 @@ fn a_window_for_an_agent_plays_the_same_game_each_time() {
 }
 
 #[test]
+fn content_checks_include_playtests_at_both_entry_points() {
+    let folder = TempDir::new().unwrap();
+    let ui = folder.path().join("content/ui");
+    std::fs::create_dir_all(&ui).unwrap();
+    std::fs::write(ui.join("default_styles.json"), "{}").unwrap();
+    let mut program = plana(folder.path());
+    let clean = program.arg("--content-check").output().unwrap();
+    assert!(clean.status.success(), "{clean:?}");
+    std::fs::write(folder.path().join("content/broken.playtest.json"), "{").unwrap();
+    let checked = program.output().unwrap();
+    assert_eq!(checked.status.code(), Some(1), "{checked:?}");
+    assert!(String::from_utf8_lossy(&checked.stdout).contains("engine://broken.playtest.json"));
+    let rpc = request(1, "content_check", Json::object());
+    let checked = plana(folder.path()).args(["--rpc", &rpc]).output().unwrap();
+    assert_eq!(checked.status.code(), Some(5), "{checked:?}");
+    let report = &answers(&checked.stdout)[0]["result"];
+    assert_eq!(report["passed"].as_bool(), Some(false));
+    assert_eq!(
+        report["problems"].elements()[0]["path"].as_str(),
+        Some("engine://broken.playtest.json")
+    );
+    for args in [
+        &["--content-check", "--rpc", &rpc][..],
+        &["--content-check", "--rpc-file", "requests.json"],
+        &["--content-check", "--agent-port", "0"],
+        &["--content-check", "--mcp"],
+    ] {
+        let refused = output(args);
+        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    }
+}
+
+#[test]
 fn the_exit_code_says_whether_the_requests_succeeded() {
     let step = request(1, "sim_step", json_object! { "frames": 3 });
     let state = request(2, "engine_state", Json::object());

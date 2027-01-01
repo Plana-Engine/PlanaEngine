@@ -46,6 +46,47 @@ fn a_wrong_playtest_is_listed_beside_the_other_wrong_files() {
 }
 
 #[test]
+fn content_checks_validate_nested_commands_before_any_step_runs() {
+    let mut engine = TestEngine::with(|config| {
+        let game = config
+            .files
+            .capture_folder
+            .as_ref()
+            .unwrap()
+            .with_file_name("game");
+        std::fs::create_dir_all(&game).unwrap();
+        for (index, step) in [
+            r#"{"do":"Call","tool":"world_qurey"}"#,
+            r#"{"do":"Call","tool":"sim_step","params":{"frames":6}}"#,
+            r#"{"do":"Call","tool":"world_query","params":{"limti":0}}"#,
+            r#"{"do":"Step","duration_sec":0.1,"input":{"actoins":["jump"]}}"#,
+            r#"{"do":"Check","check":{"tool":"world_query","params":{"limti":0},"equals":1}}"#,
+        ]
+        .iter()
+        .enumerate()
+        {
+            let text = format!(
+                r#"{{"schema_version":1,"title":"Late typo","steps":[{{"do":"Step","duration_sec":1}},{step}],"goal":[{{"tool":"world_query","path":"/matched_count","at_least":0}}]}}"#
+            );
+            std::fs::write(game.join(format!("{index}.playtest.json")), text).unwrap();
+        }
+        config.files.game_content_root = Some(game);
+    });
+    let answer = engine.call("content_check", Json::object()).unwrap();
+    let problems: Vec<_> = answer["problems"]
+        .elements()
+        .iter()
+        .filter(|problem| problem.str_or("path", "").ends_with(".playtest.json"))
+        .collect();
+    assert_eq!(problems.len(), 5, "{answer:?}");
+    for problem in problems {
+        let params = plana_core::json_object! { "path": problem["path"].clone() };
+        assert!(engine.call("playtest_run", params).is_err());
+    }
+    assert_eq!(engine.commands.runtime().stats().frames, 0);
+}
+
+#[test]
 fn the_playtests_of_the_samples_are_right() {
     let samples: [Box<dyn Game>; 3] = [
         Box::new(FirstPersonSample),

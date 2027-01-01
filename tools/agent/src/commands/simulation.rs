@@ -13,6 +13,7 @@ use plana_world::components::SequencePlayerRuntime;
 use super::simulation_input::{SimulatedInput, StagedInputs, stage_inputs};
 use crate::EditorCommands;
 use crate::command::EditorCommand;
+use crate::editor_commands::CommandOrigin;
 use crate::entity_links::find_target;
 use crate::unsaved::WorkLostBy;
 
@@ -183,7 +184,9 @@ fn run_frames(commands: &mut EditorCommands, count: u32, inputs: Vec<InputFrame>
         if let Some(input) = inputs.next() {
             commands.runtime_mut().platform().inject_game_input(input);
         }
-        let end = if is_picture_needed(count - frame) {
+        let end = if matches!(commands.origin(), CommandOrigin::Playtest) {
+            commands.step_tick()
+        } else if is_picture_needed(count - frame) {
             commands.step_frame()
         } else {
             commands.step_frame_without_picture()

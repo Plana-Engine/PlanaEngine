@@ -28,6 +28,7 @@ mod world;
 
 use plana_world::world::World;
 
+pub(crate) use self::simulation_input::SimulatedInput;
 use crate::command::EditorCommand;
 
 /// `source` gives the names of the types that some schemas list.
