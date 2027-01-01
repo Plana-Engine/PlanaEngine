@@ -46,8 +46,8 @@ fn a_replay_ends_in_the_recorded_state() {
     assert_eq!(played["status"]["result"]["matches"], true);
     assert_eq!(hash(&yard), end);
     assert_eq!(yard.x_of(POST), 5.0);
-    // As after a reload.
-    assert!(!yard.has_edits());
+    // The scene file still does not have the edit.
+    assert!(yard.has_edits());
     assert!(yard.runtime().is_paused());
 }
 

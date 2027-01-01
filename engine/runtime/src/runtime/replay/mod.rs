@@ -335,6 +335,10 @@ impl Runtime {
             );
         }
         let (warnings, _) = self.restore_recorded_start(&recorded)?;
+        // The world has the edits in it, but the file of the scene does not.
+        let scene = &recorded.start.scene;
+        self.scene.text = scene.text.clone();
+        self.set_scene_edits(scene.edits.clone());
         let tick_count = recorded.ticks.tick_count();
         let watched_ticks = watch_last_sec.map_or(tick_count, |sec| {
             ((sec.max(0.0) / tick_sec).round() as u64).min(tick_count)
