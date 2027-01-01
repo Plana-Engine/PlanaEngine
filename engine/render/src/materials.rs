@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 
 use crate::gpu_types::{
     GpuMaterialData, INVALID_BINDLESS_INDEX, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
-    MATERIAL_FLAG_DOUBLE_SIDED, MATERIAL_FLAG_WORLD_GRID,
+    MATERIAL_FLAG_DOUBLE_SIDED, MATERIAL_FLAG_LOCAL_GRID,
 };
 use crate::scene::{MaterialOverrides, RenderScene};
 use crate::textures::{BuiltinTexture, TextureDetail, TextureTable};
@@ -20,7 +20,7 @@ use crate::uploads::{AssetInUse, LookedUp, Uploads};
 pub enum BuiltinMaterial {
     Solid,
     Checker,
-    /// The checker pattern laid over the world instead of the mesh.
+    /// A checker anchored to the mesh with squares measured in meters.
     Grid,
 }
 
@@ -70,7 +70,7 @@ impl MaterialTable {
             ..solid
         };
         let grid = GpuMaterialData {
-            material_flags: MATERIAL_FLAG_WORLD_GRID,
+            material_flags: MATERIAL_FLAG_LOCAL_GRID,
             ..checker
         };
         // In the order of `BuiltinMaterial`.

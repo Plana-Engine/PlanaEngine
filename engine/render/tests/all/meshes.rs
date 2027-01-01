@@ -149,6 +149,26 @@ fn the_squares_of_the_grid_material_keep_their_size_however_large_the_floor_is()
 }
 
 #[test]
+fn the_grid_turns_with_its_object_and_keeps_both_axes_in_meters() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = floor_scene(GRID_MATERIAL_PATH, 24.0, 2.0);
+    scene.post_process.visualization_mode = VisualizationMode::BaseColor;
+    scene.camera.world_origin = WorldPosition::new(0.0, 6.0, 0.0);
+    scene.camera.forward = Vec3::NEG_Y;
+    scene.camera.up = Vec3::NEG_Z;
+    let before = draw(&mut renderer, &scene, FLOOR_SIZE);
+    let turn = Quat::from_axis_angle(Vec3::Y, 37.0_f32.to_radians());
+    scene.objects[0].placement.rotation = turn;
+    scene.objects[0].placement.scale = Vec3::new(48.0, 1.0, 16.0);
+    scene.camera.up = turn * Vec3::NEG_Z;
+    let after = draw(&mut renderer, &scene, FLOOR_SIZE);
+    let difference = mean_difference(&before, &after);
+    assert!(difference < 0.002, "{difference}");
+}
+
+#[test]
 fn the_grid_material_looks_the_same_30_km_from_the_world_origin() {
     let Some(mut renderer) = open_renderer() else {
         return;
@@ -162,8 +182,7 @@ fn the_grid_material_looks_the_same_30_km_from_the_world_origin() {
         floor.position = floor.position + offset;
         draw(&mut renderer, &scene, FLOOR_SIZE)
     };
-    // A whole number of repeats of the grid.
-    let far = DVec3::new(30720.0, 0.0, -30720.0);
+    let far = DVec3::new(30720.125, 0.0, -30720.0);
     let difference = mean_difference(&draw_moved_by(DVec3::ZERO), &draw_moved_by(far));
     assert!(difference < 0.0005, "{difference}");
 }
