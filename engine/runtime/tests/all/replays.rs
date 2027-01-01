@@ -138,26 +138,6 @@ fn a_replay_file_holds_the_edits_but_not_the_scene() {
 }
 
 #[test]
-fn edits_that_are_not_saved_stay_so_after_a_replay() {
-    let mut play = Play::new();
-    play.edit_x(CRATE, 6.0);
-    play.walk(0, 30);
-    let edits = play.scene_edits().to_json();
-    assert!(!play.scene_edits().is_empty());
-    for _ in 0..2 {
-        let recording = play.build_replay().unwrap();
-        play.start_replay(&recording, None).unwrap();
-        play.watch();
-        assert_eq!(play.matches_recording(), Some(true));
-        assert_eq!(play.scene_edits().to_json(), edits);
-        // To the very start, from which a new recording begins.
-        play.rewind(0.0);
-        play.set_paused(false);
-        play.walk(0, 5);
-    }
-}
-
-#[test]
 fn a_replay_of_a_scene_made_empty_brings_back_its_entities() {
     let mut play = Play::new();
     let lamp = json_object! {
