@@ -175,7 +175,7 @@ PbrVertexOutput EvaluatePbrVertex(
     Out.CameraRelativePosition = CameraRelativePosition.xyz;
     Out.WorldNormal = N;
     Out.WorldTangent = float4(T, HandednessSign);
-    Out.Uv0 = SurfaceUv(Globals, Material, Input.Uv0, CameraRelativePosition.xyz, N) * Instance.UvScale;
+    Out.Uv0 = SurfaceUv(Material, Input.Uv0, Input.Position, LocalN, Instance.CameraRelativeModel) * Instance.UvScale;
     // A mesh's second set is a layout or data of its own, so the size of the material's tiles leaves it alone.
     Out.Uv1 = HasUv1 ? Uv1 : Out.Uv0;
     Out.VertexColor = VColor * Instance.TintColor;

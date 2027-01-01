@@ -13,6 +13,7 @@ use plana_asset::format::MeshEmission;
 use plana_core::math::{Mat4, Vec2, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_physics::ground_cover::GroundCover;
+use plana_render::gpu_types::CHECKER_SQUARES_PER_UV;
 use plana_render::scene::{LightGlow, LocalLight, ObjectShape, Placement, SceneObject};
 use plana_render_extract::{apply_material, describe_far_light};
 use plana_world::components::{GlobalTransform, MaterialOverride, Mesh};
@@ -58,7 +59,6 @@ struct Look {
     cast_shadows: bool,
     shading_model: u32,
     shader_params: [u32; 4],
-    uv_scale: [u32; 2],
 }
 
 /// What is drawn for a cell or a block.
@@ -398,7 +398,7 @@ impl<'a> FarViewMaker<'a> {
             object.cast_shadows = parts[0].cast_shadows;
             object.material = None;
             object.tint_color = Vec4::ONE;
-            object.uv_scale = parts[0].instance_uv_scale();
+            object.uv_scale = Vec2::ONE;
             tile.objects.push(object);
             self.order.all_keys.push(key.clone());
             self.order.wanted.push((key, description));
@@ -423,13 +423,6 @@ impl Part {
         Some(path.as_str())
     }
 
-    /// The shader of the grid lays it out in the world by this, so vertices cannot hold it.
-    fn instance_uv_scale(&self) -> Vec2 {
-        let material = self.material.as_ref();
-        let grid = material.filter(|_| self.material_path() == Some(GRID_MATERIAL_PATH));
-        grid.map_or(Vec2::ONE, |material| material.uv_scale)
-    }
-
     fn look(&self) -> Look {
         let material = self.material.as_ref();
         let params = material.map_or(Vec4::ZERO, |material| material.shader_params);
@@ -437,7 +430,6 @@ impl Part {
             cast_shadows: self.cast_shadows,
             shading_model: material.map_or(0, |material| material.shading_model as u32),
             shader_params: params.to_array().map(f32::to_bits),
-            uv_scale: self.instance_uv_scale().to_array().map(f32::to_bits),
         }
     }
 
@@ -465,11 +457,17 @@ impl Part {
         };
         let own = self.material.as_ref();
         let uv_scale = own.map_or(Vec2::ONE, |material| material.uv_scale);
+        // The cooker bakes local meters into the merged mesh, which uses the ordinary checker texture.
+        let uv_scale = if self.material_path() == Some(GRID_MATERIAL_PATH) {
+            uv_scale / CHECKER_SQUARES_PER_UV as f32
+        } else {
+            uv_scale
+        };
         description.parts.push(FarPart {
             mesh,
             material,
             tint: own.map_or(Vec4::ONE, |material| material.tint_color),
-            uv_scale: uv_scale / self.instance_uv_scale(),
+            uv_scale,
             to_far_mesh: place.camera_relative(center) * self.mesh_to_model,
         });
     }

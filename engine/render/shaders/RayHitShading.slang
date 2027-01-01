@@ -84,9 +84,12 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     const uint3 Vertices = Corners.Vertices;
     const float3 Weights = Corners.Weights;
 
-    float3 P0 = mul(Instance.CameraRelativeModel, float4(Rays.Vertices[Vertices.x].GetPosition(), 1.0)).xyz;
-    float3 P1 = mul(Instance.CameraRelativeModel, float4(Rays.Vertices[Vertices.y].GetPosition(), 1.0)).xyz;
-    float3 P2 = mul(Instance.CameraRelativeModel, float4(Rays.Vertices[Vertices.z].GetPosition(), 1.0)).xyz;
+    float3 Local0 = Rays.Vertices[Vertices.x].GetPosition();
+    float3 Local1 = Rays.Vertices[Vertices.y].GetPosition();
+    float3 Local2 = Rays.Vertices[Vertices.z].GetPosition();
+    float3 P0 = mul(Instance.CameraRelativeModel, float4(Local0, 1.0)).xyz;
+    float3 P1 = mul(Instance.CameraRelativeModel, float4(Local1, 1.0)).xyz;
+    float3 P2 = mul(Instance.CameraRelativeModel, float4(Local2, 1.0)).xyz;
     float3 ObjectNormal = DecodeOctahedralNormal(Rays.Vertices[Vertices.x].Normal) * Weights.x +
                           DecodeOctahedralNormal(Rays.Vertices[Vertices.y].Normal) * Weights.y +
                           DecodeOctahedralNormal(Rays.Vertices[Vertices.z].Normal) * Weights.z;
@@ -108,7 +111,9 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     }
 
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
-    float2 Uv = SurfaceUv(Globals, Material, HitUv(Globals, Corners), HitP, GeomN) * Instance.UvScale;
+    float3 LocalHit = Local0 * Weights.x + Local1 * Weights.y + Local2 * Weights.z;
+    float2 Uv = SurfaceUv(Material, HitUv(Globals, Corners), LocalHit, ObjectNormal, Instance.CameraRelativeModel)
+                * Instance.UvScale;
     const float4 Tint = HitTint(Globals, Instance, Corners);
     float3 BaseColor = TableTexture(Material.AlbedoBindlessIndex)
                            .SampleLevel(Uv, TextureLod)

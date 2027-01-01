@@ -1,4 +1,6 @@
-use plana_asset::builtin_primitives::{BOX_MESH_PATH, SPHERE_MESH_PATH};
+use plana_asset::builtin_primitives::{
+    BOX_MESH_PATH, CHECKER_MATERIAL_PATH, GRID_MATERIAL_PATH, SPHERE_MESH_PATH,
+};
 use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
 use plana_asset::format::vertex_flag;
 use plana_asset::mesh::Mesh;
@@ -46,6 +48,39 @@ fn triangles(mesh: &Mesh, submesh: usize) -> Vec<[usize; 3]> {
     let corner = |index: u32| (submesh.base_vertex + index) as usize;
     let triangles = indices.as_chunks::<3>().0.iter();
     triangles.map(|corners| corners.map(corner)).collect()
+}
+
+#[test]
+fn a_merged_grid_keeps_the_local_origin_and_axis_lengths_of_each_part() {
+    let folder = ContentFolder::new();
+    let place = Mat4::from_translation(Vec3::X * 17.0)
+        * Mat4::from_rotation_y(0.7)
+        * Mat4::from_scale(Vec3::new(6.0, 2.0, 4.0));
+    let grid = FarPart {
+        material: Some(0),
+        uv_scale: Vec2::new(0.5, 0.25),
+        ..part(0, place)
+    };
+    let mesh = cook(
+        &folder,
+        FarMeshDescription {
+            allowed_error_m: 0.1,
+            meshes: vec![BOX_MESH_PATH.to_owned()],
+            materials: vec![GRID_MATERIAL_PATH.to_owned()],
+            parts: vec![grid],
+        },
+    );
+    assert_eq!(mesh.material_paths, [CHECKER_MATERIAL_PATH]);
+    let top: Vec<_> = mesh
+        .vertices
+        .iter()
+        .filter(|v| v.normal.direction().y > 0.99)
+        .collect();
+    assert!(top.len() >= 4);
+    for vertex in top {
+        let uv = Vec2::from(vertex.uv0).abs();
+        assert!(uv.abs_diff_eq(Vec2::new(1.5, 0.5), 0.001), "{uv}");
+    }
 }
 
 #[test]

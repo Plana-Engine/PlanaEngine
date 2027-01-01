@@ -151,18 +151,20 @@ public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
     return sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
 }
 
-public float2 SurfaceUv(GpuSceneGlobals Globals, GpuMaterialData Material, float2 MeshUv, float3 CameraRelativePosition,
-                        float3 WorldNormal) {
-    if ((Material.MaterialFlags & MaterialFlagWorldGrid) == 0u) {
+public float2 SurfaceUv(GpuMaterialData Material, float2 MeshUv, float3 LocalPosition, float3 LocalNormal,
+                        float4x4 Model) {
+    if ((Material.MaterialFlags & MaterialFlagLocalGrid) == 0u) {
         return MeshUv;
     }
-    float3 WrappedWorldPosition = CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
-    float3 Facing = abs(WorldNormal);
-    float2 PlaneM = float2(-WrappedWorldPosition.x, -WrappedWorldPosition.y);
+    // Each column measures one local unit in meters, including any stretch from the parent.
+    float3 AxisLengths = float3(length(Model._m00_m10_m20), length(Model._m01_m11_m21), length(Model._m02_m12_m22));
+    float3 LocalM = LocalPosition * AxisLengths;
+    float3 Facing = abs(LocalNormal);
+    float2 PlaneM = float2(-LocalM.x, -LocalM.y);
     if (Facing.y >= Facing.x && Facing.y >= Facing.z) {
-        PlaneM = float2(-WrappedWorldPosition.x, WrappedWorldPosition.z);
+        PlaneM = float2(-LocalM.x, LocalM.z);
     } else if (Facing.x >= Facing.z) {
-        PlaneM = float2(WrappedWorldPosition.z, -WrappedWorldPosition.y);
+        PlaneM = float2(LocalM.z, -LocalM.y);
     }
     return PlaneM / float(CheckerSquaresPerUv);
 }

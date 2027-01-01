@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-use plana_asset::builtin_primitives::{PrimitiveVertex, build_builtin_mesh};
+use plana_asset::builtin_primitives::{
+    CHECKER_MATERIAL_PATH, GRID_MATERIAL_PATH, PrimitiveVertex, build_builtin_mesh,
+};
 use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
 use plana_asset::mesh::Mesh;
 use plana_core::error::{Error, Result, ResultContext};
@@ -90,12 +92,11 @@ impl Placer {
         }
     }
 
-    fn vertex(&self, vertex: &StaticVertex, uv_scale: Vec2) -> RawVertex {
+    fn vertex(&self, vertex: &StaticVertex, mapping: &Mapping, uv_scale: Vec2) -> RawVertex {
         let [x, y, z, side] = vertex.tangent.direction_and_side();
         let normal = self.normals * vertex.normal.direction();
         let tangent = self.place.transform_vector3(Vec3::new(x, y, z));
         let side = if self.is_mirrored { -side } else { side };
-        let uv = vertex.uv0.map(|uv| if uv.is_finite() { uv } else { 0.0 });
         RawVertex {
             position: self
                 .place
@@ -103,7 +104,7 @@ impl Placer {
                 .to_array(),
             normal: normal.normalize_or(Vec3::Y).to_array(),
             tangent: tangent.normalize_or(Vec3::X).extend(side).to_array(),
-            uv0: [uv[0] * uv_scale.x, uv[1] * uv_scale.y],
+            uv0: (mapping.uv(vertex) * uv_scale).to_array(),
         }
     }
 }
@@ -194,7 +195,9 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
         Vec::new()
     };
     let as_it_is = Placer::new(Mat4::IDENTITY);
-    let vertices = vertices.iter().map(|it| as_it_is.vertex(it, Vec2::ONE));
+    let vertices = vertices
+        .iter()
+        .map(|it| as_it_is.vertex(it, &Mapping::Mesh, Vec2::ONE));
     let vertices: Vec<_> = vertices.collect();
     let uv_size_m = usual_uv_size_m(finest, &vertices);
     let fewer = simplify_to_error(indices, finest, &vertices, &colors, left_m, uv_size_m)?;
@@ -204,6 +207,29 @@ fn simplify(mesh: &Mesh, submesh: &SubmeshRecord, allowed_m: f32) -> Result<Vec<
         return simplify_to_count(indices, &vertices, most);
     }
     Ok(fewer)
+}
+
+enum Mapping {
+    Mesh,
+    LocalGrid(Vec3),
+}
+
+impl Mapping {
+    fn uv(&self, vertex: &StaticVertex) -> Vec2 {
+        let Self::LocalGrid(axis_lengths) = self else {
+            return Vec2::from(vertex.uv0.map(|uv| if uv.is_finite() { uv } else { 0.0 }));
+        };
+        // Match SurfaceUv before the merge replaces each part's local axes with the tile's.
+        let p = Vec3::from(vertex.position) * *axis_lengths;
+        let facing = vertex.normal.direction().abs();
+        if facing.y >= facing.x && facing.y >= facing.z {
+            Vec2::new(-p.x, p.z)
+        } else if facing.x >= facing.z {
+            Vec2::new(p.z, -p.y)
+        } else {
+            Vec2::new(-p.x, -p.y)
+        }
+    }
 }
 
 /// All triangles with one material.
@@ -216,7 +242,14 @@ struct Surface {
 
 impl Surface {
     /// The indices count from the first vertex of the submesh.
-    fn add(&mut self, mesh: &Mesh, submesh: &SubmeshRecord, left: &Simplified, part: &FarPart) {
+    fn add(
+        &mut self,
+        mesh: &Mesh,
+        submesh: &SubmeshRecord,
+        left: &Simplified,
+        part: &FarPart,
+        mapping: Mapping,
+    ) {
         let placer = Placer::new(part.to_far_mesh);
         let flags = mesh.header.vertex_flags;
         let mut place_of = HashMap::new();
@@ -225,7 +258,7 @@ impl Surface {
             let key = (corner, face.map(|face| face.to_array().map(f32::to_bits)));
             *place_of.entry(key).or_insert_with(|| {
                 let index = (submesh.base_vertex + corner) as usize;
-                let mut vertex = placer.vertex(&mesh.vertices[index], part.uv_scale);
+                let mut vertex = placer.vertex(&mesh.vertices[index], &mapping, part.uv_scale);
                 if let Some(face) = face {
                     let normal = placer.normals * face;
                     vertex.normal = normal.normalize_or(Vec3::Y).to_array();
@@ -336,8 +369,21 @@ fn gather_surfaces<'a>(
                 Some(material) => description.materials[material as usize].as_str(),
                 None => own.map_or("", String::as_str),
             };
-            let surface = surfaces.entry(material).or_default();
-            surface.add(mesh, submesh, left, part);
+            let (material, mapping) = if material == GRID_MATERIAL_PATH {
+                let axes = Mat3::from_mat4(part.to_far_mesh);
+                let lengths = Vec3::new(
+                    axes.x_axis.length(),
+                    axes.y_axis.length(),
+                    axes.z_axis.length(),
+                );
+                (CHECKER_MATERIAL_PATH, Mapping::LocalGrid(lengths))
+            } else {
+                (material, Mapping::Mesh)
+            };
+            surfaces
+                .entry(material)
+                .or_default()
+                .add(mesh, submesh, left, part, mapping);
         }
     }
     surfaces

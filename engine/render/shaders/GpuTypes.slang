@@ -186,7 +186,7 @@ static const u32 InstanceFlagStandsInWind = 8388608u; // its plants have no root
 static const u32 MaterialFlagAlphaMask = 1u;
 static const u32 MaterialFlagDoubleSided = 2u;
 static const u32 MaterialFlagAlphaBlend = 4u;
-static const u32 MaterialFlagWorldGrid = 8u;
+static const u32 MaterialFlagLocalGrid = 8u;
 
 static const u32 TableTextureCount = 4096u;
 

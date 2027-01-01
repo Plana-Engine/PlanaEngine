@@ -249,8 +249,8 @@ pub struct Mesh {
 #[component(requires(Mesh))]
 pub struct MaterialOverride {
     /// Optional cooked material key, .passet override, built-in engine://materials/checker (by mesh UV) or
-    /// engine://materials/grid (checker by world position, square size kept at any scale; empty = mesh material;
-    /// solid for primitives)
+    /// engine://materials/grid (checker anchored to local axes, square size kept at any scale). Empty = mesh material,
+    /// solid for primitives.
     pub material_asset_path: Option<MaterialPath>,
     /// Linear RGBA multiplied with the material's own albedo [r, g, b, a]: black stays black, 1 changes nothing
     #[field(default = Vec4::splat(1.0), linear_color)]
