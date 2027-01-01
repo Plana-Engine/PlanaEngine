@@ -34,6 +34,11 @@ def find_scenarios(games_root: Path) -> list[tuple[str, str]]:
     return found
 
 
+def part_of(scenarios: list, part: int, parts: int) -> list:
+    """Every scenario is in exactly one of the parts, which are numbered from 1."""
+    return scenarios[part - 1 :: parts]
+
+
 def rpc(request_id: int, method: str, params: dict) -> str:
     return json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
 
@@ -221,10 +226,22 @@ def main() -> int:
         help="consecutive runs per scenario in one process for soak testing (default: 1)",
     )
     parser.add_argument("--video-sec", type=float, default=0.0, help="seconds of video per scenario (0: none)")
+    parser.add_argument(
+        "--part",
+        type=int,
+        nargs=2,
+        default=(1, 1),
+        metavar=("NUMBER", "PARTS"),
+        help="play only this part of the scenarios, so that several machines share them",
+    )
     parser.add_argument("--summary", type=Path, help="append the Markdown report here")
     args = parser.parse_args()
     if args.runs < 1:
         print("--runs must be at least 1", file=sys.stderr)
+        return 2
+    part, parts = args.part
+    if not 1 <= part <= parts:
+        print("--part needs a number from 1 to PARTS", file=sys.stderr)
         return 2
 
     plana, why_not = (args.plana, None) if args.plana else find_built_program()
@@ -237,7 +254,7 @@ def main() -> int:
         return 1
     entries = [
         play(Path(plana).resolve(), args.output.resolve(), game, name, args.runs, args.video_sec)
-        for game, name in scenarios
+        for game, name in part_of(scenarios, part, parts)
     ]
     for entry in entries:
         print(line(entry))

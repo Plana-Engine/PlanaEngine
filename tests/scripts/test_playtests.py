@@ -45,6 +45,13 @@ class Scenarios(unittest.TestCase):
         games = {game for game, _ in playtests.find_scenarios(REPO_ROOT / "samples")}
         self.assertTrue({"first_person_sample", "third_person_sample", "showcase"} <= games)
 
+    def test_the_parts_share_out_every_scenario_once(self) -> None:
+        scenarios = [("game", str(number)) for number in range(7)]
+        parts = [playtests.part_of(scenarios, part, 3) for part in (1, 2, 3)]
+        self.assertEqual(sorted(sum(parts, [])), scenarios)
+        self.assertEqual([len(part) for part in parts], [3, 2, 2])
+        self.assertEqual(playtests.part_of(scenarios, 1, 1), scenarios)
+
 
 class Responses(unittest.TestCase):
     def test_responses_are_read_by_id_and_other_lines_skipped(self) -> None:

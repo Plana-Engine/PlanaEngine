@@ -410,24 +410,44 @@ jobs:
       - name: Run what a release and the packages of the games hold
         run: python3 -B scripts/release/check_release.py --bin target/debug
 
-      # Three runs of each playtest in one process, and the last seconds as a film.
+      - *stop-queue-run
+
+  playtests:
+    name: Playtests ${{ matrix.part }} of 4
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      DRAWING: 'true'
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+      - *cargo-cache
+      - *slang
+
+      - name: Build the programs and the games
+        run: cargo build --locked
+
+      # Three runs of each playtest in one process, and the last seconds as a film, which takes most of the time.
       - name: Play the games
         id: playtests
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: >
-          python3 -B scripts/ci/playtests.py --output scratch/playtests --runs 3 --video-sec 15
-          --summary "$GITHUB_STEP_SUMMARY"
+          python3 -B scripts/ci/playtests.py --output scratch/playtests --part ${{ matrix.part }} 4 --runs 3
+          --video-sec 15 --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the playtest reports
         if: ${{ !cancelled() && steps.playtests.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
-          name: ai-playtests
+          name: ai-playtests-${{ matrix.part }}
           path: scratch/playtests/
           if-no-files-found: ignore
           retention-days: 30
-
-      - *stop-queue-run
 
   windows:
     name: Tests (Windows, ${{ matrix.part }})
@@ -580,6 +600,7 @@ jobs:
       - linux
       - coverage
       - packages
+      - playtests
       - windows
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
