@@ -215,6 +215,13 @@ impl AnimatorRuntime {
         self.ragdoll_driven = false;
     }
 
+    /// A level has many characters that were near once, and each rewind keyframe has a copy of what they hold.
+    pub fn free_poses(&mut self) {
+        self.base_poses = Vec::new();
+        self.previous_base_poses = Vec::new();
+        self.inertialization = Inertialization::default();
+    }
+
     pub fn active_state_key(&self) -> StringId {
         self.active_state.state_key(self.active_custom_state_name)
     }
@@ -242,6 +249,18 @@ pub struct SkinnedMeshRuntime {
     pub morph_weights: Vec<MorphWeight>,
     #[field(skip)]
     pub previous_morph_weights: Vec<MorphWeight>,
+}
+
+impl SkinnedMeshRuntime {
+    /// Until the next pose is made, there is none.
+    pub fn free_poses(&mut self) {
+        *self = Self {
+            shows_leader_pose: self.shows_leader_pose,
+            looks_small: self.looks_small,
+            avatar: self.avatar.take(),
+            ..Self::default()
+        };
+    }
 }
 
 /// SpringBone swing carried from tick to tick (runtime only, stepped by anim.evaluate)

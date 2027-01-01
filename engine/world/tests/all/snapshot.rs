@@ -260,6 +260,29 @@ fn snapshots_that_share_what_stayed_the_same_each_bring_back_their_own_time() {
 }
 
 #[test]
+fn a_snapshot_has_what_changed_after_it_was_copied_ahead() {
+    let mut world = World::new(1);
+    let entities: Vec<_> = (0..200).map(|_| world.spawn("Crate")).collect();
+    for &entity in &entities {
+        world.insert(entity, Transform::default());
+        world.insert(entity, Mover::default());
+    }
+    const PARTS: usize = 3;
+    let copied: Vec<_> = (0..PARTS)
+        .map(|part| world.copy_ahead(part, PARTS))
+        .collect();
+    world.insert(entities[0], Transform::at(1.0, 2.0, 3.0));
+    world.remove::<Mover>(entities[70]);
+    world.despawn(entities[140]);
+    let before = describe(&world);
+    let saved = world.capture_snapshot().unwrap();
+    drop(copied);
+    world.clear();
+    world.restore_snapshot(&saved).unwrap();
+    assert_eq!(describe(&world), before);
+}
+
+#[test]
 fn what_was_parked_comes_back_the_same_from_a_file() {
     let mut world = World::new(7);
     let parent = world.spawn("Lamp post");

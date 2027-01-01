@@ -23,8 +23,8 @@ use plana_gameplay::save_game::{
     SaveScope, SaveSlots, SaveSlotsUpdateRequest, save_game_from_json,
 };
 use plana_world::prefab::PrefabLibrary;
-use plana_world::world::Snapshot;
 use plana_world::world::World;
+use plana_world::world::{CopiedAhead, Snapshot};
 
 pub use differences::{StateDifference, find_state_differences};
 
@@ -42,6 +42,9 @@ const MAX_RECORDING_SEC: f64 = 3600.0;
 const MAX_UNREPLAYABLE_CHANGES: usize = 64;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
 const KEYFRAME_EVERY_SEC: f64 = 2.0;
+/// Most of a large level changes rarely. Copied in parts over so many ticks before a keyframe, it does not make one
+/// frame late.
+const TICKS_COPIED_AHEAD: usize = 16;
 /// People go back to what they just saw. Each keyframe costs tens of MB in a large level, and an earlier time replays
 /// from the scene start.
 const KEYFRAMES_LAST_SEC: f64 = 30.0;
@@ -73,9 +76,8 @@ struct Keyframes {
 }
 
 impl Keyframes {
-    fn is_due(&self, time_sec: f64) -> bool {
-        let last_sec = self.kept.last().map_or(0.0, |last| last.time_sec);
-        time_sec >= last_sec + KEYFRAME_EVERY_SEC
+    fn due_sec(&self) -> f64 {
+        self.kept.last().map_or(0.0, |last| last.time_sec) + KEYFRAME_EVERY_SEC
     }
     fn add(&mut self, keyframe: Keyframe) {
         self.kept.push(Rc::new(keyframe));
@@ -99,6 +101,8 @@ struct Recording {
     /// Played since the log was full.
     left_out_sec: f64,
     keyframes: Keyframes,
+    /// For the next keyframe.
+    copied_ahead: Vec<CopiedAhead>,
 }
 
 impl Recording {
@@ -110,6 +114,7 @@ impl Recording {
             scene_edit_records,
             left_out_sec: 0.0,
             keyframes: Keyframes::default(),
+            copied_ahead: Vec::new(),
         }
     }
     /// The scene as it was at that revision, if the play still holds it.
