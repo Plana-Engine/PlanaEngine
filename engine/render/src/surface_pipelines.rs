@@ -11,8 +11,8 @@ use wgpu::{
     StencilState, TextureFormat,
 };
 
-use crate::background::{Background, finish, make_all};
 use crate::geometry::SURFACE_VERTICES;
+use plana_core::blocking::{self, Task};
 
 pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 pub const VELOCITY_FORMAT: TextureFormat = TextureFormat::Rg16Float;
@@ -155,7 +155,8 @@ impl SidedPipelines {
                 ..recipe.clone()
             })
         };
-        let [one_sided, two_sided] = make_all([Some(Face::Back), None], pipeline);
+        let (one_sided, two_sided) =
+            blocking::join(|| pipeline(Some(Face::Back)), || pipeline(None));
         Ok(Self([one_sided?, two_sided?]))
     }
 
@@ -169,7 +170,7 @@ pub struct SurfacePipelines(Vec<SidedPipelines>);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let made = make_all(SurfaceUse::ALL, |wanted| {
+        let made = blocking::map(SurfaceUse::ALL.to_vec(), |wanted| {
             SidedPipelines::new(gpu, &wanted.recipe(shader))
         });
         Ok(Self(made.into_iter().collect::<Result<_>>()?))
@@ -221,19 +222,14 @@ pub fn make_code(
     code: Vec<SurfaceCode>,
     define: Option<&'static str>,
 ) -> Vec<(Arc<str>, Result<SurfacePipelines>)> {
-    std::thread::scope(|scope| {
-        let start = |code: SurfaceCode| {
-            let path = Arc::clone(&code.path);
-            (path, scope.spawn(move || build_custom(gpu, &code, define)))
-        };
-        let making: Vec<_> = code.into_iter().map(start).collect();
-        let finished = making.into_iter().map(|(path, made)| (path, finish(made)));
-        finished.collect()
+    blocking::map(code, |code| {
+        let made = build_custom(gpu, &code, define);
+        (code.path, made)
     })
 }
 
 enum CustomPipelines {
-    Making(Background<Result<SurfacePipelines>>),
+    Making(Task<Result<SurfacePipelines>>),
     Made(SurfacePipelines),
     /// The error was reported.
     Broken,
@@ -286,25 +282,29 @@ impl SurfaceShaders {
         };
         let worked = surface_code.iter().filter(|code| code.has_worked);
         let worked: HashSet<_> = worked.map(|code| Arc::clone(&code.path)).collect();
-        std::thread::scope(|scope| {
-            let made_code = scope.spawn(|| make_code(gpu, surface_code, define));
-            let through_hair = scope.spawn(|| SidedPipelines::new(gpu, &through_hair));
-            let ordinary = scope.spawn(|| SurfacePipelines::new(gpu, &ordinary));
-            let mut custom = HashMap::new();
-            for (path, made) in finish(made_code) {
-                if worked.contains(&path)
-                    && let Err(error) = made
-                {
-                    return Err(error);
-                }
-                custom.insert(path, CustomPipelines::of(made));
+        let (made_code, (through_hair, ordinary)) = blocking::join(
+            || make_code(gpu, surface_code, define),
+            || {
+                blocking::join(
+                    || SidedPipelines::new(gpu, &through_hair),
+                    || SurfacePipelines::new(gpu, &ordinary),
+                )
+            },
+        );
+        let mut custom = HashMap::new();
+        for (path, made) in made_code {
+            if worked.contains(&path)
+                && let Err(error) = made
+            {
+                return Err(error);
             }
-            Ok(Self {
-                define,
-                through_hair: finish(through_hair)?,
-                ordinary: finish(ordinary)?,
-                custom,
-            })
+            custom.insert(path, CustomPipelines::of(made));
+        }
+        Ok(Self {
+            define,
+            through_hair: through_hair?,
+            ordinary: ordinary?,
+            custom,
         })
     }
 
@@ -336,7 +336,7 @@ impl SurfaceShaders {
         let custom = self.custom.entry(Arc::clone(path)).or_insert_with(|| {
             let code = SurfaceCode::read(files, path, false);
             let gpu = Arc::clone(gpu);
-            CustomPipelines::Making(Background::start("surface shader", move || {
+            CustomPipelines::Making(Task::start("render.surface_shader", move || {
                 build_custom(&gpu, &code, define)
             }))
         });

@@ -1,19 +1,55 @@
-//! Work that no frame waits for. A frame that calculates in the common pool of rayon would wait there for such work too,
-//! so it has threads of its own, and only half as many as the machine runs at once.
+//! Work outside the frame pool. A deadline uses Prepared so it can start work still in the queue.
 
 use std::ops::Deref;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use crate::workers::WorkerPool;
 
 static THREADS: LazyLock<WorkerPool> = LazyLock::new(|| {
-    let threads = (rayon::current_num_threads() / 2).max(1);
+    let threads = (crate::workers::parallelism() / 2).max(1);
     WorkerPool::new("background", threads)
 });
 
 /// What `work` divides with rayon stays on these threads as well. `name` is that of a section.
 pub fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) {
     THREADS.spawn(name, work);
+}
+
+/// Shared across snapshots. The first reader can start a queued job itself, even on a
+/// single worker. Dropping all readers before it starts cancels it.
+#[derive(Debug)]
+pub struct Prepared<T>(Arc<Preparation<T>>);
+
+#[derive(Debug)]
+struct Preparation<T> {
+    claimed: AtomicBool,
+    value: LazyLock<T, Box<dyn FnOnce() -> T + Send>>,
+}
+
+impl<T: Send + Sync + 'static> Prepared<T> {
+    pub fn new(name: &'static str, work: impl FnOnce() -> T + Send + 'static) -> Self {
+        let value = Self(Arc::new(Preparation {
+            claimed: AtomicBool::new(false),
+            value: LazyLock::new(Box::new(work)),
+        }));
+        let queued = Arc::downgrade(&value.0);
+        spawn(name, move || {
+            // A reader may be running parallel work on this same pool. Never
+            // block a worker on the queued copy of the work it just started.
+            if let Some(value) = queued.upgrade()
+                && !value.claimed.swap(true, Ordering::Relaxed)
+            {
+                LazyLock::force(&value.value);
+            }
+        });
+        value
+    }
+
+    pub fn get(&self) -> &T {
+        self.0.claimed.store(true, Ordering::Relaxed);
+        LazyLock::force(&self.0.value)
+    }
 }
 
 /// A value that is so large that freeing it takes long: a thread in the background does it, whoever held it last.

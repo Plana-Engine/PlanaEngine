@@ -6,6 +6,7 @@ pub mod angle;
 pub mod asset_path;
 pub mod background;
 pub mod bits;
+pub mod blocking;
 pub mod bytes;
 pub mod engine_assets;
 pub mod error;

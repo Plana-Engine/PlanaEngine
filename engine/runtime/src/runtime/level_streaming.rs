@@ -9,6 +9,7 @@ use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::background;
+use plana_core::blocking;
 use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
@@ -49,7 +50,7 @@ type UnitValues = Arc<OnceLock<Option<Arc<ParkedEntities>>>>;
 fn read_values(file: Arc<UnitFile>) -> UnitValues {
     let values = UnitValues::default();
     let read = values.clone();
-    background::spawn("level.read", move || {
+    blocking::spawn("level.read", move || {
         let _ = read.set(file.read());
     });
     values
@@ -271,9 +272,9 @@ impl Runtime {
         let is_written = self
             .level_files
             .writing
-            .as_ref()
-            .map(LevelWriting::take_result);
-        match is_written.flatten() {
+            .as_mut()
+            .and_then(LevelWriting::take_result);
+        match is_written {
             Some(true) => self.take_level_file(),
             Some(false) => self.level_files.writing = None,
             None => {}

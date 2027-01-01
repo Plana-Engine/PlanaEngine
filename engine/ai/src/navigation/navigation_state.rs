@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use log::warn;
-use plana_core::background::{self, FreedInBackground};
+use plana_core::background::{FreedInBackground, Prepared};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::WorldPosition;
 use plana_core::sections;
@@ -68,27 +68,22 @@ impl Clone for WorldMesh {
 #[derive(Debug)]
 struct Rebuild {
     origin: WorldPosition,
-    made: OnceLock<Result<WorldMesh>>,
-    /// Until the world takes it.
+    made: Prepared<Result<BuiltMesh>>,
+}
+
+#[derive(Debug)]
+struct BuiltMesh {
+    mesh: WorldMesh,
+    // The first world can reuse the open mesh. Snapshots only need the tiles.
     opened: Mutex<Option<OpenMesh>>,
 }
 
 impl Rebuild {
-    fn finish(&self, made: Result<NavigationMesh>, cooked: Option<CookedTiles>) {
-        let copy = made.map(|mesh| {
-            let mesh = WorldMesh::new(mesh, cooked);
-            let copy = mesh.clone();
-            *self.opened.lock().unwrap_or_else(PoisonError::into_inner) = mesh.opened.into_inner();
-            copy
-        });
-        let is_first = self.made.set(copy).is_ok();
-        debug_assert!(is_first);
-    }
-
     /// Waits for it.
     fn take(&self) -> std::result::Result<WorldMesh, &Error> {
-        let mut mesh = self.made.wait().as_ref()?.clone();
-        let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
+        let built = self.made.get().as_ref()?;
+        let mut mesh = built.mesh.clone();
+        let mut opened = built.opened.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(opened) = opened.take() {
             mesh.opened = OnceLock::from(opened);
         }
@@ -357,12 +352,6 @@ impl NavigationState {
         origin: WorldPosition,
         make_triangles: impl FnOnce() -> Vec<Triangle> + Send + 'static,
     ) {
-        let rebuild = Arc::new(Rebuild {
-            origin,
-            made: OnceLock::new(),
-            opened: Mutex::new(None),
-        });
-        self.rebuild = Some(rebuild.clone());
         let previous = self.mesh().map(|mesh| mesh.parts().clone());
         let previous = previous.filter(|_| origin == self.origin);
         self.planned_area.clone_from(&self.area);
@@ -395,12 +384,18 @@ impl NavigationState {
             if let Ok(mesh) = &mesh {
                 mesh.find_islands();
             }
-            rebuild.finish(mesh, cooked);
+            mesh.map(|mesh| {
+                let mesh = WorldMesh::new(mesh, cooked);
+                BuiltMesh {
+                    mesh: mesh.clone(),
+                    opened: Mutex::new(mesh.opened.into_inner()),
+                }
+            })
         };
-        match haste {
-            Haste::GameWaits => rayon::spawn(|| sections::time("navigation.build", work)),
-            Haste::BesideTheGame => background::spawn("navigation.build", work),
-        }
+        self.rebuild = Some(Arc::new(Rebuild {
+            origin,
+            made: Prepared::new("navigation.build", work),
+        }));
     }
 
     /// The rebuild always counts from the same tick on, however long it takes: from the next one, or with an area after a
