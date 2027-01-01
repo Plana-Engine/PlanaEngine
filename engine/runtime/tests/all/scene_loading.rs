@@ -248,3 +248,23 @@ fn a_frame_that_waits_for_a_scene_counts_no_tick() {
     assert_eq!(play.stage(), SceneStage::AwaitsFirstTick);
     assert_eq!(play.stats().last_frame_ticks, 0);
 }
+
+#[test]
+fn what_the_next_tick_needs_is_looked_for_once_a_tick() {
+    let mut play = play(LIBRARY, |_| {});
+    play.frames_until_shown();
+    play.run_ticks(1);
+    play.reset_time_peaks();
+    let (frames, tick) = (play.stats().frames, play.tick());
+    play.run_ticks(20);
+    let (frames, ticks) = (play.stats().frames - frames, play.tick() - tick);
+    assert!(frames > ticks * 2, "{frames} frames, {ticks} ticks");
+    let told = play.inspect_performance(usize::MAX);
+    let mut sections = told["sections_ms"].elements().iter();
+    let looks = sections.find(|it| it["name"].as_str() == Some("streaming.load_ahead"));
+    let looks = looks.unwrap()["frames"].as_u64().unwrap();
+    assert!(
+        (1..=ticks + 1).contains(&looks),
+        "{looks} looks, {ticks} ticks"
+    );
+}

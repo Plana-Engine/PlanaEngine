@@ -371,8 +371,14 @@ impl Runtime {
     }
 
     /// No tick runs before the files of what comes near are there: a slow disk makes the game wait, not play otherwise.
+    /// What is needed changes with the ticks, so one look after each is enough.
     pub(super) fn waits_for_level(&mut self, span: FrameSpan) -> bool {
-        self.waits_for_assets(span)
-            && !sections::time("streaming.load_ahead", || self.load_level_ahead())
+        let now = (self.scene.generation, self.simulation.tick);
+        if !self.waits_for_assets(span) || self.loading.level_ready_at == Some(now) {
+            return false;
+        }
+        let is_ready = sections::time("streaming.load_ahead", || self.load_level_ahead());
+        self.loading.level_ready_at = is_ready.then_some(now);
+        !is_ready
     }
 }
