@@ -34,15 +34,13 @@ fn check(world: &mut World, expected: &BTreeMap<EntityId, Expected>, gone: &[Ent
     let found: Vec<_> = world.query::<EntityId>().iter().collect();
     assert_eq!(found, all().map(|(entity, _)| entity).collect::<Vec<_>>());
 
-    if let Some(pool) = world.pool_by_name("Common") {
-        let with_common = all().filter(|(_, has)| has.common.is_some());
-        let wanted: Vec<_> = with_common.map(|(entity, _)| entity).collect();
-        let members = pool.members();
-        assert_eq!(members.iter().collect::<Vec<_>>(), wanted);
-        assert_eq!((members.len(), pool.len()), (wanted.len(), wanted.len()));
-        assert_eq!(members.is_empty(), wanted.is_empty());
-        assert_eq!(pool.is_empty(), wanted.is_empty());
-    }
+    let found: Vec<_> = world
+        .query_filtered::<EntityId, With<Common>>()
+        .iter()
+        .collect();
+    let with_common = all().filter(|(_, has)| has.common.is_some());
+    let wanted: Vec<_> = with_common.map(|(entity, _)| entity).collect();
+    assert_eq!(found, wanted);
 
     let found: Vec<_> = world
         .query::<(EntityId, &Common, Option<&Half>)>()

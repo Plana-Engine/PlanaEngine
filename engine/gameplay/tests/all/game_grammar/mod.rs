@@ -5,6 +5,7 @@ mod game;
 use std::rc::Rc;
 
 use plana_core::files::MemoryFiles;
+use plana_gameplay::save_game::{FastRestartRun, fast_restart_to_json};
 use plana_world::components::{
     ChildOf, MaterialOverride, Mesh, PointLight, Transform, Visibility, VisibilityMode,
 };
@@ -115,4 +116,42 @@ fn the_game_that_holds_the_grammar_plays() {
         VisibilityMode::Hidden
     );
     assert_eq!(count_moths(world), 0);
+}
+
+/// All entities with all their components, and the resources of the game.
+fn save(world: &World) -> String {
+    let run = FastRestartRun::default();
+    let save = fast_restart_to_json(world, "", &run).unwrap();
+    save.to_compact_text()
+}
+
+#[test]
+fn the_game_goes_on_from_a_rewind_as_it_did_and_saves_the_same() {
+    let Evening {
+        mut session,
+        lantern,
+        watchman,
+        ..
+    } = start();
+    let request = LightLanternRequest {
+        lantern: link(&session.world, lantern),
+        watchman: link(&session.world, watchman),
+    };
+    session.world.send_request(request);
+    let mut points = Vec::new();
+    for _ in 0..8 {
+        points.push((
+            session.world.capture_snapshot().unwrap(),
+            save(&session.world),
+        ));
+        session.tick();
+    }
+    // From before the lantern is lit, while it burns, and after it is out.
+    for first in [0, 2, 6] {
+        session.world.restore_snapshot(&points[first].0).unwrap();
+        for (_, then) in &points[first..] {
+            assert_eq!(save(&session.world), *then);
+            session.tick();
+        }
+    }
 }
