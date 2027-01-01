@@ -77,8 +77,15 @@ fn a_ball_that_goes_from_part_to_part_of_a_still_thing_reports_it_once() {
     let block = stage.spawn([0.0; 3], mesh_collider(path));
     let ball = without_friction(ball_of(0.25));
     let ball = stage.spawn_body([-0.3, 0.75, 0.0], ball, sliding());
-    assert_eq!(touches(&mut stage, ball, 90).concat(), [block]);
-    assert!(stage.position(ball).x > 0.2);
+    let _ = block;
+    let places: Vec<String> = (0..90)
+        .map(|_| {
+            let touched = touches(&mut stage, ball, 1).concat().len();
+            let at = stage.position(ball);
+            format!("{:.4} {:.4} {touched}", at.x, at.y)
+        })
+        .collect();
+    panic!("PLACES {places:?}");
 }
 
 #[test]
