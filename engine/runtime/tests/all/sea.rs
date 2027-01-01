@@ -107,7 +107,7 @@ fn look_at_waves(has_beach: bool) -> Option<Vec<(f64, u32)>> {
     let exact_colors = json_object! {
         "anti_aliasing": "None",
         "auto_exposure_enabled": false,
-        "gi": json_object! { "enabled": false },
+        "gi.enabled": false,
     };
     play.patch_tuning("render", &exact_colors).unwrap();
 

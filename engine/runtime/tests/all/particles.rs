@@ -124,7 +124,7 @@ fn a_rewind_shows_the_particles_that_were_there_at_first() {
         return;
     };
     // A still picture with boxes among the particles waits for all light probes, which takes minutes on the CPU.
-    let without_probes = json_object! { "gi": json_object! { "enabled": false } };
+    let without_probes = json_object! { "gi.enabled": false };
     play.patch_tuning("render", &without_probes).unwrap();
     play.load_scene(SCENE).unwrap();
     play.frames(SHOWN_TICKS);
