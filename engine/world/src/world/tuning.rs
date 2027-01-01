@@ -222,7 +222,7 @@ impl World {
     pub fn patch_tuning_in_play(&mut self, name: &str, values: &Json) -> Result<()> {
         self.write_tuning(name, values, Start::CurrentValues)
     }
-    pub fn replace_tuning_in_play(&mut self, name: &str, values: &Json) -> Result<()> {
+    pub(crate) fn replace_tuning_in_play(&mut self, name: &str, values: &Json) -> Result<()> {
         let values = self.with_view_options(name, values);
         self.write_tuning(name, &values, Start::Defaults)
     }

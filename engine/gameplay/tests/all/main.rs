@@ -3,6 +3,7 @@
 mod camera_rig;
 mod debug_lines;
 mod follow_lag;
+mod game_grammar;
 mod game_state;
 mod hits;
 mod input_names;

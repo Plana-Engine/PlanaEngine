@@ -4,6 +4,7 @@ mod build_features;
 mod content_paths;
 mod document_paths;
 mod files;
+mod game_grammar;
 mod icon;
 mod modules;
 mod source_files;

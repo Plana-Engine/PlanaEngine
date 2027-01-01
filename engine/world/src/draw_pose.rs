@@ -154,7 +154,7 @@ impl DrawPoses<'_> {
 impl GlobalTransform {
     /// Moved along when its parent is drawn at `to` instead of `from`.
     #[must_use]
-    pub fn moved_with_parent(self, from: &Self, to: &Self) -> Self {
+    fn moved_with_parent(self, from: &Self, to: &Self) -> Self {
         if from.position == to.position && from.rotation == to.rotation {
             return self;
         }

@@ -1,7 +1,7 @@
 use crate::Resource;
 use crate::components::RuntimeKey;
 
-pub const DEFAULT_FIXED_TICK_HZ: u32 = 60;
+const DEFAULT_FIXED_TICK_HZ: u32 = 60;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimePause {

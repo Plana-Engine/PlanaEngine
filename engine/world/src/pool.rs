@@ -82,7 +82,7 @@ impl Revisions {
         }
     }
     /// Goes past what `other` had reached too, so that nobody who followed either one takes this for what they know.
-    pub fn go_past(&mut self, other: &Self) {
+    fn go_past(&mut self, other: &Self) {
         self.grow(other.blocks.len());
         let past = |own: &Cell<u64>, other: u64| own.set(own.get().max(other) + 1);
         past(&self.total, other.total.get());
@@ -90,7 +90,7 @@ impl Revisions {
             past(own, other.of(block));
         }
     }
-    pub fn note_everywhere(&mut self) {
+    pub(crate) fn note_everywhere(&mut self) {
         self.go_past(&Self::default());
     }
 }
@@ -380,7 +380,7 @@ macro_rules! walk {
         }
         impl<'a, T: Component> $name<'a, T> {
             #[inline]
-            pub fn used_blocks(&self, group: usize) -> u64 {
+            pub(crate) fn used_blocks(&self, group: usize) -> u64 {
                 self.members.map_or(0, |members| members.used_blocks(group))
             }
             #[inline]
