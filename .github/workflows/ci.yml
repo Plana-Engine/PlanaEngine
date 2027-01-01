@@ -279,6 +279,7 @@ jobs:
           - { part: renderer, crates: renderer }
           - { part: light, crates: renderer }
           - { part: looks, crates: looks }
+          - { part: characters, crates: looks }
           - { part: levels, crates: looks }
           - { part: effects, crates: looks }
           - { part: runtime, crates: runtime }
@@ -464,6 +465,7 @@ jobs:
             { "part": "renderer", "crates": "engine" },
             { "part": "light", "crates": "engine" },
             { "part": "looks", "crates": "games" },
+            { "part": "characters", "crates": "games" },
             { "part": "levels", "crates": "games" },
             { "part": "effects", "crates": "games" },
             { "part": "runtime", "crates": "tools" },

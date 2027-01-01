@@ -2,7 +2,7 @@
 # CI only: runs one part of the tests, so that CI can run the parts side by side. `rest` is what no other part has, and
 # `engine` is all but `games` and `tools`, so a new crate is in both.
 #   test.sh [--build] [--coverage <lcov file>] <part>
-#   In the merge queue: renderer|light|looks|levels|effects|runtime|drawn|programs|rest on Linux,
+#   In the merge queue: renderer|light|looks|characters|levels|effects|runtime|drawn|programs|rest on Linux,
 #   games|tools|engine on Windows.
 # With --build it only builds them.
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
@@ -16,7 +16,8 @@ RENDERER=(plana_render)
 # `light` has these tests of the renderer, and `renderer` the others.
 LIGHT=(probe_gi:: reflection_probes::)
 LOOKS=(plana_playtest showcase)
-# `effects` has the second of these tests of them, `levels` the rest of the first, and `looks` the others.
+# `characters`, `levels` and `effects` have these tests of them, `levels` without those of `effects`, and `looks` the others.
+CHARACTERS=(characters::)
 LEVELS=(levels::)
 EFFECTS=(levels::effects::)
 RUNTIME=(plana_runtime plana_agent)
@@ -55,7 +56,11 @@ case "$part" in
         ;;
     looks)
         packages=("${LOOKS[@]/#/--package=}")
-        names=("${LEVELS[@]/#/--skip=}")
+        names=("${CHARACTERS[@]/#/--skip=}" "${LEVELS[@]/#/--skip=}")
+        ;;
+    characters)
+        packages=("${LOOKS[@]/#/--package=}")
+        names=("${CHARACTERS[@]}")
         ;;
     levels)
         packages=("${LOOKS[@]/#/--package=}")
@@ -90,7 +95,7 @@ esac
 if [ -n "$report" ]; then
     # shellcheck source=/dev/null
     source <(cargo llvm-cov show-env --sh)
-    if [ "$part" = looks ] || [ "$part" = levels ] || [ "$part" = effects ]; then
+    if [ "$part" = looks ] || [ "$part" = characters ] || [ "$part" = levels ] || [ "$part" = effects ]; then
         # These cook whole games, which takes five times as long while the lines of the cooker are counted. Its own tests
         # are in `rest`.
         crates="${__CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES:?cargo-llvm-cov names the crates that it counts elsewhere}"
