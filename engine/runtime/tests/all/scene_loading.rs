@@ -61,17 +61,25 @@ impl Play {
         self.scene_load_progress().stage
     }
     #[track_caller]
-    fn frames_while(&mut self, mut waits: impl FnMut(&mut Self) -> bool) {
+    fn frames_while(&mut self, waits: impl FnMut(&mut Self) -> bool) {
+        self.frames_while_within(TIME_LIMIT, waits);
+    }
+    #[track_caller]
+    fn frames_while_within(&mut self, limit: Duration, mut waits: impl FnMut(&mut Self) -> bool) {
         let started = Instant::now();
         while waits(self) {
-            assert!(started.elapsed() < TIME_LIMIT, "it takes too long");
+            assert!(started.elapsed() < limit, "it takes too long");
             self.frames(1);
             std::thread::sleep(Duration::from_millis(1));
         }
     }
     #[track_caller]
     pub fn frames_until_shown(&mut self) {
-        self.frames_while(|play| play.stage() != SceneStage::Shown);
+        self.frames_until_shown_within(TIME_LIMIT);
+    }
+    #[track_caller]
+    pub fn frames_until_shown_within(&mut self, limit: Duration) {
+        self.frames_while_within(limit, |play| play.stage() != SceneStage::Shown);
     }
     #[track_caller]
     fn run_ticks(&mut self, count: u64) {

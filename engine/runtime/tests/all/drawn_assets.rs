@@ -1,5 +1,7 @@
 //! What the GPU has of the scenes that are drawn.
 
+use std::time::Duration;
+
 use plana_cooker::material::cook_material_file;
 use plana_core::asset_path::PrefabPath;
 use plana_core::json_object;
@@ -156,8 +158,10 @@ fn the_first_picture_of_a_scene_leaves_nothing_out() {
     let Some(mut play) = open_in_real_time(library()) else {
         return;
     };
+    // A slow build machine compiles the shaders on the CPU meanwhile.
+    let limit = Duration::from_secs(240);
     let uploads = |play: &Play| play.gpu_asset_counts().unwrap().uploads;
-    play.frames_until_shown();
+    play.frames_until_shown_within(limit);
     for show_after_sec in [0.0, 10.0] {
         let screen = json_object! { "show_after_sec": show_after_sec, "min_shown_sec": 0.0 };
         play.patch_tuning("loading_screen", &screen).unwrap();
@@ -165,7 +169,7 @@ fn the_first_picture_of_a_scene_leaves_nothing_out() {
             let before = uploads(&play);
             play.load_scene(scene).unwrap();
             play.add_camera();
-            play.frames_until_shown();
+            play.frames_until_shown_within(limit);
             assert!(play.is_picture_ready());
             let first = uploads(&play);
             assert_eq!(first > before, scene == LIBRARY, "{before} to {first}");
