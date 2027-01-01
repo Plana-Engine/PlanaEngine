@@ -20,6 +20,61 @@ fn posture(session: &Session) -> &LocomotionInputRuntime {
 }
 
 #[test]
+fn a_running_jump_lands_and_returns_to_the_blend_space() {
+    let mut session = Session::new();
+    settle_at(&mut session, 20.0, 0.05, 24.0);
+    let player = session.player;
+    let cache = session.get::<AnimationCacheRuntime>(player);
+    let graph = &cache.graph_use.as_ref().unwrap().graph;
+    assert!(!graph.motion_matching.is_enabled());
+    assert!(graph.locomotion_samples.len() > 1);
+    let sprint = Held {
+        keys: &[KeyCode::LeftShift],
+        ..Held::FORWARD
+    };
+    session.hold(90, sprint);
+    session.hold(
+        1,
+        Held {
+            keys: &[KeyCode::LeftShift, KeyCode::Space],
+            ..sprint
+        },
+    );
+    session.hold(15, sprint);
+    assert_eq!(posture(&session).posture, Posture::Jumping);
+    assert!((0..90).any(|_| {
+        session.hold(1, sprint);
+        session
+            .get::<AnimationCacheRuntime>(player)
+            .last_landing_clip_path
+            .contains("JumpLeap")
+    }));
+    session.hold(90, sprint);
+    assert!(session.character().is_grounded);
+    assert!(session.get::<AnimatorRuntime>(player).landing.is_none());
+    assert!(posture(&session).locomotion_speed_mps > 2.5);
+}
+
+#[test]
+fn a_long_drop_plays_a_heavy_landing_then_releases_the_player() {
+    let mut session = Session::new();
+    settle_at(&mut session, 20.0, 0.05, 24.0);
+    session.place_player(20.0, 6.0, 24.0, 0.0);
+    let player = session.player;
+    let landing = (0..120).find_map(|_| {
+        session.ticks(1);
+        session.get::<AnimatorRuntime>(player).full_body_montage
+    });
+    assert_eq!(landing, Some(StringId::new("LandHeavy")));
+    session.ticks(150);
+    assert!(session.character().is_grounded);
+    assert_eq!(
+        session.get::<AnimatorRuntime>(player).full_body_montage,
+        None
+    );
+}
+
+#[test]
 fn a_player_hops_onto_the_higher_jump_block() {
     let mut session = Session::new();
     session.ticks(30);

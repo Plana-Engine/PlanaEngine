@@ -3,6 +3,8 @@
 1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 상자를 물리로 무너뜨리는 샘플입니다.
 `run_plana.bat first_person_sample`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game first_person_sample`를 실행하면 바로 플레이합니다.
 
+3인칭 샘플과 같은 `engine://animation_graphs/humanoid_blend_space.animgraph.json`에서 이동 속도와 방향에 따라 클립을 섞고, 도약과 공중 동작을 거쳐 착지합니다.
+
 ## 조작법
 
 | 입력 | 동작 |

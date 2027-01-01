@@ -7,9 +7,11 @@ mod quality;
 mod stick;
 mod variants;
 
+use plana_anim::components::AnimationGraphPlayer;
 use plana_anim::runtime::AnimatorRuntime;
 use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
+use plana_core::asset_path::AnimationGraphPath;
 use plana_core::input::KeyCode;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition, wrap_signed_rad, yaw_rad_of};
@@ -27,6 +29,17 @@ use stick::{BACK, FORWARD, RIGHT};
 const LANE_X_M: f64 = 20.0;
 const LANE_START_Z_M: f64 = 24.0;
 
+fn motion_matching_session() -> Session {
+    let mut session = Session::new();
+    let player = session.player;
+    let world = session.world_and_edits().0;
+    let graph = world.get_mut::<AnimationGraphPlayer>(player).unwrap();
+    graph.graph = Some(AnimationGraphPath::from_text(
+        "engine://animation_graphs/humanoid_motion_matching.animgraph.json",
+    ));
+    session
+}
+
 fn start_at(session: &mut Session, at: [f64; 3], yaw_deg: f32) {
     session.set_camera(yaw_deg, 15.0);
     session.place_player(at[0], at[1], at[2], yaw_deg);
@@ -35,7 +48,7 @@ fn start_at(session: &mut Session, at: [f64; 3], yaw_deg: f32) {
 
 #[test]
 fn a_teleported_motion_matching_player_stands_on_its_capsule() {
-    let mut session = Session::new();
+    let mut session = motion_matching_session();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
     session.walk_forward(90);
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 10.0], 0.0);
@@ -46,7 +59,7 @@ fn a_teleported_motion_matching_player_stands_on_its_capsule() {
 #[test]
 fn a_clip_that_starts_over_goes_on_with_the_same_part_of_the_step() {
     const STEPS_SEC: f32 = 2.0 / 3.0;
-    let mut session = Session::new();
+    let mut session = motion_matching_session();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
     let running = Held {
         keys: &[KeyCode::LeftShift],
@@ -98,7 +111,7 @@ fn the_hips_rise_with_a_player_that_runs_up_the_stairs() {
 #[test]
 fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
     for (size, walk_mps, sprint_mps) in [(1.0, 2.0, 6.0), (0.6, 1.25, 3.7), (1.5, 1.6, 5.0)] {
-        let mut session = Session::new();
+        let mut session = motion_matching_session();
         let player = session.player;
         let world = session.world_and_edits().0;
         let character = world.get_mut::<CharacterMovement>(player).unwrap();
@@ -128,7 +141,7 @@ fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
 
 #[test]
 fn an_aiming_motion_matching_player_runs_any_way_with_its_aim_clips_and_faces_the_aim() {
-    let mut session = Session::new();
+    let mut session = motion_matching_session();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 12.0], 0.0);
     let aim_at = |session: &mut Session, yaw| {
         let player = session.player;
@@ -229,7 +242,7 @@ fn locomotion_lines_show_the_move_input_and_both_motion_matching_paths_ahead() {
     const INPUT: Vec4 = Vec4::new(0.25, 0.55, 1.0, 1.0);
     const PREDICTED: Vec4 = Vec4::new(0.25, 0.95, 0.35, 1.0);
     const PLAYING: Vec4 = Vec4::new(1.0, 0.6, 0.15, 1.0);
-    let mut session = Session::new();
+    let mut session = motion_matching_session();
     session
         .patch_tuning("debug_draw", &json_object! {"locomotion": true})
         .unwrap();

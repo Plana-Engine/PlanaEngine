@@ -1,5 +1,7 @@
 use first_person_sample::FirstPersonSample;
+use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_core::angle::Degrees;
+use plana_core::input::KeyCode;
 use plana_core::math::{Vec2, yaw_forward};
 use plana_gameplay::camera_rig::{
     CameraAimRequest, FirstPersonCameraRuntime, ThirdPersonCamera, wants_mouse_lock,
@@ -17,6 +19,36 @@ fn walking_yaw_rad(play: &Playtest) -> f32 {
     play.get::<CharacterMoveInput>(character)
         .reference_yaw_rad
         .0
+}
+
+#[test]
+fn the_first_person_body_blends_back_to_idle_after_a_standing_jump() {
+    let mut play = start();
+    let player = play.named("FirstPersonCharacter");
+    play.ticks(60);
+    let cache = play.get::<AnimationCacheRuntime>(player);
+    let graph = &cache.graph_use.as_ref().unwrap().graph;
+    assert!(!graph.motion_matching.is_enabled());
+    assert!(graph.locomotion_samples.len() > 1);
+    let ground = play.position(player).y;
+    play.hold(
+        1,
+        Held {
+            keys: &[KeyCode::Space],
+            ..Held::NOTHING
+        },
+    );
+    play.ticks(20);
+    assert!(play.position(player).y > ground + 0.3);
+    assert!((0..90).any(|_| {
+        play.ticks(1);
+        play.get::<AnimationCacheRuntime>(player)
+            .last_landing_clip_path
+            .contains("JumpStand")
+    }));
+    play.ticks(90);
+    assert!((play.position(player).y - ground).abs() < 0.05);
+    assert!(play.get::<AnimatorRuntime>(player).landing.is_none());
 }
 
 #[test]
