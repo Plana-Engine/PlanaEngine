@@ -25,7 +25,6 @@
 ```mermaid
 flowchart TD
     subgraph Tools
-        Games["게임"]
         CLI["plana"]
         Editor["editor"]
         Pictures["pictures"]
@@ -61,7 +60,6 @@ flowchart TD
         Platform["platform"]
     end
 
-    Games --> Gameplay & AI & Water & Particles & UI & Settings
     CLI --> Launch & Editor
     Editor --> Agent --> Runtime
     Launch --> Runtime
