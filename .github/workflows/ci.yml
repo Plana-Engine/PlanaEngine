@@ -282,6 +282,7 @@ jobs:
           - { part: levels, crates: looks }
           - { part: effects, crates: looks }
           - { part: runtime, crates: runtime }
+          - { part: drawn, crates: runtime }
           - { part: programs, crates: programs }
           - { part: rest, crates: rest }
     runs-on: ubuntu-24.04
@@ -466,6 +467,7 @@ jobs:
             { "part": "levels", "crates": "games" },
             { "part": "effects", "crates": "games" },
             { "part": "runtime", "crates": "tools" },
+            { "part": "drawn", "crates": "tools" },
             { "part": "programs", "crates": "tools" },
             { "part": "rest", "crates": "engine" }
           ]' || '[
