@@ -5,6 +5,7 @@ mod breaking;
 mod characters;
 mod colliders;
 mod components;
+mod contacts;
 mod hit_characters;
 mod queries;
 mod ragdolls;
