@@ -16,7 +16,8 @@ a file that the person gave you with it: read it before you answer, and leave th
 copy or import it. See a video with video_read. Word, Excel, PowerPoint and HWPX files are ZIP archives of XML: unpack a copy elsewhere when no tool \
 of yours reads them. When the person says something just looked wrong, call \
 replay_save right away (the engine keeps the input since the scene started), then replay_play it with watch_last_sec \
-(e.g. 10) to see it again and inspect the paused end; replay_inspect tells whether it reproduced. Follow AGENTS.md. \
+(e.g. 10) to see it again and inspect the paused end; replay_inspect tells whether it reproduced. \
+Follow AGENTS.md if present. \
 Save the scene only when the person asks. Do not call engine_quit unless the person asks. Actions that need approval \
 show buttons to the person. This executable is running, so do not build it yourself (the link would fail): after \
 changing Rust code call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds while the game \
@@ -36,7 +37,7 @@ files in content/ and samples/*/content/, and never call engine_rebuild_restart.
 /// After `INSTRUCTIONS`, for a game in a folder of its own.
 pub(super) const OUTSIDE_GAME: &str = "
 The game is the folder you work in; the engine is installed elsewhere and comes without its Rust source: change nothing \
-there. The plana that AGENTS.md of the game names is {program}. After --add-code or a change of the game's code, call \
+there. Use {program} to run plana commands. After --add-code or a change of the game's code, call \
 engine_rebuild_restart. When the game needs a prop or a piece of architecture that it does not have, you can make the \
 model with the Blender on this PC: read model_maker/make_model.py beside that plana first (in a checkout of the engine \
 scripts/content/make_model.py).";
