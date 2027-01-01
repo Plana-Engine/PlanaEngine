@@ -16,6 +16,8 @@ mod scene_edits;
 mod scheduler;
 mod sharing;
 mod snapshot;
+mod storage_results;
+mod storage_speed;
 mod system_params;
 mod transforms;
 mod tuning;

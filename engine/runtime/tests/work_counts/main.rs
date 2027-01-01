@@ -20,6 +20,7 @@ use plana_runtime::runtime::Runtime;
 use plana_world::components::Transform;
 use plana_world::entity::EntityRef;
 use plana_world::prefab::SpawnOptions;
+use plana_world::world::World;
 
 use allocation_count::allocation_count;
 
@@ -325,4 +326,44 @@ fn things_that_stand_still_cost_nothing() {
             "{phase}: something goes through all the props: {few:?} beside 1,000, {many:?} beside 10,000"
         );
     }
+}
+
+/// What it costs to keep a point to rewind to after one of many entities moved, and its first one.
+fn count_rewind_point_allocations(entity_count: usize) -> [u64; 2] {
+    let mut world = World::new(1);
+    let mover = world.spawn("Mover");
+    world.insert(mover, Transform::default());
+    for index in 1..entity_count {
+        let prop = world.spawn("Prop");
+        world.insert(prop, Transform::at(index as f64, 0.0, 0.0));
+    }
+    let count = |world: &World| {
+        let before = allocation_count();
+        let point = world.capture_snapshot().unwrap();
+        (allocation_count() - before, point)
+    };
+    let (first, mut last) = count(&world);
+    let next = (0..5).map(|_| {
+        let mut place = world.get_mut::<Transform>(mover).unwrap();
+        place.edit(|place| place.position.x += 0.1);
+        let (allocations, point) = count(&world);
+        last = point;
+        allocations
+    });
+    let next = next.min().unwrap();
+    drop(last);
+    [first, next]
+}
+
+#[test]
+fn a_point_to_rewind_to_copies_only_what_changed() {
+    let _turn = wait_for_turn();
+    let [first_of_few, few] = count_rewind_point_allocations(1_000);
+    let [first_of_many, many] = count_rewind_point_allocations(50_000);
+    assert!(first_of_many > first_of_few);
+    assert!(
+        many <= few + 100,
+        "something is copied for each entity that stayed as it was: {few} allocations beside 1,000, {many} beside \
+         50,000"
+    );
 }

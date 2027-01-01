@@ -261,6 +261,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **게임용 문법**: 게임이 `plana_world`에서 가져다 쓸 수 있는 이름은 작은 예제 게임 하나(`engine/gameplay/tests/all/game_grammar/game.rs`)가 쓰는 것뿐입니다.
   저장소 밖의 게임도 같은 이름으로 짜여 있어, 이 예제가 그대로 컴파일되고 돌면 안쪽(컴포넌트 저장, 쿼리, 스케줄러)을 새로 짜도 게임 코드는 고치지 않습니다.
   샘플이 다른 이름을 쓰면 `tests/repository`가 실패하고, 이름이나 쓰는 모양이 바뀌면 예제가 컴파일되지 않습니다.
+  새로 짠 안쪽은 되감거나 잠시 치워 두거나 저장해도 결과가 같아야 하고(`engine/world/tests/all/storage_results.rs`), 이 테스트는 안쪽의 타입을 쓰지 않으므로 고치지 않고 그대로 통과해야 합니다.
 - **시스템 순서**: 단계(`SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 프레임마다 돌고, 밀린 틱은 상한까지만 따라잡고 버립니다.
   게임 시스템은 `Input`(조작), `PrePhysics`(물리 전에 움직이기), `PostPhysics`(물리 결과를 카메라보다 먼저 고치기), `Gameplay`(게임 규칙)에 들어갑니다.
@@ -931,6 +932,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 큰 레벨의 게이트 (시드로 만든 4 km 도시를 30분 자동 주행) | `cargo build --release` 뒤 `scripts/capture/city_benchmark.py` |
 | 비싼 라이트, 이펙트, 메시, 머티리얼 찾기 (멈춘 한 순간을 하나씩 빼고 다시 그려 비교) | 에이전트의 `perf_costs` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
+| 컴포넌트 저장 방식을 바꾸기 전과 뒤의 쿼리·되감기 속도 비교 (같은 PC에서만) | `cargo test --workspace --test all storage_speed -- --ignored --nocapture` |
 | 시스템, 엔진 코드 구간(`plana_core::sections`), 렌더 패스별 시간, 모듈과 함수별 프로세스 메모리(`plana_core::heap_use`), GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` (묻기 시작한 뒤 10분 동안만 재고, 평소에는 프레임과 틱의 시간만 잼) |
 | GPU가 그림 하나를 그린 과정을 패스별로 보기 | `renderdoccmd capture --opt-hook-children target/debug/plana --game <게임 폴더> --editor`로 시작한 뒤 RenderDoc의 F12, 에이전트는 `renderdoc_capture` |
 | 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |

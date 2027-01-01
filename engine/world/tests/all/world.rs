@@ -1,4 +1,5 @@
 use plana_core::error::{ErrorCode, Result};
+use plana_core::random::RandomStream;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_world::components::{Camera, DepthOfField, Name, Projection, Tag, Transform};
@@ -467,6 +468,37 @@ fn the_membership_revision_changes_only_with_the_members() {
     world.insert(d, Tag::default());
     assert_ne!(members(&world), before);
     assert_eq!(with_tag(&world), [a, b, d]);
+}
+
+#[test]
+fn the_members_of_a_pool_are_the_entities_that_a_query_finds() {
+    let mut world = World::new(1);
+    let mut random = RandomStream::from_keys(&[9]);
+    let mut entities: Vec<_> = (0..5000).map(|_| world.spawn("")).collect();
+    for step in 0..20_000 {
+        let place = random.next_u64() as usize % entities.len();
+        let entity = entities[place];
+        match random.next_u64() % 5 {
+            0 | 1 => world.insert(entity, Tag::default()),
+            2 | 3 => world.remove::<Tag>(entity),
+            _ => {
+                world.despawn(entity);
+                entities[place] = world.spawn("");
+            }
+        }
+        if step % 2000 == 1999 {
+            let wanted = with_tag(&world);
+            let pool = world.pool_by_name("Tag").unwrap();
+            let members = pool.members();
+            assert_eq!(members.iter().collect::<Vec<_>>(), wanted);
+            assert_eq!((members.len(), pool.len()), (wanted.len(), wanted.len()));
+            assert!(!members.is_empty() && !pool.is_empty());
+        }
+    }
+    world.clear();
+    let pool = world.pool_by_name("Tag").unwrap();
+    assert!(pool.members().is_empty() && pool.is_empty());
+    assert_eq!((pool.members().len(), pool.len()), (0, 0));
 }
 
 #[test]
