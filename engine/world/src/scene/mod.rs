@@ -340,7 +340,7 @@ pub fn scene_to_json(world: &World) -> Json {
 }
 
 /// What a scene file holds about the entity, with every field and with links as UUIDs.
-pub fn make_scene_entry(world: &World, entity: EntityId) -> Json {
+pub(crate) fn make_scene_entry(world: &World, entity: EntityId) -> Json {
     let mut entry = world.entity_to_json(entity, FieldFilter::Saved);
     let mut components = scene_components_of(world, entity, &entry["components"]);
     clear_runtime_links(world, &mut components);
@@ -349,7 +349,7 @@ pub fn make_scene_entry(world: &World, entity: EntityId) -> Json {
 }
 
 /// Of a prefab instance's root, only where it is and the links that differ from the prefab's.
-pub fn scene_components_of(world: &World, entity: EntityId, serialized: &Json) -> Json {
+pub(crate) fn scene_components_of(world: &World, entity: EntityId, serialized: &Json) -> Json {
     if !world.has::<Prefab>(entity) {
         return serialized.clone();
     }

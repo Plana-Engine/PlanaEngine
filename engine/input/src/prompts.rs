@@ -126,7 +126,7 @@ fn gamepad_images(folder: &str) -> Vec<InputPromptImage> {
 }
 
 impl InputPromptParams {
-    pub fn find_image(
+    fn find_image(
         &self,
         device: InputDeviceKind,
         family: GamepadFamily,

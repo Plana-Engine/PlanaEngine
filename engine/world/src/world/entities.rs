@@ -129,7 +129,7 @@ impl Entities {
     pub fn slot_count(&self) -> usize {
         self.slots.len()
     }
-    pub fn free_count(&self) -> usize {
+    pub(super) fn free_count(&self) -> usize {
         self.free.len()
     }
     pub fn seed(&self) -> u64 {

@@ -76,7 +76,7 @@ impl EntityEdits {
 
     /// Adds the edits another instance has of the same prefab entity. The newer one wins where both set a value; gives
     /// how many values lost to another one.
-    pub fn merge_newer(&mut self, other: &Self) -> usize {
+    pub(crate) fn merge_newer(&mut self, other: &Self) -> usize {
         if self.is_despawned() || other.is_despawned() {
             let lost = usize::from(self.kind != other.kind);
             if !self.is_despawned() {

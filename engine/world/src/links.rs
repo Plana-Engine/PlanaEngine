@@ -8,11 +8,11 @@ use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, Reflect as _, TypeI
 use plana_core::uuid::Uuid;
 
 /// A link field, a list of links or a map of links.
-pub fn holds_links(field: &FieldInfo) -> bool {
+fn holds_links(field: &FieldInfo) -> bool {
     field.kind == FieldKind::EntityRef || field.element_kind == FieldKind::EntityRef
 }
 
-pub fn is_link_field(source: &World, component: &str, key: &str) -> bool {
+pub(crate) fn is_link_field(source: &World, component: &str, key: &str) -> bool {
     let field = source
         .pool_by_name(component)
         .and_then(|pool| pool.info().find_field(key));
@@ -100,7 +100,7 @@ pub fn find_links_to(world: &World, targets: &[Uuid]) -> Vec<FoundLink> {
 
 /// Calls `change` with the component, the label and the text of every link in `{component name: fields}`, and writes
 /// what it returns.
-pub fn change_links(
+pub(crate) fn change_links(
     source: &World,
     components: &mut Json,
     mut change: impl FnMut(&str, &str, &str) -> Option<String>,
@@ -116,7 +116,7 @@ pub fn change_links(
 }
 
 /// The parent in the `ChildOf` of a file's entity entry.
-pub fn parent_of_entry(entry: &Json) -> Option<Uuid> {
+pub(crate) fn parent_of_entry(entry: &Json) -> Option<Uuid> {
     parse_link(entry["components"]["ChildOf"].str_or("parent", ""))
 }
 
@@ -125,7 +125,7 @@ pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
 }
 
 /// The patch that turns the component's `old` fields into `new`: a field that `new` left out goes back to its default.
-pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Json) -> Json {
+pub(crate) fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Json) -> Json {
     let mut changed = Json::object();
     for (key, value) in new.members() {
         if old.get(key) != Some(value) {
@@ -144,7 +144,12 @@ pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Js
 
 /// Takes out of `patch` the components that the `old` file has and the game took from the live entity since: they stay
 /// away, and a patch holds only the fields that changed.
-pub fn leave_out_removed_components(live: &World, entity: EntityId, old: &Json, patch: &mut Json) {
+pub(crate) fn leave_out_removed_components(
+    live: &World,
+    entity: EntityId,
+    old: &Json,
+    patch: &mut Json,
+) {
     let is_removed = |name: &str| {
         let pool = live.pool_by_name(name);
         old.contains(name) && pool.is_some_and(|pool| !pool.contains(entity))
@@ -158,7 +163,11 @@ pub fn leave_out_removed_components(live: &World, entity: EntityId, old: &Json, 
 }
 
 /// What turns the `old` components into the `new` ones: a patch, and the names of those that go.
-pub fn find_component_changes(source: &World, old: &Json, new: &Json) -> (Json, Vec<String>) {
+pub(crate) fn find_component_changes(
+    source: &World,
+    old: &Json,
+    new: &Json,
+) -> (Json, Vec<String>) {
     let mut patch = Json::object();
     for (name, fields) in new.members() {
         match old.get(name) {

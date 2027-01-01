@@ -277,7 +277,7 @@ fn axis_and_direction(name: StringId) -> Option<(StringId, &'static str)> {
 
 impl InputContextBindings {
     /// The actions, and the directions of the 2D axes that have keys ("move.up").
-    pub fn names_of_keys(&self) -> impl Iterator<Item = StringId> {
+    pub(crate) fn names_of_keys(&self) -> impl Iterator<Item = StringId> {
         let directions = self.axes_2d.iter().flat_map(|(axis, binding)| {
             let with_keys = binding.directions().into_iter();
             let with_keys = with_keys.filter(|(_, keys)| !keys.0.is_empty());
@@ -292,7 +292,7 @@ impl InputContextBindings {
             Some(directions.find(|(direction, _)| *direction == wanted)?.1)
         })
     }
-    pub fn keys_mut(&mut self, name: StringId) -> Option<&mut InputKeyList> {
+    pub(crate) fn keys_mut(&mut self, name: StringId) -> Option<&mut InputKeyList> {
         self.actions.get_mut(&name).or_else(|| {
             let (axis, direction) = axis_and_direction(name)?;
             self.axes_2d.get_mut(&axis)?.keys_mut(direction)
@@ -410,7 +410,7 @@ pub fn shape_stick(raw: Vec2, radial_deadzone: f32, axial_deadzone: f32, exponen
     stick / magnitude * rescaled.powf(exponent.clamp(0.25, 4.0))
 }
 
-pub fn shape_trigger(raw: f32, deadzone: f32) -> f32 {
+fn shape_trigger(raw: f32, deadzone: f32) -> f32 {
     let deadzone = deadzone.clamp(0.0, 0.85);
     ((raw.clamp(0.0, 1.0) - deadzone) / (1.0 - deadzone)).clamp(0.0, 1.0)
 }
@@ -634,12 +634,12 @@ impl InputBindingsParams {
         contexts.into_iter()
     }
 
-    pub fn action_keys(&self, context: StringId, action: StringId) -> Option<&InputKeyList> {
+    fn action_keys(&self, context: StringId, action: StringId) -> Option<&InputKeyList> {
         self.contexts.get(&context)?.actions.get(&action)
     }
 
     /// The context, or the first other one, that has keys of this name.
-    pub fn find_context_of_keys(
+    pub(crate) fn find_context_of_keys(
         &self,
         context: StringId,
         name: StringId,
