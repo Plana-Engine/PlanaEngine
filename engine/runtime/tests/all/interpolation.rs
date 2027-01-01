@@ -315,13 +315,13 @@ fn a_first_person_view_and_what_it_holds_turn_with_the_mouse_before_a_tick() {
 }
 
 /// Keeps the made assets loaded.
-struct Walker {
-    entity: EntityId,
+pub struct Walker {
+    pub entity: EntityId,
     _assets: (Lease<Skeleton>, Lease<AnimationClip>),
 }
 
 /// Its clip moves the hips 1 m forward in a second.
-fn add_walker(play: &mut Play) -> Walker {
+pub fn add_walker(play: &mut Play) -> Walker {
     const SKELETON: &str = "engine://made/walker/skeleton";
     const AVATAR: &str = "engine://made/walker/avatar";
     const WALK: &str = "engine://made/anim_walk";

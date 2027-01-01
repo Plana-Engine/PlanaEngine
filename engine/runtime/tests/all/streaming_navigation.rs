@@ -1,17 +1,21 @@
 //! A courier who walks through a town 4 km long, of which only the part around the hero is in the world.
 
-use plana_ai::navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
+use plana_ai::navigation::components::{
+    NavigationAgent, NavigationAgentRuntime, NavigationAgentStatus,
+};
 use plana_ai::navigation::navigation_state::NavigationState;
+use plana_anim::runtime::{AnimatorRuntime, SkinnedMeshRuntime};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
-use plana_physics::character::CharacterMovementRuntime;
+use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::RigidBody;
 use plana_runtime::config::InputRecording;
 use plana_world::components::{GlobalOutOfSight, Transform};
 use plana_world::entity::EntityId;
 
-use crate::arena::{ARENA, Courier, Disk, Play, TICK_SEC};
+use crate::arena::{ARENA, Courier, Disk, Hero, Play, TICK_SEC};
+use crate::interpolation::add_walker;
 use crate::streaming::{OTHER, ROWS, at, entity, find, mind_of, uuid, write_town};
 
 const SPEED_MPS: f64 = 12.0;
@@ -212,6 +216,29 @@ fn who_is_too_far_to_see_holds_nothing_in_the_world_and_comes_back_onto_the_grou
     assert!(stood > 300, "{stood}");
     let (position, agent) = courier(&play);
     assert_eq!(agent.status, NavigationAgentStatus::Arrived, "{position:?}");
+}
+
+#[test]
+fn who_is_too_far_to_see_holds_no_pose_until_somebody_comes_near() {
+    let mut play = play_errand_between((0.0, 20.0), (0.0, 0.0), Vec::new());
+    // The hero joins.
+    play.frames(2);
+    let walker = add_walker(&mut play);
+    let entity = walker.entity;
+    play.world.insert(entity, CharacterMovement::default());
+    play.world.insert(entity, NavigationAgent::default());
+    play.world.insert(entity, CharacterMoveInput::default());
+    for (hero_z, is_near) in [(0.0, true), (-900.0, false), (0.0, true)] {
+        let heroes = play.world.query::<(EntityId, &Hero)>();
+        let hero = heroes.iter().next().expect("the hero is in the world").0;
+        play.world.insert(hero, Transform::at(0.0, 0.0, hero_z));
+        play.frames(90);
+        assert_eq!(play.world.has::<GlobalOutOfSight>(entity), !is_near);
+        let mesh = play.world.expect::<SkinnedMeshRuntime>(entity);
+        assert_eq!(!mesh.model_matrices.is_empty(), is_near, "from {hero_z} m");
+        let run = play.world.expect::<AnimatorRuntime>(entity);
+        assert_eq!(!run.base_poses.is_empty(), is_near, "from {hero_z} m");
+    }
 }
 
 #[test]

@@ -373,6 +373,7 @@ struct Character<'a> {
     /// It is shown, or another entity looks at its pose.
     needs_pose: bool,
     hosts_socket: bool,
+    out_of_sight: bool,
     ticks_per_pose: u64,
     next: Next,
 }
@@ -553,6 +554,7 @@ impl<'a> Character<'a> {
             leader: None,
             needs_pose: false,
             hosts_socket: false,
+            out_of_sight: false,
             ticks_per_pose: 1,
             next: Next::Nothing,
         }
@@ -566,8 +568,8 @@ impl<'a> Character<'a> {
         assets: &AssetManager,
     ) {
         // What it carries feeds the game only where somebody is near.
-        self.hosts_socket = required.socket_hosts.contains(&self.entity)
-            && !around.out_of_sight.contains(self.entity);
+        self.out_of_sight = around.out_of_sight.contains(self.entity);
+        self.hosts_socket = required.socket_hosts.contains(&self.entity) && !self.out_of_sight;
         self.needs_pose = self.hosts_socket
             || required.leaders.contains(&self.entity)
             || around.is_shown(self.entity);
@@ -851,6 +853,10 @@ impl<'a> Character<'a> {
     fn plan_pose(&mut self, tick: &Tick) -> Next {
         let delta_sec = tick.time.delta_sec;
         if !self.needs_pose {
+            if self.out_of_sight && !self.run.ragdoll_driven {
+                self.run.free_poses();
+                self.mesh_run.free_poses();
+            }
             self.run.since_last_pose_sec = 0.0;
             return Next::Evaluate {
                 posing: Posing::Hidden,
