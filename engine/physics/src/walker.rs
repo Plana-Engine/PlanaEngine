@@ -337,7 +337,11 @@ impl Simulation {
         let capsule = character.capsule();
         let collider = character.collider;
         let place = pose(character.position, character.rotation);
-        self.rapier.bodies[character.body].set_position(place, true);
+        let is_there = !matches!(character.presence, Presence::Fallen | Presence::OutOfSight);
+        let body = &mut self.rapier.bodies[character.body];
+        body.set_position(place, true);
+        // The rounding of a turn can keep it from ever falling asleep.
+        body.set_enabled(is_there);
         let shown = &mut self.rapier.colliders[collider];
         let is_same = |shape: &Capsule| {
             shape.radius == capsule.radius && shape.half_height() == capsule.half_height()
@@ -346,7 +350,6 @@ impl Simulation {
             shown.set_shape(rapier3d_f64::prelude::SharedShape::new(capsule));
             shown.set_position_wrt_parent(Pose::from_translation(rise_of(&capsule)));
         }
-        let is_there = !matches!(character.presence, Presence::Fallen | Presence::OutOfSight);
         if shown.is_enabled() != is_there {
             shown.set_enabled(is_there);
         }

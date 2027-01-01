@@ -10,6 +10,7 @@ use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::RigidBody;
+use plana_physics::physics_world::PhysicsWorld;
 use plana_runtime::config::InputRecording;
 use plana_world::components::{GlobalOutOfSight, Transform};
 use plana_world::entity::EntityId;
@@ -239,6 +240,26 @@ fn who_is_too_far_to_see_holds_no_pose_until_somebody_comes_near() {
         let run = play.world.expect::<AnimatorRuntime>(entity);
         assert_eq!(!run.base_poses.is_empty(), is_near, "from {hero_z} m");
     }
+}
+
+#[test]
+fn physics_goes_through_nobody_who_walked_near_and_is_too_far_to_see() {
+    // Rounding turns whoever walks at an angle a little in every step, which Rapier takes for a motion.
+    let mut play = play_errand_between((0.0, 20.0), (40.0, -300.0), Vec::new());
+    // What is loose around the hero comes to rest.
+    play.frames(150);
+    let courier = find(&play, uuid(OTHER, 1)).expect("the courier is in the world");
+    let count_active = |play: &Play| {
+        let physics = play.world.resource::<PhysicsWorld>().unwrap();
+        physics.active_body_count()
+    };
+    assert_eq!(count_active(&play), 1);
+    let heroes = play.world.query::<(EntityId, &Hero)>();
+    let hero = heroes.iter().next().expect("the hero is in the world").0;
+    play.world.insert(hero, Transform::at(0.0, 0.0, -900.0));
+    play.frames(300);
+    assert!(play.world.has::<GlobalOutOfSight>(courier));
+    assert_eq!(count_active(&play), 0);
 }
 
 #[test]
