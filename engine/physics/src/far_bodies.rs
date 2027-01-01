@@ -63,14 +63,18 @@ struct FarPart {
 /// Parts that another thread can make, as they are now.
 #[derive(Default)]
 pub(crate) struct StandingFar {
-    parts: Vec<(PhysicsWorld, ReadParked, Arc<Making>)>,
+    /// With what it takes to make those that are not made yet.
+    parts: Vec<(Arc<Making>, Option<(PhysicsWorld, ReadParked)>)>,
 }
 impl StandingFar {
     /// Waits for a thread that is at it already.
     pub fn list_shapes(self) -> Vec<(Uuid, PlacedShape)> {
         let mut shapes = Vec::new();
-        for (world, read, making) in self.parts {
-            let made = making.made.get_or_init(|| make(world, &read));
+        for (making, needed) in self.parts {
+            let made = making.made.get_or_init(|| {
+                let (world, read) = needed.expect("what is made stays so");
+                make(world, &read)
+            });
             shapes.extend_from_slice(&made.standing);
         }
         shapes
@@ -311,7 +315,9 @@ impl PhysicsWorld {
         let near = self.far.parts.iter().filter(is_near);
         let parts = near.map(|(&number, part)| {
             let making = self.far.begin_making(number).clone();
-            (self.new_beside(), part.read.clone(), making)
+            let is_made = making.made.get().is_some();
+            let needed = (!is_made).then(|| (self.new_beside(), part.read.clone()));
+            (making, needed)
         });
         StandingFar {
             parts: parts.collect(),
