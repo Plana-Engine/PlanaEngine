@@ -9,8 +9,8 @@ use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use log::warn;
 use navmesh_rs::detour::{
-    DefaultFilter, MeshTile, NULL_LINK, NavMesh, NavMeshParams, NavMeshQuery, Poly, PolyRef,
-    QueryFilter, STRAIGHTPATH_ALL_CROSSINGS, Status,
+    DefaultFilter, NULL_LINK, NavMesh, NavMeshParams, NavMeshQuery, PolyRef,
+    STRAIGHTPATH_ALL_CROSSINGS, Status,
 };
 use plana_core::angle::Degrees;
 use plana_core::bail;
@@ -296,26 +296,6 @@ impl Islands {
     fn are_joined(&self, mesh: &NavMesh, a: PolyRef, b: PolyRef) -> bool {
         let island = |polygon| self.of_polygon[self.index_of(mesh, polygon) as usize];
         island(a) == island(b)
-    }
-}
-
-/// What can be reached from a polygon.
-struct OnIslandOf<'a>(&'a NavigationMesh, PolyRef);
-
-impl QueryFilter for OnIslandOf<'_> {
-    fn pass_filter(&self, polygon: PolyRef, _: &MeshTile, _: &Poly) -> bool {
-        let Self(mesh, from) = *self;
-        mesh.islands().are_joined(&mesh.mesh, from, polygon)
-    }
-    fn cost(
-        &self,
-        from: &[f32; 3],
-        to: &[f32; 3],
-        _: Option<(PolyRef, &MeshTile, &Poly)>,
-        _: (PolyRef, &MeshTile, &Poly),
-        _: Option<(PolyRef, &MeshTile, &Poly)>,
-    ) -> f32 {
-        Vec3::from_array(*from).distance(Vec3::from_array(*to))
     }
 }
 
@@ -710,6 +690,31 @@ impl NavigationMesh {
         find_nearest_within(query, point, reach)
     }
 
+    /// The nearest place that can be reached from the polygon.
+    fn find_nearest_joined_to(
+        &self,
+        query: &NavMeshQuery,
+        from: PolyRef,
+        point: Vec3,
+        reach: Vec3,
+    ) -> Option<OnMesh> {
+        let at = point.to_array();
+        let mut nearest = None;
+        let mut nearest_m = f32::INFINITY;
+        let filter = DefaultFilter::default();
+        let found = query.query_polygons_with(&at, &reach.to_array(), &filter, &mut |_, _, it| {
+            if self.islands().are_joined(&self.mesh, from, it)
+                && let Ok((place, _)) = query.closest_point_on_poly(it, &at)
+                && Vec3::from_array(place).distance(point) < nearest_m
+            {
+                nearest_m = Vec3::from_array(place).distance(point);
+                nearest = Some((it, place));
+            }
+        });
+        found.ok()?;
+        nearest
+    }
+
     /// The corners of the shortest way, both ends included; empty when no way leads there.
     pub fn find_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
         self.find_way(from, to, Heights::AtCorners)
@@ -750,16 +755,13 @@ impl NavigationMesh {
             if self.most_nodes() > FEW_NODES
                 && !self.islands().are_joined(&self.mesh, start.0, end.0)
             {
-                let filter = OnIslandOf(self, start.0);
                 let farthest_m = offset.x.hypot(offset.z) + size;
                 let wider = |reach_m: &f32| Some(reach_m * 2.0);
                 let mut reaches = std::iter::successors(Some(size), wider)
                     .take_while(|reach_m| *reach_m < 2.0 * farthest_m);
                 end = reaches.find_map(|reach_m| {
-                    let reach = [reach_m, ANY_HEIGHT_M, reach_m];
-                    let found = query.find_nearest_poly(&at.to_array(), &reach, &filter);
-                    let (polygon, nearest, _) = found.ok()?;
-                    (polygon != 0).then_some((polygon, nearest))
+                    let reach = Vec3::new(reach_m, ANY_HEIGHT_M, reach_m);
+                    self.find_nearest_joined_to(&query, start.0, at, reach)
                 })?;
             }
             self.connect(
