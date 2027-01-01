@@ -368,8 +368,8 @@ fn every_surface_type_reads_its_own_fields() {
     }
 }
 
-/// Two blocks beside each other with a gap of 1 m, as the cooker divides a table into its legs.
-fn two_blocks() -> Mesh {
+/// Two blocks of 1 m with their middles this far apart, as the cooker divides a table into its legs.
+pub fn two_blocks(apart_m: f32) -> Mesh {
     let block = |x: f32| -> Vec<Vec3> {
         let corner = |bit: u32, index: u32| if index & bit == 0 { -0.5 } else { 0.5 };
         let corners = 0..8;
@@ -377,7 +377,7 @@ fn two_blocks() -> Mesh {
             .map(|i| Vec3::new(x + corner(1, i), corner(2, i), corner(4, i)))
             .collect()
     };
-    let hulls = vec![block(-1.0), block(1.0)];
+    let hulls = vec![block(-0.5 * apart_m), block(0.5 * apart_m)];
     let mut mesh = mesh_of(hulls.concat().iter().map(Vec3::to_array), &[0, 1, 2]);
     mesh.collision = Some(MeshCollision {
         hulls,
@@ -390,7 +390,7 @@ fn two_blocks() -> Mesh {
 fn a_mesh_of_several_hulls_is_one_body() {
     let (mut stage, assets) = stage_with_assets();
     let path = "engine://test/two_blocks";
-    let _mesh = assets.add_made(path, two_blocks());
+    let _mesh = assets.add_made(path, two_blocks(2.0));
     let floor = Collider {
         half_extents_m: Vec3::new(20.0, 0.5, 20.0),
         ..Collider::default()

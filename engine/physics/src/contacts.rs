@@ -7,7 +7,7 @@ use plana_world::entity::EntityId;
 use plana_world::world::Entities;
 use rapier3d_f64::prelude::{
     Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair, EventHandler, PhysicsWorld,
-    Real, RigidBodyHandle, RigidBodySet, SoftBodySet, SoftBodyTearEvent, Vector,
+    Real, RigidBodySet, SoftBodySet, SoftBodyTearEvent, Vector,
 };
 
 use crate::components::CollisionMessage;
@@ -24,40 +24,50 @@ struct NewContact {
     message: CollisionMessage,
 }
 
-/// Whether other parts of the two bodies touch since before this step.
+/// What begins to touch as one, however many parts it has.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Whole {
+    Body((u32, u32)),
+    /// What stands still has colliders without a body.
+    Still(EntityId),
+}
+
+impl Whole {
+    fn of(collider: &Collider) -> Self {
+        collider.parent().map_or_else(
+            || Self::Still(Tag::of(collider).entity),
+            |body| Self::Body(body.into_raw_parts()),
+        )
+    }
+}
+
+fn whole_pair(rapier: &PhysicsWorld, colliders: [ColliderHandle; 2]) -> [Whole; 2] {
+    let mut key = colliders.map(|collider| Whole::of(&rapier.colliders[collider]));
+    key.sort_unstable();
+    key
+}
+
+/// Whether other parts of the two touch since before this step.
 fn touched_before(
     rapier: &PhysicsWorld,
     new_pairs: &BTreeSet<[(u32, u32); 2]>,
     colliders: [ColliderHandle; 2],
 ) -> bool {
-    let parts = |collider| -> &[ColliderHandle] {
-        let body = rapier.colliders.get(collider).and_then(Collider::parent);
-        let body = body.and_then(|body| rapier.bodies.get(body));
-        body.map_or(&[], |body| body.colliders())
-    };
-    let [first, second] = colliders.map(parts);
-    if first.len() < 2 && second.len() < 2 {
+    let bodies = colliders.map(|collider| rapier.colliders[collider].parent());
+    let bodies = bodies.into_iter().flatten();
+    let parts: Vec<_> = bodies.map(|body| rapier.bodies[body].colliders()).collect();
+    // Two bodies of one part each have no other parts.
+    if matches!(parts[..], [[_], [_]]) {
         return false;
     }
-    let (few, many) = if first.len() < second.len() {
-        (first, second)
-    } else {
-        (second, first)
-    };
-    let pairs = (few.iter()).flat_map(|part| rapier.narrow_phase.contact_pairs_with(*part));
-    pairs
-        .filter(|pair| many.contains(&pair.collider1) || many.contains(&pair.collider2))
-        .any(|pair| {
-            pair.has_any_active_contact()
-                && !new_pairs.contains(&pair_key([pair.collider1, pair.collider2]))
-        })
-}
-
-fn body_pair(rapier: &PhysicsWorld, colliders: [ColliderHandle; 2]) -> [Option<(u32, u32)>; 2] {
-    let body = |collider| rapier.colliders.get(collider).and_then(Collider::parent);
-    let mut key = colliders.map(|collider| body(collider).map(RigidBodyHandle::into_raw_parts));
-    key.sort_unstable();
-    key
+    // One of the two moves, and so has a body.
+    let few = parts.into_iter().min_by_key(|parts| parts.len());
+    let few = few.unwrap_or_default().iter();
+    let wholes = whole_pair(rapier, colliders);
+    few.flat_map(|part| rapier.narrow_phase.contact_pairs_with(*part))
+        .filter(|pair| pair.has_any_active_contact())
+        .map(|pair| [pair.collider1, pair.collider2])
+        .any(|pair| !new_pairs.contains(&pair_key(pair)) && whole_pair(rapier, pair) == wholes)
 }
 
 fn pair_key(colliders: [ColliderHandle; 2]) -> [(u32, u32); 2] {
@@ -68,7 +78,7 @@ fn pair_key(colliders: [ColliderHandle; 2]) -> [(u32, u32); 2] {
 
 impl ContactCollector {
     /// In an order that does not depend on the threads. Pieces of one thing that broke meet each other too.
-    /// Two bodies of several parts begin to touch once, with the parts that meet first and hardest.
+    /// Two things of several parts begin to touch once, with the parts that meet first and hardest.
     pub fn into_messages(
         self,
         rapier: &PhysicsWorld,
@@ -92,7 +102,7 @@ impl ContactCollector {
                 .then_with(|| place(contact).cmp(&place(other)))
         });
         let mut met = BTreeSet::new();
-        found.retain(|contact| met.insert(body_pair(rapier, contact.colliders)));
+        found.retain(|contact| met.insert(whole_pair(rapier, contact.colliders)));
         (found.into_iter())
             .map(|contact| CollisionMessage {
                 entity_a: entities.make_ref(contact.entities[0]),
