@@ -9,8 +9,8 @@ use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use log::warn;
 use navmesh_rs::detour::{
-    DefaultFilter, NULL_LINK, NavMesh, NavMeshParams, NavMeshQuery, PolyRef,
-    STRAIGHTPATH_ALL_CROSSINGS, Status,
+    DefaultFilter, MeshTile, NULL_LINK, NavMesh, NavMeshParams, NavMeshQuery, Poly, PolyRef,
+    QueryFilter, STRAIGHTPATH_ALL_CROSSINGS, Status,
 };
 use plana_core::angle::Degrees;
 use plana_core::bail;
@@ -296,6 +296,26 @@ impl Islands {
     fn are_joined(&self, mesh: &NavMesh, a: PolyRef, b: PolyRef) -> bool {
         let island = |polygon| self.of_polygon[self.index_of(mesh, polygon) as usize];
         island(a) == island(b)
+    }
+}
+
+/// What can be reached from a polygon.
+struct OnIslandOf<'a>(&'a NavigationMesh, PolyRef);
+
+impl QueryFilter for OnIslandOf<'_> {
+    fn pass_filter(&self, polygon: PolyRef, _: &MeshTile, _: &Poly) -> bool {
+        let Self(mesh, from) = *self;
+        mesh.islands().are_joined(&mesh.mesh, from, polygon)
+    }
+    fn cost(
+        &self,
+        from: &[f32; 3],
+        to: &[f32; 3],
+        _: Option<(PolyRef, &MeshTile, &Poly)>,
+        _: (PolyRef, &MeshTile, &Poly),
+        _: Option<(PolyRef, &MeshTile, &Poly)>,
+    ) -> f32 {
+        Vec3::from_array(*from).distance(Vec3::from_array(*to))
     }
 }
 
@@ -722,8 +742,26 @@ impl NavigationMesh {
             let end = on_line.find_map(|at| {
                 let tile = self.parts.tiles.get(&self.tile_at(at))?;
                 tile.baked.as_ref()?;
-                find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))
-            })?;
+                let end = find_nearest_within(&query, at, Vec3::new(size, ANY_HEIGHT_M, size))?;
+                Some((at, end))
+            });
+            let (at, mut end) = end?;
+            // A search for a way that does not exist would look at all that can be reached.
+            if self.most_nodes() > FEW_NODES
+                && !self.islands().are_joined(&self.mesh, start.0, end.0)
+            {
+                let filter = OnIslandOf(self, start.0);
+                let farthest_m = offset.x.hypot(offset.z) + size;
+                let wider = |reach_m: &f32| Some(reach_m * 2.0);
+                let mut reaches = std::iter::successors(Some(size), wider)
+                    .take_while(|reach_m| *reach_m < 2.0 * farthest_m);
+                end = reaches.find_map(|reach_m| {
+                    let reach = [reach_m, ANY_HEIGHT_M, reach_m];
+                    let found = query.find_nearest_poly(&at.to_array(), &reach, &filter);
+                    let (polygon, nearest, _) = found.ok()?;
+                    (polygon != 0).then_some((polygon, nearest))
+                })?;
+            }
             self.connect(
                 query,
                 start,
