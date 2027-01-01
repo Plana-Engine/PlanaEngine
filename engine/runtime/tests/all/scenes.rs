@@ -1,5 +1,6 @@
 use plana_core::asset_path::ScenePath;
 use plana_core::error::ErrorCode;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
@@ -23,6 +24,31 @@ fn game_loads(play: &mut Play, scene: Option<&str>) {
         ..SceneLoadRequest::default()
     });
     play.walk(0, 2);
+}
+
+#[test]
+fn a_held_key_continues_through_a_door_but_starts_anew_in_a_new_session() {
+    let mut play = Play::new();
+    let mut held = InputFrame::default();
+    held.keys.down.insert(KeyCode::Space);
+    play.platform().inject_game_input(held.clone());
+    play.frames(1);
+    play.world.send_request(SceneLoadRequest {
+        path: Some(ScenePath::from_text(CAVE)),
+        ..SceneLoadRequest::default()
+    });
+    play.platform().inject_game_input(held.clone());
+    play.frames(1);
+    assert_eq!(play.scene_path(), Some(CAVE));
+    let pressed = |play: &mut Play| {
+        play.platform().inject_game_input(held.clone());
+        play.platform()
+            .take_game_input(&InputFrame::default())
+            .was_key_pressed(KeyCode::Space)
+    };
+    assert!(!pressed(&mut play));
+    play.load_scene(ARENA).unwrap();
+    assert!(pressed(&mut play));
 }
 
 #[test]

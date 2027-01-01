@@ -92,7 +92,7 @@ use crate::streaming::DividedLevel;
 
 pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
-pub use self::frame::{FrameEnd, FrameStats, StartedFrame};
+pub use self::frame::{FrameClock, FrameEnd, FrameStats, StartedFrame};
 pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame, megabytes};
 pub(crate) use self::graphics::find_shader_compiler_of;
 pub use self::graphics::{

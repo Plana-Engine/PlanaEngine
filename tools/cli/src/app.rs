@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use plana_agent::EditorCommands;
+use plana_agent::content_check::check_content;
 use plana_agent::launch::{FrameRun, RunEnd};
 use plana_agent::server::AgentServer;
 use plana_core::error::{Error, Result};
@@ -163,7 +164,7 @@ fn do_work(
     mut program: EditedProgram,
 ) -> Result<ExitCode> {
     if options.play.content_check {
-        let files = commands.runtime_mut().check_content();
+        let files = check_content(&commands);
         return Ok(report_content_check(&files));
     }
     options.play.start_multiplayer(commands.runtime_mut())?;

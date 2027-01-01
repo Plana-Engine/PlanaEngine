@@ -18,6 +18,13 @@ pub enum FrameEnd {
     Quit,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameClock {
+    Configured,
+    /// The caller needs to inspect each tick, regardless of the display rate.
+    OneTick,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameStats {
     pub frames: u64,
@@ -98,13 +105,17 @@ impl Runtime {
     /// The first of the three parts of `step_frame`, for a tool that works between them. `None` when the program is
     /// to quit.
     pub fn start_frame(&mut self) -> Option<StartedFrame> {
+        self.start_frame_with_clock(FrameClock::Configured)
+    }
+
+    pub fn start_frame_with_clock(&mut self, clock: FrameClock) -> Option<StartedFrame> {
         if self.platform.should_quit() {
             return None;
         }
         self.measure_what_is_asked();
         self.times.start_frame(self.measuring.is_some());
         self.wait_for_screen();
-        let span = self.advance_clock();
+        let span = self.advance_clock(clock);
         sections::time("runtime.changed_files", || self.take_in_changed_files());
         sections::time("runtime.far_meshes", || self.take_in_far_meshes());
         let tick = self.simulation.tick;
@@ -238,9 +249,15 @@ impl Runtime {
             && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
     }
 
-    fn advance_clock(&mut self) -> FrameSpan {
+    fn advance_clock(&mut self, clock: FrameClock) -> FrameSpan {
         let now = Instant::now();
         let measured = now.duration_since(std::mem::replace(&mut self.pace.last_frame, now));
+        if clock == FrameClock::OneTick {
+            return FrameSpan {
+                sec: self.config.tick_sec(),
+                deterministic: true,
+            };
+        }
         if let Some(recording) = &mut self.frame_recording {
             if self.config.has_window() {
                 recording.wait_for_next_frame();

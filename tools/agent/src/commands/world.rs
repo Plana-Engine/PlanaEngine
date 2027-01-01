@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -9,7 +7,7 @@ use plana_core::reflect::{FieldFilter, NamedEnum, Reflect, TypeInfo};
 use plana_core::string_id::StringId;
 use plana_gameplay::ui::UiActionNames;
 use plana_runtime::runtime::Runtime;
-use plana_world::components::Tag;
+use plana_world::components::{Name, Tag};
 use plana_world::entity::EntityId;
 use plana_world::pool::AnyPool;
 use plana_world::world::World;
@@ -31,7 +29,7 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
              lists none), include_resources for every World resource (tunings by tuning_patch domain, game resources by \
              type name) and every ViewModel, which is what screens show, schemas [\"PointLight\", \"bag.drop\"] for \
              the fields of component, request, message and ViewModel types and for the place of a UI action in the \
-             game's code. Pass show_components when you need only some: every component of every entity is a very long answer. A field \
+             game's code. schemas alone returns no entities. Add a filter, show_components or limit to also list them. A field \
              that links to an entity shows {uuid, name}, {uuid, missing: true} when that entity is gone, or null; \
              every tool that sets one takes the entity's name, its uuid when several share the name, or null. Engine \
              internals outside the World are engine_state, one entity's engine internals entity_inspect, timings \
@@ -120,17 +118,15 @@ struct Query {
     tag: String,
     /// Only the entity with this uuid
     uuid: String,
-    /// Show only these components of the matched entities; [] shows only uuid, name and tag
-    #[field(default = vec!["all".to_owned()])]
-    show_components: Vec<String>,
+    /// Show only these components. An empty list shows uuid, name and tag. The default shows all components.
+    show_components: Option<Vec<String>>,
     /// Names to describe: component, request, message and ViewModel types, and UI actions ("bag.drop"), which tell
     /// what they take from their control and which variant of which enum in the code they are
     schemas: Vec<String>,
     /// true adds every tuning domain, game resource and ViewModel
     include_resources: bool,
-    /// Most entities to list; 0 lists none
-    #[field(default = 10_000)]
-    limit: u32,
+    /// Most entities to list. Default 10000, or 0 for a schema request without entity options
+    limit: Option<u32>,
     /// Skip this many matched entities first
     offset: u32,
 }
@@ -148,6 +144,9 @@ fn tag_of(world: &World, entity: EntityId) -> &str {
 }
 
 fn describe_schemas(world: &World, names: &[String]) -> Result<Json> {
+    if names.is_empty() {
+        return Ok(Json::object());
+    }
     let types = [
         world.component_types(),
         world.request_types(),
@@ -202,12 +201,28 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
     };
     let required = find_pools(world, &params.with_components).context("with_components")?;
     let excluded = find_pools(world, &params.without_components).context("without_components")?;
-    let shows_all = params.show_components == ["all"];
-    if !shows_all {
-        find_pools(world, &params.show_components).context("show_components")?;
-    }
+    let shown = params
+        .show_components
+        .as_deref()
+        .filter(|names| *names != ["all"])
+        .map(|names| find_pools(world, names))
+        .transpose()
+        .context("show_components")?;
     let schemas = describe_schemas(world, &params.schemas)?;
 
+    let filtered = !required.is_empty()
+        || !excluded.is_empty()
+        || !params.uuid.is_empty()
+        || !params.name.is_empty()
+        || !params.name_contains.is_empty()
+        || !params.tag.is_empty();
+    let lists_entities = params.schemas.is_empty()
+        || filtered
+        || params.show_components.is_some()
+        || params.offset != 0;
+    let limit = params
+        .limit
+        .unwrap_or(if lists_entities { 10_000 } else { 0 });
     let matches = |&entity: &EntityId| {
         let name = world.name_of(entity);
         let uuid = world.entities().expect_uuid(entity);
@@ -218,39 +233,32 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
             && required.iter().all(|pool| pool.contains(entity))
             && !excluded.iter().any(|pool| pool.contains(entity))
     };
-    let alive = world.entities().all();
-    let alive_count = alive.len();
-    let matched: Vec<_> = alive.into_iter().filter(matches).collect();
-    let shown: HashSet<_> = params.show_components.iter().collect();
-    let describe = |&entity: &EntityId| {
-        if shown.is_empty() {
-            return json_object! {
-                "uuid": world.entities().expect_uuid(entity).to_string(),
-                "name": world.name_of(entity),
-                "tag": tag_of(world, entity),
-            };
+    let alive_count = world.entities().count();
+    let (matched_count, entities) = if !filtered && limit == 0 {
+        (alive_count, Vec::new())
+    } else {
+        let mut matched = world.entities().all();
+        if filtered {
+            matched.retain(matches);
         }
-        let mut described = describe_entity(world, entity);
-        if !shows_all {
-            let mut kept = Json::object();
-            for (name, component) in described["components"].members() {
-                if shown.contains(name) {
-                    kept.set(name.as_str(), component.clone());
-                }
-            }
-            described.set("components", kept);
-        }
-        described
+        let count = matched.len();
+        let page = matched
+            .into_iter()
+            .skip(params.offset as usize)
+            .take(limit as usize);
+        let entities = page
+            .map(|entity| match &shown {
+                None => describe_entity(world, entity),
+                Some(pools) => describe_selected(world, entity, pools),
+            })
+            .collect();
+        (count, entities)
     };
-    let page = matched
-        .iter()
-        .skip(params.offset as usize)
-        .take(params.limit as usize);
     let mut answer = json_object! {
         "scene_name": &*world.scene_name,
         "total_alive": alive_count,
-        "matched_count": matched.len(),
-        "entities": page.map(describe).collect::<Vec<_>>(),
+        "matched_count": matched_count,
+        "entities": entities,
     };
     if params.include_resources {
         answer.set("resources", describe_resources(world));
@@ -259,6 +267,29 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
         answer.set("schemas", schemas);
     }
     Ok(answer)
+}
+
+fn describe_selected(world: &World, entity: EntityId, pools: &[&dyn AnyPool]) -> Json {
+    let mut answer = json_object! {
+        "uuid": world.entities().expect_uuid(entity).to_string(),
+        "name": world.name_of(entity),
+    };
+    if pools.is_empty() {
+        answer.set("tag", tag_of(world, entity));
+        return answer;
+    }
+    let mut components = Json::object();
+    for pool in pools {
+        let info = pool.info();
+        if info.name != Name::NAME
+            && let Some(mut fields) = pool.read_json(entity, FieldFilter::All)
+        {
+            show_links_of(world, info, &mut fields);
+            components.set(info.name, fields);
+        }
+    }
+    answer.set("components", components);
+    answer
 }
 
 #[derive(Clone, Debug, Reflect)]

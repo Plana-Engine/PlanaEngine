@@ -645,6 +645,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`, 화면 속 물건마다의 그리는 값은 `perf_costs`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
   응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `show_components`·`schemas`, `engine_state`의 부분 이름).
+  `schemas`만 요청하면 엔티티 수와 스키마를 돌려주고, 필터나 `show_components`, `limit`을 함께 지정하면 해당 엔티티도 보여 줍니다.
 - **배치 알림** (`plana_runtime::placement`): 에이전트가 `entity_spawn`·`prefab_spawn`·`entity_patch`로 무언가를 놓거나 옮기면, 떠 있는 높이와 겹친 상대, 빠져나올 최단 이동을 같은 응답에 싣습니다.
   일부러 띄우거나 묻는 것도 많으므로 막거나 옮기지 않고 알리기만 합니다.
   사람은 화면에서 보므로 재지 않습니다.
@@ -799,6 +800,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
     다르면 기준·결과·차이를 나란히 놓은 그림이 `target/failed_pictures/`에 남고, CI는 그것을 `failed-pictures` 아티팩트로 올립니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
+    매 회차 시작 씬을 다시 열 때 시험 시작 전의 미저장 편집을 적용하고 주입 입력 이력을 비웁니다.
+    한 번만 실행하고 시작 씬을 지정하지 않으면 현재 상태에서 이어 갑니다.
+    다른 씬의 편집을 잃을 수 있으면 시험을 시작하지 않습니다.
+    게임 안에서 씬을 이동할 때는 누른 키가 그대로 이어집니다.
+    `Step` 등 시간을 진행하는 단계는 한 틱씩 진행해 `fail_if`와 `WaitUntil`이 한 틱 동안만 참인 조건도 확인합니다.
+    `--content-check`와 `content_check`는 시나리오를 실행할 때와 같은 방식으로 명령 이름과 인자, 입력 형식을 검사합니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.
 
 ### 3.8 `plana_asset`, `plana_cooker`

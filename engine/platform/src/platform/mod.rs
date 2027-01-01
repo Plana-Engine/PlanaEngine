@@ -297,6 +297,11 @@ impl Platform {
     pub fn inject_game_input(&mut self, frame: InputFrame) {
         self.game.frames.push_back(frame);
     }
+    /// A new play inherits neither queued input nor held keys from the previous one.
+    pub fn reset_game_input(&mut self) {
+        self.game = InjectedInput::default();
+        self.game_keys_down = None;
+    }
     /// The next injected game frame, or else what the devices gave.
     pub fn take_game_input(&mut self, devices: &InputFrame) -> InputFrame {
         let mut down = self

@@ -28,6 +28,27 @@ fn a_query_answers_only_what_was_asked() {
 }
 
 #[test]
+fn a_schema_query_lists_entities_only_when_asked() {
+    let mut yard = Yard::with_mover();
+    let answer = yard.run("world_query", json!({"schemas":["Transform"]}));
+    assert!(answer["schemas"]["Transform"].is_object());
+    assert_eq!(count(&answer["entities"]), 0);
+    assert_eq!(
+        answer,
+        yard.run("world_query", json!({"schemas":["Transform"],"limit":0}))
+    );
+    for both in [
+        json!({"schemas":["Transform"],"name":"Mover"}),
+        json!({"schemas":["Transform"],"limit":1}),
+        json!({"schemas":["Transform"],"show_components":["Transform"]}),
+    ] {
+        let answer = yard.run("world_query", both);
+        assert!(answer["schemas"]["Transform"].is_object());
+        assert_ne!(count(&answer["entities"]), 0);
+    }
+}
+
+#[test]
 fn a_query_refuses_unknown_types_in_every_list() {
     let mut yard = Yard::plain();
     for list in ["with_components", "without_components", "show_components"] {

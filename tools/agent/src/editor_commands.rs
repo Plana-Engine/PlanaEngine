@@ -10,7 +10,7 @@ use plana_core::logging::History;
 use plana_core::names::describe_unknown_name;
 use plana_core::uuid::Uuid;
 use plana_core::{bail, json_object};
-use plana_runtime::runtime::{FrameEnd, Runtime, SavedScene, StartedFrame};
+use plana_runtime::runtime::{FrameClock, FrameEnd, Runtime, SavedScene, StartedFrame};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::World;
 
@@ -35,6 +35,13 @@ pub enum RebuildRestart {
     Fresh,
 }
 
+pub(crate) enum CommandOrigin {
+    Direct,
+    Playtest,
+    /// All runs start with the author's edits, before any step of the scenario.
+    PlaytestStart(Rc<SceneEditSet>),
+}
+
 /// A tool that works in every frame, also in those that a command runs. While it works, frames run without it.
 pub trait FrameTool {
     /// Before the game takes the input.
@@ -53,6 +60,7 @@ pub struct EditorCommands {
     listed: Option<(Vec<String>, Rc<[EditorCommand]>)>,
     /// Of the command that runs now.
     running_source: Option<EditSource>,
+    origin: CommandOrigin,
     stop_asked: bool,
     undo: UndoStack,
     kept_edits: KeptEdits,
@@ -80,6 +88,7 @@ impl EditorCommands {
             history,
             listed: None,
             running_source: None,
+            origin: CommandOrigin::Direct,
             stop_asked: false,
             undo: UndoStack::default(),
             kept_edits: KeptEdits::default(),
@@ -126,7 +135,21 @@ impl EditorCommands {
         commands
     }
 
+    pub(crate) fn origin(&self) -> &CommandOrigin {
+        &self.origin
+    }
+
     pub fn invoke(&mut self, name: &str, params: &Json, source: &EditSource) -> Result<Json> {
+        self.invoke_from(name, params, source, CommandOrigin::Direct)
+    }
+
+    pub(crate) fn invoke_from(
+        &mut self,
+        name: &str,
+        params: &Json,
+        source: &EditSource,
+        origin: CommandOrigin,
+    ) -> Result<Json> {
         if !params.is_object() {
             bail!("{name} params must be a JSON object");
         }
@@ -134,6 +157,7 @@ impl EditorCommands {
         let Some(command) = commands.iter().find(|command| command.name == name) else {
             return Err(Error::not_found(describe_unknown_tool(name, &commands)));
         };
+        let outer_origin = std::mem::replace(&mut self.origin, origin);
         let outer = self.running_source.replace(source.clone());
         if outer.is_none() {
             self.stop_asked = false;
@@ -152,6 +176,7 @@ impl EditorCommands {
             self.end_undo_group(source);
         }
         self.running_source = outer;
+        self.origin = outer_origin;
         self.commands_run += 1;
         if result.is_err() {
             self.commands_failed += 1;
@@ -247,9 +272,11 @@ impl EditorCommands {
     pub fn set_person_present(&mut self, present: bool) {
         self.is_person_present = present;
     }
-    /// Refuses a command of an agent that would lose unsaved work of the person.
+    /// A playtest protects unsaved edits even when no person is present.
     pub(crate) fn check_no_work_lost(&self, by: WorkLostBy) -> Result<()> {
-        if !self.is_person_present || !self.source().is_agent() {
+        if matches!(self.origin, CommandOrigin::Direct)
+            && (!self.is_person_present || !self.source().is_agent())
+        {
             return Ok(());
         }
         let work = UnsavedWork::find(&self.runtime, by);
@@ -290,13 +317,20 @@ impl EditorCommands {
 
     /// Answers the agents that wait and runs one frame; `Quit` also when a running command is to end.
     pub fn step_frame(&mut self) -> Result<FrameEnd> {
-        self.step_frame_after(|_| {})
+        self.step_frame_after(FrameClock::Configured, |_| {})
+    }
+    pub(crate) fn step_tick(&mut self) -> Result<FrameEnd> {
+        self.step_frame_after(FrameClock::OneTick, |_| {})
     }
     pub(crate) fn step_frame_without_picture(&mut self) -> Result<FrameEnd> {
-        self.step_frame_after(StartedFrame::skip_picture)
+        self.step_frame_after(FrameClock::Configured, StartedFrame::skip_picture)
     }
 
-    fn step_frame_after(&mut self, prepare: impl FnOnce(&mut StartedFrame)) -> Result<FrameEnd> {
+    fn step_frame_after(
+        &mut self,
+        clock: FrameClock,
+        prepare: impl FnOnce(&mut StartedFrame),
+    ) -> Result<FrameEnd> {
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
         }
@@ -307,7 +341,7 @@ impl EditorCommands {
         if let Some(outcome) = save_screenshot_on_key_press(&mut self.runtime) {
             self.with_frame_tool(|tool, commands| tool.show_screenshot_outcome(commands, outcome));
         }
-        let Some(mut frame) = self.runtime.start_frame() else {
+        let Some(mut frame) = self.runtime.start_frame_with_clock(clock) else {
             return Ok(FrameEnd::Quit);
         };
         prepare(&mut frame);

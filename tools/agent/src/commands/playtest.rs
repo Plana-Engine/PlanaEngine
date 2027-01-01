@@ -12,13 +12,16 @@ pub fn commands() -> Vec<EditorCommand> {
     vec![EditorCommand::control(
         "playtest_run",
         "Play a .playtest.json scenario inside this call and return its report: the steps (Step, MoveTo, LookAt, \
-         WaitUntil, Check, Call) play through sim_step input and the other agent tools as an agent would, fail_if checks \
-         end the run early, and 'passed' says whether every goal check held at the end. at_least and at_most of a list \
+         WaitUntil, Check, Call) use the agent tools. Use Step to advance time, never Call sim_step. WaitUntil and \
+         fail_if read every tick. A true fail_if ends the run early. 'passed' requires every goal to hold at the end. at_least and at_most of a list \
          compare how many it has. The report also has each step's result, with the value that a Check, \
          a WaitUntil or a Call with a 'path' (a JSON Pointer into its answer) read as 'actual': to follow health or ammo \
          through a fight, put labelled Calls of world_query between the steps. It also has the simulated and wall \
          seconds (sim_sec, wall_sec), frame_budget and perf_inspect. Pass 'runs' > 1 to soak-test consecutive runs in one process (reloads \
-         the scene on each run and checks alive_entities stability). 'path' is a logical path such as \
+         the scene on each run and checks alive_entities stability). Reloads apply the edits from before the first run \
+         and refuse to discard unsaved edits to another scene. One run without a scene continues the current game. \
+         The report gives the starting scene and unsaved_scene_edit_entities. \
+         'path' is a logical path such as \
          'game://playtests/<name>.playtest.json'",
         run,
     )]

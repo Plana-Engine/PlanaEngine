@@ -52,10 +52,14 @@ fn run(engine: &mut TestEngine, path: &str) -> Result<Json> {
     engine.call("playtest_run", json_object! { "path": path })
 }
 fn run_written(engine: &mut TestEngine, scenario: &Json) -> Result<Json> {
+    repeat_written(engine, scenario, 1)
+}
+
+fn repeat_written(engine: &mut TestEngine, scenario: &Json, runs: u32) -> Result<Json> {
     let path = "capture/written.playtest.json";
     let files = engine.commands.runtime().files();
     files.write(path, &scenario.to_canonical_text()).unwrap();
-    run(engine, path)
+    engine.call("playtest_run", json_object! { "path": path, "runs": runs })
 }
 
 fn crouched(wanted: bool) -> Json {
@@ -78,6 +82,147 @@ fn store_door_open() -> Json {
 fn scenario(steps: &str, goal: Json) -> Json {
     json_object! {
         "schema_version": 1, "title": "a test", "steps": parse(&format!("[{steps}]")), "goal": vec![goal],
+    }
+}
+
+#[test]
+fn playtests_keep_the_edited_level_on_every_run() {
+    let mut engine = third_person();
+    let scene = engine.commands.runtime().scene_path().unwrap().to_owned();
+    let params = parse(r#"{"uuid":"Riser2","components":{"Transform":{"position":[0,20,-7]}}}"#);
+    engine.call("entity_patch", params).unwrap();
+    let goal = parse(
+        r#"{"tool":"world_query","params":{"name":"Riser2"},"path":"/entities/0/components/Transform/position/1","equals":20.0}"#,
+    );
+    let mut test = scenario(r#"{"do":"Step","duration_sec":0.1}"#, goal);
+    let repeated = repeat_written(&mut engine, &test, 2).unwrap();
+    assert_passed(&repeated);
+    for run in repeated["soak"]["runs"].elements() {
+        assert_eq!(run["scene"].as_str(), Some(scene.as_str()));
+        assert_eq!(run["unsaved_scene_edit_entities"].as_u64(), Some(1));
+    }
+    test.set("scene", scene);
+    assert_passed(&run_written(&mut engine, &test).unwrap());
+    let report = run(&mut engine, JUMP_BLOCKS).unwrap();
+    assert_eq!(report["passed"].as_bool(), Some(false));
+    assert!(number(&report["goal"].elements()[1]["actual"]) < 1.1);
+    assert_eq!(engine.commands.runtime().scene_edits().len(), 1);
+}
+
+#[test]
+fn a_soak_reapplies_the_original_edits_without_carrying_the_steps_into_the_next_run() {
+    let mut engine = third_person();
+    engine
+        .call("entity_spawn", json_object! { "name": "BeforeTest" })
+        .unwrap();
+    let steps = r#"{"do":"Call","tool":"entity_spawn","params":{"name":"DuringTest"}},
+                  {"do":"Step","duration_sec":0.01}"#;
+    let goal = parse(
+        r#"{"tool":"world_query","params":{"name_contains":"Test"},"path":"/matched_count","equals":2}"#,
+    );
+    let report = repeat_written(&mut engine, &scenario(steps, goal), 2).unwrap();
+    assert_passed(&report);
+    for run in report["soak"]["runs"].elements() {
+        assert_eq!(run["unsaved_scene_edit_entities"].as_u64(), Some(1));
+    }
+    assert_eq!(engine.commands.runtime().scene_edits().len(), 2);
+}
+
+#[test]
+fn an_edit_between_ticks_is_not_discarded_by_the_next_run() {
+    use plana_agent::{EditSource, EditorCommands, FrameTool};
+    use plana_runtime::runtime::StartedFrame;
+
+    #[derive(Default)]
+    struct EditOnce {
+        edited: bool,
+    }
+    impl FrameTool for EditOnce {
+        fn before_ticks(&mut self, commands: &mut EditorCommands, _: &StartedFrame) {
+            if self.edited {
+                return;
+            }
+            self.edited = true;
+            let params = json_object! { "name": "EditedWhilePlaying" };
+            commands
+                .invoke("entity_spawn", &params, &EditSource::Person)
+                .unwrap();
+        }
+        fn before_shown(&mut self, _: &mut EditorCommands, _: &StartedFrame) {}
+        fn show_screenshot_outcome(&mut self, _: &mut EditorCommands, _: Result<String>) {}
+    }
+    let mut engine = third_person();
+    engine
+        .commands
+        .set_frame_tool(Some(Box::<EditOnce>::default()));
+    let test = scenario(r#"{"do":"Step","duration_sec":0.01}"#, crouched(false));
+    let report = repeat_written(&mut engine, &test, 2).unwrap();
+    assert_eq!(report["soak"]["runs_completed"].as_u64(), Some(1));
+    assert!(reason(&report).contains("edited"));
+    assert_eq!(engine.commands.runtime().scene_edits().len(), 1);
+}
+
+#[test]
+fn playtests_never_replace_unsaved_work_with_another_scene() {
+    let mut engine = showcase("interaction");
+    let before = engine.commands.runtime().scene_generation();
+    engine
+        .call("entity_spawn", json_object! { "name": "Pending" })
+        .unwrap();
+    let mut test = scenario(r#"{"do":"Step","duration_sec":0.1}"#, store_door_open());
+    test.set("scene", "game://scenes/escape.scene.json");
+    let report = run_written(&mut engine, &test).unwrap();
+    assert!(reason(&report).contains("unsaved"), "{}", reason(&report));
+    assert!(report["goal"].is_empty());
+    assert!(!report.contains("scene"));
+    assert_eq!(report["frames"].as_u64(), Some(0));
+    assert_eq!(engine.commands.runtime().scene_generation(), before);
+    assert_eq!(engine.commands.runtime().scene_edits().len(), 1);
+}
+
+#[test]
+fn playtests_start_without_the_previous_runs_held_trigger() {
+    let mut engine = TestEngine::playing(Box::new(FirstPersonSample), |_| {});
+    let shot = parse(
+        r#"{"tool":"world_query","params":{"name":"Gun"},"path":"/entities/0/components/ProjectileLauncher/shots_fired","equals":1}"#,
+    );
+    let test = scenario(
+        r#"{"do":"Step","duration_sec":0.01,"input":{"actions":["primary_action"]}}"#,
+        shot,
+    );
+    let report = repeat_written(&mut engine, &test, 3).unwrap();
+    assert_passed(&report);
+    assert_eq!(report["frames"].as_u64(), Some(3));
+}
+
+#[test]
+fn playtests_catch_a_one_tick_press_between_steering_updates() {
+    use plana_runtime::config::HeadlessClock;
+    let press = r#"{"tool":"engine_state","params":{"part":"input"},"path":"/actions_pressed","equals":["jump"]}"#;
+    let mut fail = scenario(
+        r#"{"do":"Step","duration_sec":0.1,"input":{"actions":["jump"]}}"#,
+        crouched(false),
+    );
+    fail.set("fail_if", vec![parse(press)]);
+    let wait = scenario(
+        &format!(
+            r#"{{"do":"WaitUntil","check":{press},"max_sec":0.1,"input":{{"actions":["jump"]}}}}"#
+        ),
+        parse(press),
+    );
+    for hz in [60.0, 30.0, 144.0] {
+        let make = || {
+            TestEngine::playing(Box::new(ThirdPersonSample), |config| {
+                config.headless_clock = HeadlessClock::FrameSec(1.0 / hz);
+            })
+        };
+        let failed = run_written(&mut make(), &fail).unwrap();
+        assert!(reason(&failed).starts_with("fail_if[0]"));
+        let waited = run_written(&mut make(), &wait).unwrap();
+        assert_passed(&waited);
+        for report in [&failed, &waited] {
+            assert!((number(&report["sim_sec"]) - TICK_SEC).abs() < 1e-6);
+        }
     }
 }
 

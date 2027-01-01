@@ -29,7 +29,8 @@ pub fn commands() -> Vec<EditorCommand> {
              behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and \
              return the wrong ones: the file, the field and the names it may have, or the engine:// and game:// paths \
              that name no file. The paths in the Rust code of the game are checked too. engine://local/ is read only \
-             without a game. Run it after writing such files; the running scene does not change",
+             without a game. Run it after writing such files. The running scene does not change. Check passed, \
+             which is true only when problems is empty",
             check,
         ),
         EditorCommand::control(
@@ -67,12 +68,13 @@ struct Nothing {}
 
 fn check(commands: &EditorCommands, _: Nothing) -> Result<Json> {
     let check = check_content(commands);
+    let passed = check.problems.is_empty();
     let problems = check.problems.into_iter();
     let problems = problems.map(|problem| {
         json_object! { "path": problem.path, "error": problem.message }
     });
     Ok(json_object! {
-        "checked_files": check.checked_files,
+        "checked_files": check.checked_files, "passed": passed,
         "problems": problems.collect::<Vec<_>>(),
     })
 }

@@ -10,8 +10,10 @@ use plana_core::math::Vec3;
 use plana_core::math::WorldPosition;
 use plana_core::names::describe_unknown_name;
 use plana_core::reader::{JsonObjectReader, read_object};
+use plana_core::reflect::{FieldFilter, read_whole};
 
 use crate::command::{CommandKind, EditorCommand};
+use crate::commands::SimulatedInput;
 
 pub const PLAYTEST_SUFFIX: &str = ".playtest.json";
 const SCHEMA_VERSION: u32 = 1;
@@ -185,12 +187,12 @@ pub fn find_at_pointer<'a>(root: &'a Json, pointer: &str) -> Option<&'a Json> {
     Some(at)
 }
 
-fn read_params(reader: &JsonObjectReader) -> Result<Json> {
-    match reader.find("params") {
-        None => Ok(Json::object()),
-        Some(params) if params.is_object() => Ok(params.clone()),
-        Some(_) => Err(reader.error("params", "must be an object")),
-    }
+fn read_params(reader: &JsonObjectReader, command: &EditorCommand) -> Result<Json> {
+    let params = reader.find("params").cloned().unwrap_or_else(Json::object);
+    command
+        .check_params(&params)
+        .map_err(|error| reader.error("params", error))?;
+    Ok(params)
 }
 
 fn read_pointer(reader: &JsonObjectReader) -> Result<Option<String>> {
@@ -218,29 +220,28 @@ fn read_compare(reader: &JsonObjectReader) -> Result<Compare> {
     }
 }
 
-fn read_check(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<Check> {
+fn read_tool<'a>(
+    reader: &JsonObjectReader,
+    commands: &'a [EditorCommand],
+) -> Result<&'a EditorCommand> {
     let tool: String = reader.required("tool")?;
-    let command = commands.iter().find(|command| command.name == tool);
-    let kind = match command.map(|command| command.kind) {
-        Some(CommandKind::Query) => None,
-        Some(CommandKind::Edit) => Some("an edit tool"),
-        Some(CommandKind::Control) => Some("a control tool"),
-        None => {
-            let queries = commands
-                .iter()
-                .filter(|command| command.kind == CommandKind::Query);
-            let queries: Vec<_> = queries.map(|command| command.name).collect();
-            return Err(reader.error("tool", describe_unknown_name("tool", &tool, &queries)));
-        }
-    };
-    if let Some(kind) = kind {
-        let message = format!("'{tool}' is {kind}; a check reads with a query tool");
+    let available = commands.iter().filter(|command| !command.for_editor_only);
+    if let Some(command) = available.clone().find(|command| command.name == tool) {
+        return Ok(command);
+    }
+    let names: Vec<_> = available.map(|command| command.name).collect();
+    Err(reader.error("tool", describe_unknown_name("tool", &tool, &names)))
+}
+
+fn read_check(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<Check> {
+    let command = read_tool(reader, commands)?;
+    if command.kind != CommandKind::Query {
+        let message = format!("'{}' is not a query tool; a check only reads", command.name);
         return Err(reader.error("tool", message));
     }
-    let params = read_params(reader)?;
     Ok(Check {
-        tool,
-        params,
+        tool: command.name.to_owned(),
+        params: read_params(reader, command)?,
         path: read_pointer(reader)?.unwrap_or_default(),
         compare: read_compare(reader)?,
     })
@@ -252,6 +253,8 @@ fn read_held_input(reader: &JsonObjectReader) -> Result<HeldInput> {
         let message = "must be one sim_step inputs[] object without 'repeat' (the step sets it)";
         return Err(reader.error("input", message));
     }
+    read_whole::<SimulatedInput>(&input, FieldFilter::All)
+        .map_err(|error| reader.error("input", error))?;
     Ok(HeldInput {
         input,
         press_repeatedly: reader.get_or_default("press_repeatedly")?,
@@ -314,13 +317,19 @@ fn read_step(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<St
         },
         ActionName::Check => Action::Check(read_condition()?),
         ActionName::Call => {
-            let tool: String = reader.required("tool")?;
-            if tool == "playtest_run" {
+            let command = read_tool(reader, commands)?;
+            if command.name == "playtest_run" {
                 return Err(reader.error("tool", "a scenario cannot run another scenario"));
             }
+            if command.name == "sim_step" {
+                return Err(reader.error(
+                    "tool",
+                    "use Step to advance time so every tick is checked and counted",
+                ));
+            }
             Action::Call {
-                tool,
-                params: read_params(reader)?,
+                tool: command.name.to_owned(),
+                params: read_params(reader, command)?,
                 path: read_pointer(reader)?,
             }
         }

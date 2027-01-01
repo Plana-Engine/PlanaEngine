@@ -15,6 +15,7 @@ use super::history::kind_of;
 use super::paths::find_readable_file;
 use crate::EditorCommands;
 use crate::command::EditorCommand;
+use crate::editor_commands::CommandOrigin;
 use crate::unsaved::WorkLostBy;
 use crate::world_editor::WorldEditor;
 
@@ -100,8 +101,29 @@ struct Load {
 fn load(commands: &mut EditorCommands, params: Load) -> Result<Json> {
     let path = params.path;
     find_readable_file(commands.runtime(), &path)?;
-    commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
-    commands.runtime_mut().load_scene(&path)?;
+    let edits = if let CommandOrigin::PlaytestStart(initial) = commands.origin() {
+        let scenes = commands.runtime().unsaved_scenes();
+        if scenes.len() > 1 || scenes.iter().any(|scene| scene.path != Some(&path)) {
+            commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
+        }
+        (!initial.is_empty()).then(|| initial.as_ref().clone())
+    } else {
+        commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
+        None
+    };
+    if let Some(edits) = edits {
+        let skipped = commands
+            .runtime_mut()
+            .open_scene_with_edits(Some(&path), edits)?;
+        if !skipped.is_empty() {
+            bail!(
+                "{} edited entities are missing from '{path}', playtest stopped",
+                skipped.len()
+            );
+        }
+    } else {
+        commands.runtime_mut().load_scene(&path)?;
+    }
     let runtime = commands.runtime();
     let world = &runtime.world;
     let count = world.entities().count_with_parked();

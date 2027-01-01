@@ -603,6 +603,7 @@ impl Runtime {
 
     /// One player, no menu, and no state of the game, as when the program starts.
     fn reset_session(&mut self) {
+        self.platform.reset_game_input();
         self.sequence_preview = None;
         self.played_time_mut().game_sec = 0.0;
         self.set_local_players(1);
