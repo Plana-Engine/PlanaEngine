@@ -329,10 +329,12 @@ pub fn copy_entities(source: &World, roots: &[EntityId]) -> Result<Json> {
                 );
             }
             let whole = source.entity_to_json(original, FieldFilter::Saved);
-            let components = whole
-                .get("components")
-                .cloned()
-                .unwrap_or_else(Json::object);
+            let mut components = whole["components"].clone();
+            if let Some(prefab) = source.get::<Prefab>(original)
+                && let Some(transform) = components.get_mut("Transform")
+            {
+                prefab.placement.keep_explicit(transform);
+            }
             entities.push(json_object! {
                 "uuid": uuid_of(source, original).to_string(),
                 "name": whole.str_or("name", ""),
@@ -474,7 +476,23 @@ fn paste_entity(
     if is_root {
         copies.roots.push(created);
     }
-    target.patch_components_json(created, &components, FieldFilter::Saved)
+    let placement = super::PlacementOverrides::read(&components["Transform"]);
+    if let Some(path) = components.get("Prefab") {
+        let prefab = target.load_prefab(&PrefabPath::from_text(path.str_or("path", "")))?;
+        let transform = &prefab.root().components["Transform"];
+        for key in ["rotation", "scale"] {
+            if !components["Transform"].contains(key)
+                && let Some(value) = transform.get(key)
+            {
+                components.entry_object("Transform").set(key, value.clone());
+            }
+        }
+    }
+    target.patch_components_json(created, &components, FieldFilter::Saved)?;
+    if let Some(prefab) = target.get_mut::<Prefab>(created) {
+        prefab.placement = placement;
+    }
+    Ok(())
 }
 
 pub fn duplicate_entities(target: &mut World, roots: &[EntityId]) -> Result<EntityCopies> {

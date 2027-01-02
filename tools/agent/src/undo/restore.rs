@@ -298,6 +298,11 @@ impl UndoStep {
                     let in_scene = one_component(component, present.scene_fields.clone());
                     edits.replace_recorded_fields(before.uuid, &in_scene);
                 }
+                if component == "Transform"
+                    && let Some(placement) = before.placement
+                {
+                    edits.restore_inheritance(before.uuid, placement, &fields);
+                }
             }
             if before.name.is_some() {
                 edits.record_name(world, entity);
@@ -387,6 +392,21 @@ impl EntityBefore {
             if let Err(problem) = before.restore(runtime, entity, component) {
                 let problem = format!("{component} of entity {}: {problem}", self.uuid);
                 result.problems.push(problem);
+            }
+        }
+        if let Some(previous) = self.placement
+            && let Some(prefab) = runtime.world.get_mut::<plana_world::prefab::Prefab>(entity)
+        {
+            let all = self.is_removed() || self.components.contains_key("Prefab");
+            let restores = |key: &str| {
+                all || matches!(self.components.get("Transform"),
+                Some(ComponentBefore::Present(value)) if value.removed.is_some() || value.fields.contains(key))
+            };
+            if restores("rotation") {
+                prefab.placement.rotation = previous.rotation;
+            }
+            if restores("scale") {
+                prefab.placement.scale = previous.scale;
             }
         }
         if let Some(name) = &self.name {

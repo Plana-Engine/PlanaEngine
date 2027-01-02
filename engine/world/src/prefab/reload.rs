@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use super::{InstanceEntity, Prefab, PrefabLibrary, PrefabTemplate, erase_placement};
+use super::{InstanceEntity, Prefab, PrefabLibrary, PrefabTemplate};
 use crate::components::{ChildOf, Name, Transform};
 use crate::entity::{EntityId, EntityRef};
 use crate::links::{find_component_changes, leave_out_removed_components, parent_of_entry};
@@ -155,8 +155,23 @@ impl World {
         if is_root {
             patch.remove("ChildOf");
             removed.retain(|component| component != "ChildOf");
+            if removed.iter().any(|name| name == "Transform") {
+                removed.retain(|name| name != "Transform");
+                let defaults = Json::object();
+                patch.set(
+                    "Transform",
+                    crate::links::find_changed_fields(
+                        self,
+                        "Transform",
+                        &old.components["Transform"],
+                        &defaults,
+                    ),
+                );
+            }
             if let Some(transform) = patch.get_mut("Transform") {
-                erase_placement(transform);
+                self.expect::<Prefab>(part)
+                    .placement
+                    .keep_inherited(transform);
                 if transform.is_empty() && old.components.contains("Transform") {
                     patch.remove("Transform");
                 }

@@ -144,6 +144,30 @@ fn patch_entity_from_entry(
     let mut expected = entry.components.clone();
     if entry.components.contains("Prefab") {
         let from_prefab = prefab_root_components(world, entity);
+        let placement = crate::prefab::PlacementOverrides::read(&entry.components["Transform"]);
+        if let Some(prefab) = world.get_mut::<Prefab>(entity) {
+            prefab.placement = placement;
+        }
+        if from_prefab.contains("Transform")
+            || previous.is_some_and(|old| old.contains("Transform"))
+        {
+            expected.entry_object("Transform");
+            let defaults = world
+                .pool_by_name("Transform")
+                .expect("registered Transform")
+                .default_json();
+            for key in ["position", "rotation", "scale"] {
+                if !entry.components["Transform"].contains(key)
+                    && previous.is_none_or(|old| old["Transform"].contains(key))
+                {
+                    let value = from_prefab["Transform"]
+                        .get(key)
+                        .filter(|_| key != "position")
+                        .unwrap_or(&defaults[key]);
+                    changed.entry_object("Transform").set(key, value.clone());
+                }
+            }
+        }
         if let Some(previous) = previous {
             restore_dropped_references(
                 world,

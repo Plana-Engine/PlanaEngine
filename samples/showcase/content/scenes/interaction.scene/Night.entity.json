@@ -3,9 +3,11 @@
     {
       "name": "Night",
       "components": {
-        "Transform": {},
         "Prefab": {
           "path": "game://prefabs/play/night.prefab.json"
+        },
+        "Transform": {
+          "rotation": [0.0, 0.0, 0.0]
         }
       }
     }

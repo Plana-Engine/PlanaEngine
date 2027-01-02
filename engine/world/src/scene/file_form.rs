@@ -63,7 +63,10 @@ pub fn drop_default_fields(source: &World, document: &mut Json) {
             }
             if let Some(pool) = source.pool_by_name(component) {
                 let defaults = pool.default_json();
-                fields.retain(|key, value| defaults.get(key) != Some(value));
+                fields.retain(|key, value| {
+                    (is_instance && matches!(key.as_str(), "rotation" | "scale"))
+                        || defaults.get(key) != Some(value)
+                });
             }
         }
     }

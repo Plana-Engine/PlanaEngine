@@ -157,12 +157,20 @@ impl EntityEdits {
         self.removed_components
             .iter()
             .for_each(|removed| stored.remove(removed));
+        let instance = stored.contains("Prefab");
         for (component, fields) in &self.changed_fields {
             let stored = stored.entry_object(component);
-            fields
-                .members()
-                .iter()
-                .for_each(|(field, value)| stored.set(field, value.clone()));
+            for (field, value) in fields.members() {
+                if instance
+                    && component == "Transform"
+                    && matches!(field.as_str(), "rotation" | "scale")
+                    && value.is_null()
+                {
+                    stored.remove(field);
+                } else {
+                    stored.set(field, value.clone());
+                }
+            }
         }
     }
 }
@@ -261,6 +269,29 @@ impl SceneEditSet {
                 .recorded_at
                 .extend(recorded.into_iter().map(|key| (key, now)));
         });
+    }
+
+    /// Undo may remove an override even after a save. Null in the edit log deletes the key from the file.
+    pub fn restore_inheritance(
+        &mut self,
+        uuid: Uuid,
+        placement: crate::prefab::PlacementOverrides,
+        fields: &[&str],
+    ) {
+        let Some(edits) = self.entities.get_mut(&uuid) else {
+            return;
+        };
+        let spawned = edits.is_spawned();
+        for (key, explicit) in [("rotation", placement.rotation), ("scale", placement.scale)] {
+            if !explicit && fields.contains(&key) {
+                let transform = edits.fields_of("Transform");
+                if spawned {
+                    transform.remove(key);
+                } else {
+                    transform.set(key, Json::Null);
+                }
+            }
+        }
     }
 
     /// Writes other values, by component and field, for fields already recorded.
@@ -382,6 +413,9 @@ impl SceneEditSet {
             return;
         }
         let whole = saved.entity_to_json(in_file, FieldFilter::Saved);
+        let placement = saved
+            .get::<crate::prefab::Prefab>(in_file)
+            .map(|prefab| prefab.placement);
         let components = &whole["components"];
         edits
             .name
@@ -393,9 +427,15 @@ impl SceneEditSet {
             let Some(before) = components.get(component) else {
                 return true;
             };
-            fields
-                .members_mut()
-                .retain(|field, value| before.get(field) != Some(value));
+            fields.members_mut().retain(|field, value| {
+                if component == "Transform"
+                    && let Some(placement) = placement
+                    && placement.inherits(field)
+                {
+                    return !value.is_null();
+                }
+                before.get(field) != Some(value)
+            });
             !fields.is_empty()
         });
         if edits.is_empty() {

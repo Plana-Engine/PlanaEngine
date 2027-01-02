@@ -27,10 +27,10 @@ plana_pictures.workspace = true
 plana_platform.workspace = true
 plana_render.workspace = true
 plana_runtime.workspace = true
+plana_world.workspace = true
 
 [dev-dependencies]
 plana_rhi.workspace = true
-plana_world.workspace = true
 template_3d = { path = "../../samples/template_3d" }
 tempfile.workspace = true
 

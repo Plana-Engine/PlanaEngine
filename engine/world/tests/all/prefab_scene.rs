@@ -400,3 +400,102 @@ fn hot_reload_does_not_bring_back_what_is_gone_from_the_running_scene() {
         "root",
     );
 }
+
+fn camera_with_pose(yaw: f32, size: f32) -> Json {
+    let mut file = parse(SPOTTER);
+    let transform = &mut file["entities"][0]["components"]["Transform"];
+    transform.set("rotation", vec![0.0, yaw, 0.0]);
+    transform.set("scale", vec![size; 3]);
+    file
+}
+
+#[test]
+fn prefab_placement_inherits_each_omitted_field_until_explicitly_set() {
+    use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
+    let mut content = Content::new(&[("spotter", &camera_with_pose(25.0, 2.0))]);
+    let mut camera = spotter(None);
+    let original = scene_of(&[camera.clone()]);
+    load_scene(&mut content.world, &original).unwrap();
+    let root = content.find(FIRST).unwrap();
+    let check = |world: &plana_world::world::World, yaw: f32, size: f32| {
+        let t = world.expect::<Transform>(root);
+        assert_eq!(t.position.x, 1.0);
+        assert!(
+            t.rotation
+                .abs_diff_eq(quat_from_pitch_yaw_roll_deg(Vec3::Y * yaw), 0.00001)
+        );
+        assert_eq!(t.scale, Vec3::splat(size));
+    };
+    check(&content.world, 25.0, 2.0);
+    let saved_pose = saved(&content, "SpotterA");
+    assert_eq!(saved_pose["Transform"].members().len(), 1);
+    camera["components"]["Transform"].set("rotation", vec![0.0; 3]);
+    let rotated = scene_of(&[camera.clone()]);
+    hot_reload_scene(&mut content.world, &rotated, Some(&original)).unwrap();
+    content
+        .world
+        .reload_prefab(&prefab_path("spotter"), &camera_with_pose(60.0, 3.0))
+        .unwrap();
+    check(&content.world, 0.0, 3.0);
+    camera["components"]["Transform"].set("scale", vec![1.0; 3]);
+    let pinned = scene_of(&[camera]);
+    hot_reload_scene(&mut content.world, &pinned, Some(&rotated)).unwrap();
+    let file = scene_to_json(&content.world);
+    let t = &file["entities"][0]["components"]["Transform"];
+    assert!(t.contains("rotation") && t.contains("scale"));
+    load_scene(&mut content.world, &file).unwrap();
+    assert_eq!(
+        content
+            .world
+            .expect::<Transform>(content.find(FIRST).unwrap())
+            .rotation,
+        Quat::IDENTITY
+    );
+    hot_reload_scene(&mut content.world, &original, Some(&file)).unwrap();
+    let t = content
+        .world
+        .expect::<Transform>(content.find(FIRST).unwrap());
+    assert!(
+        t.rotation
+            .abs_diff_eq(quat_from_pitch_yaw_roll_deg(Vec3::Y * 60.0), 0.00001)
+    );
+    assert_eq!(t.scale, Vec3::splat(3.0));
+}
+
+#[test]
+fn prefab_placement_remembers_explicit_spawn_values_equal_to_defaults() {
+    use plana_core::math::Vec3;
+    use plana_world::prefab::{PendingSpawn, SpawnOptions};
+    let mut content = Content::new(&[("spotter", &camera_with_pose(25.0, 1.0))]);
+    content
+        .world
+        .spawn_prefab_now(PendingSpawn {
+            root: uuid(FIRST),
+            prefab: prefab_path("spotter"),
+            options: SpawnOptions::default()
+                .with_name("Original")
+                .with_scale(Vec3::ONE),
+        })
+        .unwrap();
+    let root = content.find(FIRST).unwrap();
+    let parked = content.world.park(&[root]);
+    let files = content.world.parked_files();
+    let bytes = files.write(&parked);
+    let restored = files
+        .read(bytes.as_bytes(), parked.with_uuids().to_vec())
+        .unwrap();
+    content.world.unpark(&restored);
+    let root = content.find(FIRST).unwrap();
+    plana_world::prefab::authoring::duplicate_entities(&mut content.world, &[root]).unwrap();
+    content
+        .world
+        .reload_prefab(&prefab_path("spotter"), &camera_with_pose(55.0, 2.0))
+        .unwrap();
+    let file = scene_to_json(&content.world);
+    assert_eq!(file["entities"].elements().len(), 2);
+    for entry in file["entities"].elements() {
+        let pose = &entry["components"]["Transform"];
+        assert!(!pose.contains("rotation"));
+        assert_eq!(pose["scale"], parse("[1.0,1.0,1.0]"));
+    }
+}

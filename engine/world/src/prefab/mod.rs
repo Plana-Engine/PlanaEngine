@@ -9,8 +9,8 @@ pub mod variant;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+pub(crate) use instance::take_scene_references;
 pub use instance::{InstanceEntity, PendingSpawn, SpawnOptions, is_instance_root_component};
-pub(crate) use instance::{erase_placement, take_scene_references};
 pub use template::{PrefabEntity, PrefabTemplate};
 
 use crate::world::World;
@@ -18,6 +18,7 @@ use crate::{Component, Reflect};
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
+use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 
 /// Root of a prefab instance: the prefab file it was spawned from
@@ -26,6 +27,51 @@ use plana_core::reflect::FieldFilter;
 pub struct Prefab {
     /// engine://prefabs/... or game://prefabs/....prefab.json
     pub path: PrefabPath,
+    #[field(read_only)]
+    pub placement: PlacementOverrides,
+}
+
+/// Presence is significant even when an instance explicitly chooses the prefab's current value.
+#[derive(Clone, Copy, Debug, PartialEq, Reflect)]
+pub struct PlacementOverrides {
+    pub rotation: bool,
+    pub scale: bool,
+}
+
+impl PlacementOverrides {
+    pub(crate) fn read(transform: &Json) -> Self {
+        Self {
+            rotation: transform.contains("rotation"),
+            scale: transform.contains("scale"),
+        }
+    }
+
+    pub(crate) fn inherits(self, field: &str) -> bool {
+        match field {
+            "rotation" => !self.rotation,
+            "scale" => !self.scale,
+            _ => false,
+        }
+    }
+
+    pub(crate) fn keep_inherited(self, transform: &mut Json) {
+        transform.remove("position");
+        if self.rotation {
+            transform.remove("rotation");
+        }
+        if self.scale {
+            transform.remove("scale");
+        }
+    }
+
+    pub(crate) fn keep_explicit(self, transform: &mut Json) {
+        if !self.rotation {
+            transform.remove("rotation");
+        }
+        if !self.scale {
+            transform.remove("scale");
+        }
+    }
 }
 
 /// The prefabs read so far, and where the others are read from.

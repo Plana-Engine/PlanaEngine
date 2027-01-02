@@ -62,6 +62,14 @@ pub fn apply_world_difference(live: &mut World, from: &World, to: &World) -> Res
                 },
             );
         }
+        if let Some(prefab) = to
+            .entities()
+            .find_by_uuid(uuid)
+            .and_then(|id| to.get::<crate::prefab::Prefab>(id))
+            && let Some(live_prefab) = live.get_mut::<crate::prefab::Prefab>(target)
+        {
+            live_prefab.placement = prefab.placement;
+        }
         if changed.contains("Transform") {
             moved.push(target);
         }
