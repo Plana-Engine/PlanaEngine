@@ -25,6 +25,7 @@ use plana_core::scene_files::{read_scene, scene_of_entity_file};
 use plana_core::string_id::StringId;
 use plana_gameplay::input_names::InputActionNames;
 use plana_gameplay::interaction::{Interactable, InteractionActionNames};
+use plana_gameplay::save_game::Saved;
 use plana_input::actions::InputBindingsParams;
 use plana_particles::effect::Effect;
 use plana_physics::character::CharacterMovement;
@@ -35,8 +36,10 @@ use plana_ui::components::{Button, ButtonShortcut, InputPrompt, KeyButton, Text}
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
 use plana_world::components::ParticleEffect;
 use plana_world::entity::EntityId;
-use plana_world::prefab::PrefabTemplate;
+use plana_world::pool::AnyPool;
+use plana_world::prefab::{Prefab, PrefabTemplate};
 use plana_world::scene::load_scene;
+use plana_world::system::{Stage as _, SystemStage};
 use plana_world::tuning_file::{check_tuning_file, find_tuning_by_file_path, tuning_file_path};
 use plana_world::world::World;
 
@@ -131,6 +134,42 @@ fn check_prefab(game: &World, files: &dyn Files, path: &str) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// Why a save loses something of the prefab, when its root has no `Saved`. A component with a
+/// transient field has said what a save leaves out of it. `written`: what the systems write.
+fn find_what_a_save_loses(
+    game: &World,
+    prefab: &PrefabTemplate,
+    written: &BTreeSet<&str>,
+    is_in_scene: bool,
+) -> Option<String> {
+    let root = prefab.entities.first()?;
+    if root.components.contains(Saved::NAME) {
+        return None;
+    }
+    let mut own = prefab.entities.iter().flat_map(|entity| {
+        let names = game.game_components().iter().copied();
+        names.filter(|name| entity.components.contains(name))
+    });
+    let changes = |name: &str| {
+        let info = game.pool_by_name(name).map(AnyPool::info);
+        info.is_some_and(|info| info.fields.iter().all(|field| !field.flags.transient))
+            && written.contains(name)
+    };
+    let reason = if let Some(name) = own.clone().find(|name| changes(name)) {
+        format!("systems change its {name}, and a save would lose that")
+    } else if !is_in_scene && let Some(name) = own.next() {
+        format!(
+            "it has the game's component {name} and no scene places it, so a save would lose what the game spawned"
+        )
+    } else {
+        return None;
+    };
+    Some(format!(
+        "{reason}: add \"Saved\": {{}} to the root '{}', or \"Saved\": {{\"kept\": false}} when it is to start over after loading",
+        root.name
+    ))
 }
 
 /// Physics only warns: a game may add either component while it runs.
@@ -309,6 +348,9 @@ impl Runtime {
                 });
             }
         }
+        check
+            .problems
+            .extend(self.find_prefabs_lost_by_saves(&paths));
         if let Err(problem) = self.check_game_code(&paths, &mut check) {
             check.problems.push(ContentProblem {
                 path: "the code of the game".to_owned(),
@@ -337,6 +379,47 @@ impl Runtime {
             });
         }
         check
+    }
+
+    /// Files that cannot be read are told by `check_content_file`.
+    fn find_prefabs_lost_by_saves(&self, paths: &BTreeSet<String>) -> Vec<ContentProblem> {
+        let of_game = |suffix| {
+            let paths = paths.iter().filter(|path| path.starts_with("game://"));
+            paths.filter(move |path| path.ends_with(suffix) && !is_read_elsewhere(path))
+        };
+        let mut in_scenes = BTreeSet::new();
+        for path in of_game(SCENE_SUFFIX) {
+            let Ok(scene) = read_scene(&*self.files, path) else {
+                continue;
+            };
+            let entities = scene["entities"].elements().iter();
+            in_scenes.extend(entities.map(|entity| {
+                entity["components"][Prefab::NAME]
+                    .str_or("path", "")
+                    .to_owned()
+            }));
+        }
+        let written: BTreeSet<&str> = SystemStage::all()
+            .flat_map(|stage| self.systems.written_components(stage))
+            .collect();
+        let mut lost = Vec::new();
+        for path in of_game(PREFAB_SUFFIX) {
+            let prefab =
+                PrefabTemplate::read_file(&self.world, &*self.files, &PrefabPath::from_text(path));
+            let Ok(prefab) = prefab else {
+                continue;
+            };
+            let is_in_scene = in_scenes.contains(path);
+            lost.extend(
+                find_what_a_save_loses(&self.world, &prefab, &written, is_in_scene).map(
+                    |message| ContentProblem {
+                        path: path.clone(),
+                        message,
+                    },
+                ),
+            );
+        }
+        lost
     }
 
     fn check_content_file(&self, path: &str, paths: &BTreeSet<String>) -> Result<()> {

@@ -27,6 +27,9 @@
           "fov_y_deg": 40.0,
           "near_plane_m": 0.02
         },
+        "Saved": {
+          "kept": false
+        },
         "ScanCamera": {
           "middle_yaw": 1.123,
           "pitch": -20.429,

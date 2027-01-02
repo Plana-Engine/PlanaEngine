@@ -6,7 +6,10 @@
     {
       "name": "Nave",
       "components": {
-        "Transform": {}
+        "Transform": {},
+        "Saved": {
+          "kept": false
+        }
       }
     },
     {

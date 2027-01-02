@@ -23,6 +23,9 @@
           "continuous_collision_detection": true,
           "mass_kg": 80.0
         },
+        "Saved": {
+          "kept": false
+        },
         "Transform": {
           "scale": [0.3, 0.3, 0.3]
         }

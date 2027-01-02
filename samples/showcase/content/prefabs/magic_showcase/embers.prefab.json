@@ -13,6 +13,9 @@
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/embers.particle.json",
           "playback": "OnceThenDespawn"
+        },
+        "Saved": {
+          "kept": false
         }
       }
     }

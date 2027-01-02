@@ -8,7 +8,7 @@ use plana_core::json_object;
 use plana_gameplay::game::Game;
 use plana_runtime::runtime::{ContentProblem, Runtime};
 
-use crate::arena::{ArenaGame, Disk, write};
+use crate::arena::{ArenaGame, CRATE, Disk, POST, entity, file, write};
 
 /// A file of the game, its text, and a part of what is wrong with it.
 const WRONG_FILES: &[(&str, &str, &str)] = &[
@@ -217,6 +217,62 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
         check.problems
     );
     assert!(check.checked_files > WRONG_FILES.len());
+}
+
+#[test]
+fn a_prefab_that_a_save_would_lose_says_what_a_save_does_with_it() {
+    let disk = Disk::new();
+    let with = |saved: Option<Json>, component: &str| {
+        let mut components = json_object! { "Transform": Json::object() };
+        components.set(component, Json::object());
+        if let Some(saved) = saved {
+            components.set("Saved", saved);
+        }
+        file(5, vec![entity(CRATE, "Root", components)])
+    };
+    for (name, prefab) in [
+        ("changing", with(None, "Hero")),
+        ("kept", with(Some(Json::object()), "Hero")),
+        (
+            "starts_over",
+            with(Some(json_object! { "kept": false }), "Hero"),
+        ),
+        ("spawned", with(None, "Courier")),
+        ("placed", with(None, "Courier")),
+        ("of_the_engine", with(None, "Collider")),
+    ] {
+        write(
+            &disk.game(),
+            &format!("prefabs/{name}.prefab.json"),
+            &prefab,
+        );
+    }
+    let placed = json_object! {
+        "Prefab": json_object! { "path": "game://prefabs/placed.prefab.json" },
+    };
+    let scene = file(5, vec![entity(POST, "Placed", placed)]);
+    write(&disk.game(), "scenes/yard.scene.json", &scene);
+    let engine = Runtime::new(disk.config(), Some(Box::new(ArenaGame))).unwrap();
+
+    let problems = engine.check_content().problems.into_iter();
+    let found: Vec<_> = problems
+        .filter(|problem| problem.path.starts_with("game://prefabs/"))
+        .map(|problem| (problem.path, problem.message))
+        .collect();
+    let [(changing, why_changing), (spawned, why_spawned)] = &*found else {
+        panic!("{found:#?}");
+    };
+    assert_eq!(changing, "game://prefabs/changing.prefab.json");
+    assert_eq!(
+        why_changing,
+        "systems change its Hero, and a save would lose that: add \"Saved\": {} to the root 'Root', or \"Saved\": \
+         {\"kept\": false} when it is to start over after loading"
+    );
+    assert_eq!(spawned, "game://prefabs/spawned.prefab.json");
+    assert!(
+        why_spawned.starts_with("it has the game's component Courier and no scene places it"),
+        "{why_spawned}"
+    );
 }
 
 #[test]

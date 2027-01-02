@@ -9,6 +9,9 @@
         "Transform": {},
         "Expire": {
           "remaining_sec": 3.0
+        },
+        "Saved": {
+          "kept": false
         }
       }
     },

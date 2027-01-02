@@ -206,7 +206,7 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     let mut world = game_world();
     let hero = world.spawn("Hero");
     world.insert(hero, Transform::default());
-    world.insert(hero, Saved {});
+    world.insert(hero, Saved::default());
     let hat = world.spawn("Hat");
     let link = ChildOf {
         parent: Some(world.entities().make_ref(hero)),
@@ -214,6 +214,7 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     world.insert(hat, link);
     let lamp = world.spawn("Lamp");
     world.insert(lamp, Transform::default());
+    world.insert(lamp, Saved { kept: false });
     for (slot, steered) in [(0, hero), (1, lamp)] {
         let controlled = world.entities().make_ref(steered);
         let player = world.spawn("Player");
@@ -359,7 +360,7 @@ fn an_answer_of_the_runtime_updates_the_slots_and_tells_the_game() {
 fn a_saved_uuid_must_be_one() {
     let mut world = game_world();
     let entity = world.spawn("Hero");
-    world.insert(entity, Saved {});
+    world.insert(entity, Saved::default());
     let mut written = save_game_to_json(&world, SCENE).unwrap();
     let uuid = Uuid::NIL.to_string();
     written["entities"][0].set("uuid", uuid);
@@ -370,7 +371,7 @@ fn a_saved_uuid_must_be_one() {
 fn a_number_that_no_file_can_hold_is_refused_with_its_place() {
     let mut world = game_world();
     let entity = world.spawn("Hero");
-    world.insert(entity, Saved {});
+    world.insert(entity, Saved::default());
     let mut transform = Transform::default();
     transform.position.y = f64::NAN;
     world.insert(entity, transform);

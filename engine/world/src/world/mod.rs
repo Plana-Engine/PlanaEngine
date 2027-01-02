@@ -65,6 +65,7 @@ pub struct World {
     entities: Entities,
     pools: Table<dyn AnyPool>,
     pools_by_name: FxHashMap<&'static str, usize>,
+    game_components: BTreeSet<&'static str>,
     /// For each pool, the pools of the engine state that comes and goes with its components.
     followers: Vec<Vec<usize>>,
     checked_revision: u64,
@@ -96,6 +97,7 @@ impl World {
             entities: Entities::new(seed),
             pools: Table::default(),
             pools_by_name: FxHashMap::default(),
+            game_components: BTreeSet::new(),
             followers: Vec::new(),
             checked_revision: 0,
             checked_changes: SeenChanges::default(),
@@ -310,6 +312,15 @@ impl World {
             self.add_follower(input, place);
         }
         place
+    }
+
+    /// A component of the game, whose prefabs say what a save does with them.
+    pub fn register_game_component<T: Component>(&mut self) {
+        self.register::<T>();
+        self.game_components.insert(T::NAME);
+    }
+    pub fn game_components(&self) -> &BTreeSet<&'static str> {
+        &self.game_components
     }
 
     /// Only for `Component::RUNTIME_OF`.

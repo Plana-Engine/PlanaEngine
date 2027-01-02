@@ -8,7 +8,6 @@ use plana_core::schema_upgrade::current_schema_version;
 use plana_core::uuid::Uuid;
 use plana_world::NamedEnum;
 use plana_world::entity::EntityId;
-use plana_world::query::With;
 use plana_world::world::World;
 
 use super::{FastRestartRun, SaveScope, Saved, UPGRADE_STEPS};
@@ -28,13 +27,7 @@ pub fn fast_restart_to_json(world: &World, scene: &str, run: &FastRestartRun) ->
 
 fn saved_entities(world: &World, scope: SaveScope) -> Vec<EntityId> {
     let mut entities = match scope {
-        SaveScope::Game => {
-            let marked: Vec<_> = world
-                .query_filtered::<EntityId, With<Saved>>()
-                .iter()
-                .collect();
-            world.with_descendants(&marked)
-        }
+        SaveScope::Game => world.with_descendants(&Saved::roots(world)),
         SaveScope::FastRestart => world.entities().all(),
     };
     entities.sort_by_key(|&entity| world.entities().uuid(entity));

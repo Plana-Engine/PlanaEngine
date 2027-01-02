@@ -8,7 +8,7 @@ use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Data, DataStruct, DeriveInput, Error, Expr, ExprLit, Field, Fields, GenericParam,
-    Ident, Lifetime, Lit, Meta, Path, Result, Token, Type, parse_macro_input,
+    Ident, Lifetime, Lit, Meta, MetaNameValue, Path, Result, Token, Type, parse_macro_input,
 };
 
 #[proc_macro_derive(Reflect, attributes(component, field))]
@@ -135,14 +135,19 @@ fn replication(meta: &Meta) -> Result<(bool, Tokens)> {
             let value = &setting.require_name_value()?.value;
             precision = quote!(#value);
         } else {
-            return Err(unknown(&setting));
+            return Err(unknown(&setting, "`owner` and `precision = 0.001`"));
         }
     }
     Ok((by_owner, precision))
 }
 
-fn unknown(meta: &Meta) -> Error {
-    Error::new_spanned(meta, "unknown setting")
+/// What a game writes in `#[field(..)]`; the rest is for the engine's own types.
+const FIELD_SETTINGS: &str = "`default = 10.0`, `range(0.0, 50.0)`, `at_least = 0.0`, `at_most = 1.0`, `replicated`, \
+    `transient` (not in a save), `transient, read_only` (nor can a person edit it)";
+
+/// `known`: the settings that it can be instead.
+fn unknown(meta: &Meta, known: &str) -> Error {
+    Error::new_spanned(meta, format!("unknown setting; there are {known}"))
 }
 
 /// "put_off" for `PutOff`.
@@ -182,7 +187,18 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
     let mut flatten = false;
     let mut merges = false;
     let mut precision = None;
-    for meta in settings(&field.attrs, "field")? {
+    let settings = settings(&field.attrs, "field")?;
+    let find = |wanted: &str| settings.iter().find(|meta| meta.path().is_ident(wanted));
+    if let Some(read_only) = find("read_only")
+        && find("transient").is_none()
+    {
+        return Err(Error::new_spanned(
+            read_only,
+            "a `read_only` field is not in a save: leave `read_only` out of state that has to come back, such as a \
+             timer, and write `transient, read_only` for what the game finds anew",
+        ));
+    }
+    for meta in &settings {
         let word = meta.path().require_ident()?.to_string();
         match word.as_str() {
             "default" => {
@@ -201,7 +217,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 info.extend(quote!(info.flags.#flag = true;));
             }
             "range" => {
-                let (low, high) = numbers(&meta)?;
+                let (low, high) = numbers(meta)?;
                 info.extend(quote!(info.minimum = Some(f64::from(#low)); info.maximum = Some(f64::from(#high));));
             }
             "at_least" => {
@@ -213,7 +229,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 info.extend(quote!(info.maximum = Some(f64::from(#high));));
             }
             "slider" => {
-                let (low, high) = numbers(&meta)?;
+                let (low, high) = numbers(meta)?;
                 info.extend(quote!(info.slider = Some((f64::from(#low), f64::from(#high)));));
             }
             "step" => {
@@ -225,7 +241,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 info.extend(quote!(info.value_when_set = Some(crate_::reflect::FieldValue::to_json(&(#value), crate_::reflect::FieldFilter::Saved));));
             }
             "replicated" => {
-                let (by_owner, places) = replication(&meta)?;
+                let (by_owner, places) = replication(meta)?;
                 let decider = if by_owner {
                     quote!(Owner)
                 } else {
@@ -243,7 +259,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 let value = &meta.require_name_value()?.value;
                 info.extend(quote!(info.describe_as::<#value>();));
             }
-            _ => return Err(unknown(&meta)),
+            _ => return Err(unknown(meta, FIELD_SETTINGS)),
         }
     }
     Ok(ReflectedField {
@@ -303,7 +319,12 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                     .extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
             }
             "key" | "by_value" | "authoring_only" | "moves_entity" | "only_by_commands" => {}
-            _ => return Err(unknown(&meta)),
+            _ => {
+                return Err(unknown(
+                    &meta,
+                    "`requires(Transform)`, `conflicts_with(Other)` and `root_only`",
+                ));
+            }
         }
     }
 
@@ -603,6 +624,9 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     })
 }
 
+const RESOURCE_SETTINGS: &str =
+    "`on_scene_load = Reset`, `on_scene_load = Keep` and `tuning = \"name\"`";
+
 fn resource(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
     refuse_view_model(name)?;
@@ -611,7 +635,9 @@ fn resource(input: &DeriveInput) -> Result<Tokens> {
     let mut on_scene_load = None;
     let mut is_tuning = false;
     for meta in settings(&input.attrs, "resource")? {
-        let value = &meta.require_name_value()?.value;
+        let Meta::NameValue(MetaNameValue { value, .. }) = &meta else {
+            return Err(unknown(&meta, RESOURCE_SETTINGS));
+        };
         if meta.path().is_ident("key") {
             key = Some(quote!(#value));
         } else if meta.path().is_ident("on_scene_load") {
@@ -627,7 +653,7 @@ fn resource(input: &DeriveInput) -> Result<Tokens> {
             resource_name = text.value();
             is_tuning = true;
         } else {
-            return Err(unknown(&meta));
+            return Err(unknown(&meta, RESOURCE_SETTINGS));
         }
     }
     if usize::from(key.is_some()) + usize::from(on_scene_load.is_some()) + usize::from(is_tuning)
@@ -697,7 +723,7 @@ fn named_enum(input: &DeriveInput) -> Result<Tokens> {
     let mut is_snake_case = false;
     for setting in settings(&input.attrs, "named_enum")? {
         if !setting.path().is_ident("snake_case") {
-            return Err(unknown(&setting));
+            return Err(unknown(&setting, "only `snake_case`"));
         }
         is_snake_case = true;
     }
@@ -764,7 +790,7 @@ fn system_param(input: &DeriveInput) -> Result<Tokens> {
     let mut key = None;
     for meta in settings(&input.attrs, "system_param")? {
         if !meta.path().is_ident("key") {
-            return Err(unknown(&meta));
+            return Err(unknown(&meta, "only `key = ..`"));
         }
         key = Some(meta.require_name_value()?.value.clone());
     }
@@ -908,4 +934,36 @@ fn with_lifetime(tokens: &Type, from: &Lifetime, to: &str) -> Tokens {
         &from.ident.to_string(),
         &Lifetime::new(to, from.span()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn error_of(make: fn(&DeriveInput) -> Result<Tokens>, code: &str) -> String {
+        make(&syn::parse_str(code).unwrap())
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn a_read_only_field_says_that_a_save_leaves_it_out() {
+        let error = error_of(reflect, "struct Pad { #[field(read_only)] wait_sec: f32 }");
+        assert!(error.contains("is not in a save"), "{error}");
+        let told = "struct Pad { #[field(transient, read_only)] wait_sec: f32 }";
+        assert!(reflect(&syn::parse_str(told).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn an_unknown_setting_is_answered_with_the_known_ones() {
+        let field = error_of(reflect, "struct Pad { #[field(saved)] wait_sec: f32 }");
+        assert!(field.contains("`default = 10.0`"), "{field}");
+        let component = error_of(reflect, "#[component(needs(Transform))] struct Pad {}");
+        assert!(component.contains("`requires(Transform)`"), "{component}");
+        for wrong in ["saved", "scene_load = Reset"] {
+            let code = format!("#[resource({wrong})] struct Score {{}}");
+            let resource = error_of(resource, &code);
+            assert!(resource.contains("`on_scene_load = Reset`"), "{resource}");
+        }
+    }
 }

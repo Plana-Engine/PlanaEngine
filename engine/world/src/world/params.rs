@@ -349,7 +349,8 @@ param_tuple!(A B C D E F G H I J);
 /// A function whose parameters are all `SystemParam`s, or that takes the whole world.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a system",
-    note = "its parameters are `Query`, `Res`, `ResMut`, `Messages`, `Sender` and structs that derive `SystemParam`",
+    note = "its parameters are `Query`, `Res`, `ResMut`, `Messages`, `Sender`, `&Entities`, `Commands`, `TickRandom` and structs that derive `SystemParam`, such as `Players` and `Physics`",
+    note = "what the engine writes can only be read (`&T` of a `..Runtime` component, `Res` of a resource of the engine): to change it, send the engine a request with `Sender`",
     note = "it has at most 10 parameters: put some of them together in a struct with `#[derive(SystemParam)]`",
     note = "a ViewModel is only for screens: a system reads the components and resources that it is made from"
 )]

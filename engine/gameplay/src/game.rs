@@ -39,7 +39,7 @@ impl<'w> GameTypes<'w> {
     }
 
     pub fn component<T: Component>(&mut self) {
-        self.world.register::<T>();
+        self.world.register_game_component::<T>();
     }
     pub fn resource<T: GameResource>(&mut self) {
         self.world.register_game_resource::<T>();

@@ -18,23 +18,23 @@ pub enum HeadphoneSound {
 #[resource(key = RuntimeKey)]
 pub struct SoundSettings {
     /// Everything
-    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    #[field(default = 1.0, range(0.0, 1.0), transient, read_only)]
     pub master_volume: f32,
     /// Music
-    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    #[field(default = 1.0, range(0.0, 1.0), transient, read_only)]
     pub music_volume: f32,
     /// Sound effects
-    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    #[field(default = 1.0, range(0.0, 1.0), transient, read_only)]
     pub effects_volume: f32,
     /// Sounds of places
-    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    #[field(default = 1.0, range(0.0, 1.0), transient, read_only)]
     pub ambience_volume: f32,
     /// Menu sounds
-    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    #[field(default = 1.0, range(0.0, 1.0), transient, read_only)]
     pub ui_volume: f32,
     /// On places sounds all around the head, Off between the left and right speaker; Automatic does what fits the
     /// sound device
-    #[field(read_only)]
+    #[field(transient, read_only)]
     pub headphones: HeadphoneSound,
 }
 
