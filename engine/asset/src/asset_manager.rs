@@ -480,7 +480,13 @@ impl AssetManager {
 }
 
 impl State {
+    /// Two threads may read the same avatar at once. Both get the one that is kept first: characters share their clips
+    /// only when they hold the same avatar.
     fn keep_avatar(&mut self, key: &str, mut avatar: Avatar, awaits_skeleton: bool) -> Arc<Avatar> {
+        let kept = self.avatars.get(key);
+        if let Some(kept) = kept.filter(|kept| awaits_skeleton || !kept.awaits_skeleton) {
+            return kept.avatar.clone();
+        }
         key.clone_into(&mut avatar.logical_path);
         let avatar = Arc::new(avatar);
         let known = KnownAvatar {
