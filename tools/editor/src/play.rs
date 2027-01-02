@@ -48,8 +48,9 @@ impl EditorContext<'_> {
     }
 
     pub fn set_paused(&mut self, paused: bool) {
-        self.desk.person_plays = !paused;
-        self.run("sim_set_paused", &json_object! { "paused": paused });
+        if self.run("sim_set_paused", &json_object! { "paused": paused }) {
+            self.desk.person_plays = !paused;
+        }
     }
 
     pub(crate) fn toggle_pause(&mut self) {

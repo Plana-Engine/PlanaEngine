@@ -469,6 +469,8 @@ impl Run<'_> {
 
 /// The report about the scenario, played `runs` times.
 pub fn play(commands: &mut EditorCommands, scenario: &Scenario, runs: u32) -> Result<Json> {
+    let runtime = commands.runtime();
+    runtime.validate_play_content(scenario.scene.as_deref().or_else(|| runtime.scene_path()))?;
     let mut run = Run {
         start: StartingScene::for_scenario(commands.runtime(), scenario, runs)?,
         source: commands.source().clone(),

@@ -167,6 +167,11 @@ fn do_work(
         let files = check_content(&commands);
         return Ok(report_content_check(&files));
     }
+    // Editing and diagnostic requests must still be available for a broken game.
+    if !options.edit.editor && !options.agents.runs_on_request() {
+        let runtime = commands.runtime();
+        runtime.validate_play_content(runtime.scene_path())?;
+    }
     options.play.start_multiplayer(commands.runtime_mut())?;
     // The agent port of the Editor before this one is free afterwards.
     options.edit.take_over();

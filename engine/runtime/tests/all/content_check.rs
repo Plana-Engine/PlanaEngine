@@ -8,7 +8,58 @@ use plana_core::json_object;
 use plana_gameplay::game::Game;
 use plana_runtime::runtime::{ContentProblem, Runtime};
 
-use crate::arena::{ArenaGame, Disk, write};
+use crate::arena::{ARENA, ArenaGame, CAVE, Disk, engine_content, write};
+
+#[test]
+fn play_and_packaging_report_the_same_shared_content_problems_as_a_full_check() {
+    let disk = Disk::new();
+    let mut config = disk.config();
+    config.files.content_root = Some(engine_content());
+    let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
+    runtime.validate_play_content(Some(ARENA)).unwrap();
+    let tuning = json_object! { "schema_version": 1, "values": json_object! { "speed_mps": 3.0 } };
+    write(&disk.game(), "tuning/hero.json", &tuning);
+    write(&disk.game(), "ui/broken.ui.json", &Json::object());
+    let full = runtime.check_content();
+    let package = runtime.check_package_content();
+    let play = runtime.validate_play_content(Some(ARENA)).unwrap_err();
+    for path in ["game://tuning/hero.json", "game://ui/broken.ui.json"] {
+        let problem = full.problems.iter().find(|item| item.path == path).unwrap();
+        assert!(package.problems.contains(problem));
+        assert!(
+            play.message
+                .contains(&format!("{path}: {}", problem.message)),
+            "{play}"
+        );
+    }
+    assert!(play.message.contains("repeats its default"));
+    assert_eq!(runtime.stats().frames, 0);
+}
+
+#[test]
+fn play_checks_the_selected_scenes_dependencies_and_packaging_checks_all_levels() {
+    let disk = Disk::new();
+    let mut config = disk.config();
+    config.files.content_root = Some(engine_content());
+    let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
+    let broken = json_object! { "Transform": Json::object(),
+    "Mesh": json_object! { "mesh_asset_path": "game://missing.mesh" } };
+    let prefab = crate::arena::file(5, vec![crate::arena::entity(5, "Rock", broken)]);
+    write(&disk.game(), "prefabs/rock.prefab.json", &prefab);
+    let instance =
+        json_object! { "Prefab": json_object! { "path": "game://prefabs/rock.prefab.json" } };
+    let scene = crate::arena::file(5, vec![crate::arena::entity(6, "Rock", instance)]);
+    write(&disk.game(), "scenes/cave.scene.json", &scene);
+    runtime.validate_play_content(Some(ARENA)).unwrap();
+    let play = runtime.validate_play_content(Some(CAVE)).unwrap_err();
+    assert!(
+        play.message.contains("game://prefabs/rock.prefab.json"),
+        "{play}"
+    );
+    assert!(play.message.contains("game://missing.mesh"), "{play}");
+    let package = runtime.check_package_content().into_result().unwrap_err();
+    assert!(package.message.contains("game://missing.mesh"), "{package}");
+}
 
 /// A file of the game, its text, and a part of what is wrong with it.
 const WRONG_FILES: &[(&str, &str, &str)] = &[

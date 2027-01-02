@@ -58,6 +58,43 @@ pub struct ContentCheck {
     pub problems: Vec<ContentProblem>,
 }
 
+impl ContentCheck {
+    pub fn into_result(self) -> Result<()> {
+        if self.problems.is_empty() {
+            return Ok(());
+        }
+        let messages: Vec<_> = self
+            .problems
+            .into_iter()
+            .map(|problem| format!("{}: {}", problem.path, problem.message))
+            .collect();
+        Err(Error::invalid(messages.join("\n")))
+    }
+}
+
+enum Scope<'a> {
+    All,
+    Package,
+    Play(Option<&'a str>),
+}
+
+impl Scope<'_> {
+    fn starts_at(&self, path: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Package => path.starts_with("game://"),
+            Self::Play(scene) => {
+                // Menus and state screens can open without a reference from the scene.
+                Some(path) == *scene
+                    || path.contains("://tuning/")
+                    || path.starts_with("game://localization/")
+                    || path.starts_with("game://") && path.ends_with(".ui.json")
+                    || list_style_files(UiPurpose::Runtime).contains(&path)
+            }
+        }
+    }
+}
+
 const LOCAL_ENGINE_CONTENT: &str = "engine://local/";
 
 /// The cooker reads or writes the first ones and stops the build at a wrong one; only the tools read playtests.
@@ -280,6 +317,23 @@ impl Runtime {
     /// With a game open, `engine://local/` is left out: it lies on some computers only, and no game may be packaged with
     /// it. Without one it is read too.
     pub fn check_content(&self) -> ContentCheck {
+        self.check_files(Scope::All)
+    }
+
+    /// Check the saved inputs to a play before the first tick. An editor can still open and fix them.
+    pub fn validate_play_content(&self, scene: Option<&str>) -> Result<()> {
+        if self.game.is_none() {
+            return Ok(());
+        }
+        self.check_files(Scope::Play(scene)).into_result()
+    }
+
+    /// Check the entire game before baking, including levels other than the starting one.
+    pub fn check_package_content(&self) -> ContentCheck {
+        self.check_files(Scope::Package)
+    }
+
+    fn check_files(&self, scope: Scope<'_>) -> ContentCheck {
         // Compared by their listed names: Windows opens a file whose name differs in upper and lower case.
         let roots = ["engine://", "game://"].into_iter();
         let paths: BTreeSet<String> = roots
@@ -287,7 +341,16 @@ impl Runtime {
             .collect();
         let mut check = ContentCheck::default();
         let mut vector_images = VectorImageReader::default();
-        for path in &paths {
+        let mut pending: BTreeSet<_> = paths
+            .iter()
+            .map(String::as_str)
+            .filter(|path| scope.starts_at(path))
+            .collect();
+        let mut visited = BTreeSet::new();
+        while let Some(path) = pending.pop_first() {
+            if !visited.insert(path) {
+                continue;
+            }
             let is_vector_image = path.ends_with(VECTOR_IMAGE_SUFFIX);
             let is_json = Path::new(path)
                 .extension()
@@ -298,18 +361,21 @@ impl Runtime {
             }
             check.checked_files += 1;
             let checked = if is_vector_image {
-                vector_images.read(&*self.files, path).map(drop)
+                vector_images.read(&*self.files, path).map(|_| Vec::new())
             } else {
                 self.check_content_file(path, &paths)
             };
-            if let Err(problem) = checked {
-                check.problems.push(ContentProblem {
-                    path: path.clone(),
+            match checked {
+                Ok(references) => pending.extend(references),
+                Err(problem) => check.problems.push(ContentProblem {
+                    path: path.to_owned(),
                     message: problem.message,
-                });
+                }),
             }
         }
-        if let Err(problem) = self.check_game_code(&paths, &mut check) {
+        if !matches!(scope, Scope::Play(_))
+            && let Err(problem) = self.check_game_code(&paths, &mut check)
+        {
             check.problems.push(ContentProblem {
                 path: "the code of the game".to_owned(),
                 message: problem.message,
@@ -339,13 +405,17 @@ impl Runtime {
         check
     }
 
-    fn check_content_file(&self, path: &str, paths: &BTreeSet<String>) -> Result<()> {
+    fn check_content_file<'a>(
+        &self,
+        path: &str,
+        paths: &'a BTreeSet<String>,
+    ) -> Result<Vec<&'a str>> {
         if let Some(scene) = scene_of_entity_file(path) {
             // It is checked with its scene.
             if !paths.contains(&scene) {
                 bail!("the scene of this entity is not there: '{scene}'");
             }
-            return Ok(());
+            return Ok(Vec::new());
         }
         let is_scene = path.ends_with(SCENE_SUFFIX);
         let root = &if is_scene {
@@ -385,7 +455,8 @@ impl Runtime {
             check_tuning(&self.world, path, root)?;
         } else if is_string_table(path) {
             // A text that players read may show a path as an example.
-            return ui.check_string_table(path, root);
+            ui.check_string_table(path, root)?;
+            return Ok(Vec::new());
         } else if !list_style_files(UiPurpose::Runtime).contains(&path) {
             let problem = "nothing in the engine reads this file: neither its name's ending nor its folder is a known one";
             return Err(Error::not_found(problem));
@@ -477,15 +548,19 @@ impl Runtime {
             || is_builtin_asset_path(path)
     }
 
-    fn check_paths_in(&self, root: &Json, paths: &BTreeSet<String>) -> Result<()> {
+    fn check_paths_in<'a>(&self, root: &Json, paths: &'a BTreeSet<String>) -> Result<Vec<&'a str>> {
         let mut named = BTreeSet::new();
         collect_content_paths(root, &mut named);
         let missing: Vec<_> = named
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|path| !self.has_content(path, paths))
             .collect();
         if missing.is_empty() {
-            return Ok(());
+            return Ok(named
+                .into_iter()
+                .filter_map(|path| paths.get(path).map(String::as_str))
+                .collect());
         }
         Err(missing_content(&missing))
     }

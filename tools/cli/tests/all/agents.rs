@@ -71,6 +71,61 @@ fn a_window_for_an_agent_plays_the_same_game_each_time() {
 }
 
 #[test]
+fn content_check_and_play_reject_the_same_tuning_before_simulation() {
+    let folder = TempDir::new().unwrap();
+    let content = folder.path().join("content");
+    std::fs::create_dir_all(content.join("tuning")).unwrap();
+    std::fs::write(
+        content.join("tuning/unknown.json"),
+        r#"{"schema_version":1}"#,
+    )
+    .unwrap();
+    let scenario = r#"{"schema_version":1,"title":"Start","steps":[{"do":"Step","duration_sec":0.1}],
+        "goal":[{"tool":"world_query","path":"/matched_count","at_least":0}]}"#;
+    std::fs::write(content.join("start.playtest.json"), scenario).unwrap();
+    let run = |args: &[&str]| {
+        let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/template_3d/content");
+        let mut program = plana(folder.path());
+        program
+            .args(["--game", "template_3d", "--game-content-root"])
+            .arg(game);
+        program.args(args).output().unwrap()
+    };
+    let check = request(1, "content_check", Json::object());
+    let answer = run(&["--rpc", &check]);
+    let reports = answers(&answer.stdout);
+    let problems = reports[0]["result"]["problems"].elements();
+    let path = "engine://tuning/unknown.json";
+    let problem = problems
+        .iter()
+        .find(|p| p["path"].as_str() == Some(path))
+        .unwrap();
+    let diagnostic = format!("{path}: {}", problem["error"].as_str().unwrap());
+    let launched = run(&["--frames", "1"]);
+    assert_eq!(launched.status.code(), Some(1), "{launched:?}");
+    assert!(
+        String::from_utf8_lossy(&launched.stderr).contains(&diagnostic),
+        "{launched:?}"
+    );
+    for (tool, params) in [
+        (
+            "playtest_run",
+            json_object! { "path": "engine://start.playtest.json" },
+        ),
+        ("sim_step", json_object! { "frames": 1 }),
+        ("sim_set_paused", json_object! { "paused": false }),
+    ] {
+        let output = run(&["--rpc", &request(1, tool, params)]);
+        assert_eq!(output.status.code(), Some(5), "{output:?}");
+        let answer = &answers(&output.stdout)[0]["error"];
+        assert!(
+            answer.str_or("message", "").contains(&diagnostic),
+            "{tool}: {answer:?}"
+        );
+    }
+}
+
+#[test]
 fn content_checks_include_playtests_at_both_entry_points() {
     let folder = TempDir::new().unwrap();
     let ui = folder.path().join("content/ui");
