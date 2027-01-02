@@ -323,11 +323,11 @@ impl Runtime {
 
     fn reload_changed_files(&mut self, is_full_reload: bool) -> u32 {
         self.watch_newly_read_files();
-        // Without a window a test may write and step at once, before the system tells of the write.
-        let reads_all = is_full_reload || !self.config.has_window();
         let changes = match &mut self.content.watcher {
             None => return 0,
-            Some(watcher) if reads_all => watcher.read_all_for_changes(),
+            Some(watcher) if is_full_reload => watcher.read_all_for_changes(),
+            // A test can write and step before the system sends its notice.
+            Some(watcher) if !self.config.has_window() => watcher.poll_changes(),
             Some(watcher) => watcher.take_changes(),
         };
         let (shaders, changes): (Vec<_>, Vec<_>) = changes

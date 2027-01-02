@@ -79,6 +79,100 @@ fn a_removed_file_is_told_once_and_again_when_it_is_back() {
 }
 
 #[test]
+fn polling_skips_unchanged_content_but_a_full_scan_still_reads_it() {
+    let folder = temporary_folder();
+    let path = folder.path().join("stable.json");
+    put(&path, "1");
+    let mut watcher = FileWatcher::default();
+    watcher.watch_file("stable.json", &path).unwrap();
+    assert_eq!(watcher.poll_changes(), []);
+    let reads = |watcher: &FileWatcher| {
+        watcher.inspect()["files"][0]["content_reads"]
+            .as_u64()
+            .unwrap()
+    };
+    let after_first_poll = reads(&watcher);
+    for _ in 0..3 {
+        assert_eq!(watcher.poll_changes(), []);
+    }
+    assert_eq!(reads(&watcher), after_first_poll);
+    assert_eq!(watcher.read_all_for_changes(), []);
+    assert_eq!(reads(&watcher), after_first_poll + 1);
+}
+
+#[test]
+fn polling_finds_same_stamp_writes_immediately_in_content_path_order() {
+    let folder = temporary_folder();
+    let mut watcher = FileWatcher::default();
+    for name in ["z.json", "unchanged.json", "a.json", "m.json"] {
+        let path = folder.path().join(name);
+        put(&path, "0");
+        watcher.watch_file(name, &path).unwrap();
+    }
+    assert_eq!(watcher.poll_changes(), []);
+    for revision in 1..=16 {
+        let value = if revision % 2 == 1 { "1" } else { "2" };
+        for name in ["z.json", "a.json", "m.json"] {
+            let path = folder.path().join(name);
+            let stamp = std::fs::metadata(&path).unwrap().modified().unwrap();
+            put(&path, value);
+            let file = File::options().write(true).open(&path).unwrap();
+            file.set_modified(stamp).unwrap();
+        }
+        let changes = watcher.poll_changes();
+        let names: Vec<_> = changes.iter().map(|c| c.content_path.as_str()).collect();
+        assert_eq!(names, ["a.json", "m.json", "z.json"]);
+        for change in changes {
+            assert_eq!(change.revision, revision);
+            assert_eq!(change.content.as_deref(), Some(value.as_bytes()));
+        }
+        assert_eq!(watcher.poll_changes(), []);
+    }
+}
+
+#[test]
+fn polling_tracks_replacements_removals_and_new_files_without_waiting() {
+    let around = temporary_folder();
+    let folder = around.path().join("yard.scene");
+    let path = folder.join("등대.entity.json");
+    let mut watcher = FileWatcher::default();
+    watcher.watch_new_files("game://yard.scene/", &folder, ".entity.json");
+    put(&path, "1");
+    let created = watcher.poll_changes();
+    assert_eq!(created.len(), 1);
+    assert_eq!(
+        created[0].content_path,
+        "game://yard.scene/등대.entity.json"
+    );
+    assert_eq!(watcher.poll_changes(), []);
+    let stamp = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let replacement = around.path().join("other");
+    put(&replacement, "2");
+    File::options()
+        .write(true)
+        .open(&replacement)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    std::fs::rename(replacement, &path).unwrap();
+    let replaced = watcher.poll_changes();
+    assert_eq!(replaced.len(), 1);
+    assert_eq!(replaced[0].content.as_deref(), Some(b"2".as_slice()));
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(watcher.poll_changes(), []);
+    assert_eq!(watcher.poll_changes(), []);
+    let removed = watcher.poll_changes();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].content, None);
+    assert_eq!(watcher.poll_changes(), []);
+    put(&path, "2");
+    let restored = watcher.poll_changes();
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].content.as_deref(), Some(b"2".as_slice()));
+    assert_eq!(watcher.read_all_for_changes(), []);
+}
+
+#[test]
 fn a_change_is_found_without_reading_the_files_that_did_not_change() {
     let folder = temporary_folder();
     let mut watcher = FileWatcher::default();

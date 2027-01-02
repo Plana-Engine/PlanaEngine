@@ -1,9 +1,12 @@
 //! Tells when the content of single files changed.
 
+mod versions;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 
+use plana_core::blocking;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -23,8 +26,10 @@ pub struct FileChange {
 
 struct WatchedFile {
     disk_path: PathBuf,
+    version: Option<versions::Version>,
     last_stamp: FileStamp,
     last_hash: u64,
+    content_reads: u64,
     revision: u64,
     could_not_be_read: bool,
     missing_polls: u32,
@@ -32,6 +37,13 @@ struct WatchedFile {
 
 /// Many programs save by replacing the file, so for a moment there is none.
 const POLLS_UNTIL_REMOVED: u32 = 3;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scan {
+    Notices,
+    Poll,
+    Full,
+}
 
 /// Without its folder, which several paths can reach, and without the letter case, which Windows ignores.
 fn name_of(file: &Path) -> String {
@@ -69,6 +81,10 @@ impl FileWatcher {
     }
 
     pub fn watch_file(&mut self, content_path: &str, disk_path: &Path) -> Result<()> {
+        self.read_and_watch(content_path, disk_path).map(drop)
+    }
+
+    fn read_and_watch(&mut self, content_path: &str, disk_path: &Path) -> Result<Vec<u8>> {
         // The folder is watched and the stamp read first: a write that comes in between still shows up as a change.
         if let Some(folder) = disk_path.parent()
             && !self.folders.is_watching(disk_path)
@@ -80,18 +96,20 @@ impl FileWatcher {
             let message = format!("'{}' is not a file", path_text(disk_path));
             Error::not_found(message)
         })?;
-        let last_hash = hash_of(&read_file(disk_path)?);
+        let content = read_file(disk_path)?;
         let known = self.files.get(content_path);
         let file = WatchedFile {
             disk_path: disk_path.to_owned(),
+            version: None,
             last_stamp,
-            last_hash,
+            last_hash: hash_of(&content),
+            content_reads: known.map_or(1, |known| known.content_reads + 1),
             revision: known.map_or(0, |known| known.revision),
             could_not_be_read: false,
             missing_polls: 0,
         };
         self.files.insert(content_path.to_owned(), file);
-        Ok(())
+        Ok(content)
     }
 
     /// From now on a file that comes into the folder is watched, and told as changed. The folder need not be there yet.
@@ -128,9 +146,7 @@ impl FileWatcher {
         let mut changes = Vec::new();
         for (content_path, disk_path) in found {
             // One that cannot be read yet is found again.
-            if let Ok(content) = read_file(&disk_path)
-                && self.watch_file(&content_path, &disk_path).is_ok()
-            {
+            if let Ok(content) = self.read_and_watch(&content_path, &disk_path) {
                 changes.push(self.files[&content_path].change(&content_path, Some(content)));
             }
         }
@@ -155,14 +171,18 @@ impl FileWatcher {
     }
 
     pub fn take_changes(&mut self) -> Vec<FileChange> {
-        self.look_for_changes(false)
+        self.look_for_changes(Scan::Notices)
+    }
+    /// Also check for writes that have not reached the notification queue yet.
+    pub fn poll_changes(&mut self) -> Vec<FileChange> {
+        self.look_for_changes(Scan::Poll)
     }
     /// Reads every file, also those of which the system told nothing.
     pub fn read_all_for_changes(&mut self) -> Vec<FileChange> {
-        self.look_for_changes(true)
+        self.look_for_changes(Scan::Full)
     }
 
-    fn look_for_changes(&mut self, read_all: bool) -> Vec<FileChange> {
+    fn look_for_changes(&mut self, scan: Scan) -> Vec<FileChange> {
         let told = self.folders.take_changes();
         let changed_names: BTreeSet<_> = told.files.iter().map(|file| name_of(file)).collect();
         // It may have been a folder: of the files in one that is moved away, the system tells nothing.
@@ -173,16 +193,31 @@ impl FileWatcher {
             !gone.is_empty()
                 && (file.ancestors().skip(1)).any(|folder| gone.contains(&name_of(folder)))
         };
-        let mut changes = Vec::new();
-        for (content_path, file) in &mut self.files {
-            let reads_content = read_all
+        let mut checks = Vec::new();
+        let versions = (scan == Scan::Poll && !self.files.is_empty())
+            .then(|| versions::read(self.files.values().map(|file| file.disk_path.as_path())));
+        for (index, (content_path, file)) in self.files.iter_mut().enumerate() {
+            let polled = versions
+                .as_ref()
+                .is_some_and(|v| file.version_changed(v[index]));
+            let reads_content = scan == Scan::Full
+                || polled
+                || scan == Scan::Poll && told.any_file
                 || file.could_not_be_read
                 || !changed_names.is_empty() && changed_names.contains(&name_of(&file.disk_path));
             let may_be_replaced = (1..POLLS_UNTIL_REMOVED).contains(&file.missing_polls);
             let is_looked_at = told.any_file || was_in_gone_folder(&file.disk_path);
             if reads_content || is_looked_at || may_be_replaced {
-                changes.extend(file.look(content_path, reads_content));
+                checks.push((content_path, file, reads_content));
             }
+        }
+        // map keeps content-path order even when the reads finish out of order.
+        let mut changes = Vec::new();
+        if !checks.is_empty() {
+            let checked = blocking::map(checks, |(path, file, reads_content)| {
+                file.look(path, reads_content)
+            });
+            changes.extend(checked.into_iter().flatten());
         }
         let told_folders: BTreeSet<_> = (told.files.iter())
             .flat_map(|file| [Some(file.as_path()), file.parent()])
@@ -190,7 +225,7 @@ impl FileWatcher {
             .map(name_of)
             .collect();
         changes.extend(self.find_new_files(|folder| {
-            read_all || told.any_file || told_folders.contains(&name_of(folder))
+            scan != Scan::Notices || told.any_file || told_folders.contains(&name_of(folder))
         }));
         self.change_count += changes.len() as u64;
         changes
@@ -206,6 +241,7 @@ impl FileWatcher {
                     "physical_path": path_text(&file.disk_path),
                     "size_bytes": file.last_stamp.size_bytes,
                     "content_hash": file.last_hash,
+                    "content_reads": file.content_reads,
                     "revision": file.revision,
                 }
             })
@@ -219,6 +255,12 @@ impl FileWatcher {
 }
 
 impl WatchedFile {
+    fn version_changed(&mut self, current: Option<versions::Version>) -> bool {
+        let changed = current.is_none() || current != self.version;
+        self.version = current;
+        changed
+    }
+
     fn change(&self, content_path: &str, content: Option<Vec<u8>>) -> FileChange {
         FileChange {
             content_path: content_path.to_owned(),
@@ -230,6 +272,7 @@ impl WatchedFile {
 
     fn look(&mut self, content_path: &str, reads_content: bool) -> Option<FileChange> {
         let Some(stamp) = FileStamp::read(&self.disk_path) else {
+            self.version = None;
             self.missing_polls += 1;
             return (self.missing_polls == POLLS_UNTIL_REMOVED)
                 .then(|| self.change(content_path, None));
@@ -237,6 +280,7 @@ impl WatchedFile {
         let is_back = self.missing_polls >= POLLS_UNTIL_REMOVED;
         let is_only_truncated = stamp.size_bytes == 0 && self.last_stamp.size_bytes > 0;
         if is_only_truncated {
+            self.version = None;
             return None;
         }
         if stamp == self.last_stamp && !reads_content && !is_back {
@@ -246,6 +290,7 @@ impl WatchedFile {
         let content = read_file(&self.disk_path);
         self.could_not_be_read = content.is_err();
         let content = content.ok()?;
+        self.content_reads += 1;
         self.last_stamp = stamp;
         self.missing_polls = 0;
         let hash = hash_of(&content);
