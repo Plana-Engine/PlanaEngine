@@ -241,9 +241,18 @@ fn observe(commands: &mut EditorCommands, wanted: &Observe) -> Json {
     seen
 }
 
+fn check_start(commands: &EditorCommands) -> Result<()> {
+    commands.check_play_can_start()?;
+    let runtime = commands.runtime();
+    if !runtime.has_play_started() {
+        runtime.validate_play_content(runtime.scene_path())?;
+    }
+    Ok(())
+}
+
 fn step(commands: &mut EditorCommands, params: Step) -> Result<Json> {
     check_not_rewinding(commands.runtime())?;
-    commands.check_play_can_start()?;
+    check_start(commands)?;
     let StagedInputs {
         frames: inputs,
         action_contexts,
@@ -300,7 +309,7 @@ struct SetPaused {
 fn set_paused(commands: &mut EditorCommands, params: SetPaused) -> Result<Json> {
     check_not_rewinding(commands.runtime())?;
     if !params.paused {
-        commands.check_play_can_start()?;
+        check_start(commands)?;
     }
     let previous = commands.runtime().is_paused();
     commands.runtime_mut().set_paused(params.paused);

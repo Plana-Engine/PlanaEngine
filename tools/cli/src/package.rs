@@ -126,6 +126,12 @@ fn prepare_in_engine(
     engine: &EngineParts,
     build: &Path,
 ) -> Result<()> {
+    log::info!("Checking game content before baking levels");
+    let mut levels = Command::new(plana);
+    levels.arg("--game").arg(&game.path);
+    levels.arg("--cook-levels").arg(build);
+    run_step(levels).context("the levels were not baked")?;
+
     log::info!("Compiling the shaders");
     let mut compile = Command::new(plana);
     compile
@@ -135,13 +141,7 @@ fn prepare_in_engine(
     compile
         .arg("--game-content-root")
         .arg(game.path.join("content"));
-    run_step(compile).context("the shaders were not compiled")?;
-
-    log::info!("Baking the far views and the navigation of the levels");
-    let mut levels = Command::new(plana);
-    levels.arg("--game").arg(&game.path);
-    levels.arg("--cook-levels").arg(build);
-    run_step(levels).context("the levels were not baked")
+    run_step(compile).context("the shaders were not compiled")
 }
 
 /// Where a build has the content of the game.
@@ -167,7 +167,9 @@ pub fn cook_levels(
         hot_reload: false,
         ..config
     };
-    let cooked = Runtime::new(config, game)?.cook_levels(&cooker, &game_content.join("cooked"))?;
+    let runtime = Runtime::new(config, game)?;
+    runtime.check_package_content().into_result()?;
+    let cooked = runtime.cook_levels(&cooker, &game_content.join("cooked"))?;
     log::info!("The far views need {} meshes", cooked.far_meshes);
     let navigation = cooked.navigation;
     log::info!(
