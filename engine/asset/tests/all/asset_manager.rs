@@ -1,8 +1,8 @@
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Barrier, Mutex, mpsc};
 
 use plana_asset::animation::AnimationClip;
-use plana_asset::asset_manager::LoadedAsset;
+use plana_asset::asset_manager::{AssetManager, LoadedAsset};
 use plana_asset::humanoid::Avatar;
 use plana_asset::lease::{Lease, LoadState};
 use plana_asset::material::Material;
@@ -10,12 +10,13 @@ use plana_asset::mesh::Mesh;
 use plana_asset::mesh_geometry::MeshGeometry;
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_asset::texture::Texture;
-use plana_core::error::ErrorCode;
+use plana_core::error::{ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging;
 
-use crate::{Cooked, MANIFEST, TEXTURE_HEADER, TestMesh};
+use crate::{Cooked, MANIFEST, SharedMemory, TEXTURE_HEADER, TestMesh};
 
 fn check_cache_of<T: LoadedAsset>(make: impl Fn() -> T) {
     let Cooked { assets, .. } = Cooked::new();
@@ -259,6 +260,44 @@ fn an_avatar_comes_from_its_file_or_from_the_names_of_the_joints() {
         .find_or_load_avatar("engine://hero/mesh_0")
         .unwrap();
     assert_eq!(made.mapped_bone_count(), 0);
+}
+
+/// Files that two threads read at the same moment.
+struct ReadAtOnce {
+    files: SharedMemory,
+    readers: Barrier,
+}
+
+impl Files for ReadAtOnce {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        self.readers.wait();
+        self.files.read(path)
+    }
+    fn write(&self, path: &str, text: &str) -> Result<()> {
+        self.files.write(path, text)
+    }
+    fn list(&self, folder: &str, suffix: &str) -> Vec<String> {
+        self.files.list(folder, suffix)
+    }
+}
+
+#[test]
+fn threads_that_read_an_avatar_at_once_share_it() {
+    const KEY: &str = "engine://hero/avatar.json";
+    let files = SharedMemory::default();
+    let avatar = Avatar::from_joint_names(&humanoid_skeleton());
+    files.set(KEY, avatar.to_json_text());
+    let assets = AssetManager::new(Arc::new(ReadAtOnce {
+        files,
+        readers: Barrier::new(2),
+    }));
+    let load = || assets.find_or_load_avatar(KEY).unwrap();
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(load);
+        (load(), first.join().unwrap())
+    });
+    assert!(Arc::ptr_eq(&first, &second));
+    assert!(Arc::ptr_eq(&first, &load()));
 }
 
 #[test]
