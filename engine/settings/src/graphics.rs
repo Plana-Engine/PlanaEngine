@@ -15,7 +15,7 @@ pub enum GraphicsQuality {
 #[resource(key = RenderExtractKey)]
 pub struct GraphicsSettings {
     /// Low and Medium cap the costly render tuning values; High keeps them
-    #[field(read_only)]
+    #[field(transient, read_only)]
     pub quality: GraphicsQuality,
 }
 

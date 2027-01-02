@@ -725,10 +725,10 @@ pub struct RuntimeSpawned {}
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Replicated {
     /// Number of the machine that steers it, 0 for the host
-    #[field(read_only)]
+    #[field(transient, read_only)]
     pub owner_peer: u32,
     /// A rule on this machine despawned it; it goes when the host despawns it
-    #[field(read_only)]
+    #[field(transient, read_only)]
     pub despawned_here: bool,
 }
 

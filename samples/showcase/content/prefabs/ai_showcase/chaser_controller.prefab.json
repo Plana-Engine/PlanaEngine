@@ -17,6 +17,9 @@
           "restart_timer": {
             "duration_sec": 2.0
           }
+        },
+        "Saved": {
+          "kept": false
         }
       }
     }

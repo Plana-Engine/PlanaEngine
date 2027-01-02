@@ -468,6 +468,7 @@ RigidBody/motion_kind=Static
 River
 River/flow
 Saved
+Saved/kept
 Sea
 Sea/depth_m
 Sea/fetch_m

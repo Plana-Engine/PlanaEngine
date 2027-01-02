@@ -27,7 +27,7 @@ use plana_core::reflect::FieldFilter;
 pub struct Prefab {
     /// engine://prefabs/... or game://prefabs/....prefab.json
     pub path: PrefabPath,
-    #[field(read_only)]
+    #[field(transient, read_only)]
     pub placement: PlacementOverrides,
 }
 

@@ -8,6 +8,7 @@
       "components": {
         "CharacterMoveInput": {},
         "FallRespawn": {},
+        "Saved": {},
         "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"

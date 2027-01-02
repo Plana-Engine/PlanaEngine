@@ -17,6 +17,7 @@ use plana_core::schema_upgrade::SchemaUpgradeStep;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey};
+use plana_world::entity::EntityId;
 use plana_world::pool::AnyPool;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
@@ -117,7 +118,21 @@ impl Request for SaveSlotsUpdateRequest {}
 
 /// Save files keep this entity and its children
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct Saved {}
+pub struct Saved {
+    /// False says that it starts over on purpose: after loading it is as its scene has it, or gone when the game spawned
+    /// it
+    #[field(default = true)]
+    pub kept: bool,
+}
+
+impl Saved {
+    /// The entities that save files keep, without their children.
+    pub fn roots(world: &World) -> Vec<EntityId> {
+        let marked = world.query::<(EntityId, &Saved)>();
+        let kept = marked.iter().filter(|(_, saved)| saved.kept);
+        kept.map(|(entity, _)| entity).collect()
+    }
+}
 
 pub fn register_save_game_types(world: &mut World) {
     world.register::<Saved>();

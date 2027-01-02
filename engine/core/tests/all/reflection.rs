@@ -112,7 +112,7 @@ struct FlagProbe {
     tunable: i32,
     #[field(transient)]
     in_memory: i32,
-    #[field(read_only)]
+    #[field(transient, read_only)]
     telemetry: i32,
     #[field(range(0.0, 1.0))]
     weight: f32,

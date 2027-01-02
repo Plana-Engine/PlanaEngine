@@ -112,7 +112,8 @@ impl BlockWalk for EntityWalk<'_> {
 /// What a query gives for each entity.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be asked for in a Query",
-    note = "ask for `&T`, `&mut T`, `Option<&T>`, `EntityId` or a tuple of them"
+    note = "ask for `&T`, `&mut T`, `Option<&T>`, `EntityId` or a tuple of them",
+    note = "an `EntityRef` is made of an `EntityId` by `make_ref` of the parameter `&Entities`"
 )]
 pub trait QueryData {
     /// What the world lends to it.

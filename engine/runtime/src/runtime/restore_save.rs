@@ -16,11 +16,7 @@ use crate::players::restore_players;
 /// The entities that a save of this scope speaks for: those it does not hold are gone.
 fn covered_entities(world: &World, scope: SaveScope) -> Vec<EntityId> {
     match scope {
-        SaveScope::Game => {
-            let marked = world.query::<(EntityId, &Saved)>();
-            let roots: Vec<_> = marked.iter().map(|(entity, _)| entity).collect();
-            world.with_descendants(&roots)
-        }
+        SaveScope::Game => world.with_descendants(&Saved::roots(world)),
         SaveScope::FastRestart => world.entities().all(),
     }
 }

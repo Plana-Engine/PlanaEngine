@@ -6,6 +6,7 @@
     {
       "name": "HeroWindowPage",
       "components": {
+        "Saved": {},
         "Transform": {},
         "Camera": {
           "is_active": false

@@ -6,6 +6,7 @@
     {
       "name": "StormLantern",
       "components": {
+        "Saved": {},
         "Transform": {},
         "Mesh": {
           "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb"

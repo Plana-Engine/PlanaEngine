@@ -8,6 +8,7 @@
       "components": {
         "Animator": {},
         "Expression": {},
+        "Saved": {},
         "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "game://animation_graphs/hero_flora.animgraph.json"

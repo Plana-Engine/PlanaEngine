@@ -27,7 +27,7 @@ pub struct ChosenKeys {
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
 #[resource(key = RuntimeKey)]
 pub struct ControlSettings {
-    #[field(read_only)]
+    #[field(transient, read_only)]
     pub chosen: Vec<ChosenKeys>,
 }
 

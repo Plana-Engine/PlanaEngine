@@ -6,6 +6,7 @@
     {
       "name": "MaterialStoragePage",
       "components": {
+        "Saved": {},
         "Transform": {},
         "Camera": {
           "is_active": false

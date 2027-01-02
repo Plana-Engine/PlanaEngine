@@ -49,6 +49,10 @@ pub enum OnSceneLoad {
 }
 
 /// A resource of the game, which saves hold.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not say what becomes of it when a scene loads",
+    note = "derive `Reflect` and `Resource`, and write `#[resource(on_scene_load = Reset)]` to start over with every scene, or `Keep`"
+)]
 pub trait GameResource: Resource<Key = Open> + Reflect {
     const ON_SCENE_LOAD: OnSceneLoad;
 }

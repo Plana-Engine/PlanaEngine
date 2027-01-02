@@ -75,7 +75,8 @@ pub struct FieldFlags {
 /// A value that can be a reflected field.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be a reflected field",
-    note = "a list is a `Vec<T>`, also where its length never changes; a struct derives `Reflect`, an enum `NamedEnum`"
+    note = "a list is a `Vec<T>`, also where its length never changes; a struct derives `Reflect`, an enum `NamedEnum`",
+    note = "an entity is kept as an `EntityRef`, which a save and a rewind find again"
 )]
 pub trait FieldValue: Sized {
     const KIND: FieldKind;
@@ -379,9 +380,9 @@ impl TypeInfo {
                     FieldFlags::default(),
                     "{place}: fields of a runtime-only type take no flags (they are all transient and read-only)"
                 );
+                field.flags.transient = true;
                 field.flags.read_only = true;
             }
-            field.flags.transient |= field.flags.read_only;
             let limited =
                 field.minimum.is_some() || field.maximum.is_some() || field.slider.is_some();
             assert!(

@@ -6,7 +6,7 @@ pub struct GameTimer {
     #[field(default = 1.0, at_least = 0.001)]
     pub duration_sec: f32,
     pub repeating: bool,
-    #[field(read_only, at_least = 0.0)]
+    #[field(transient, read_only, at_least = 0.0)]
     pub elapsed_sec: f32,
 }
 
