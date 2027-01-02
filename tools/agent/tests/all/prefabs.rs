@@ -267,3 +267,40 @@ fn an_entity_under_an_instance_is_no_part_of_it() {
     let sign = yard.world().expect::<ChildOf>(yard.entity(&sign));
     assert_eq!(sign.parent.unwrap().id, uuid(FIRST_LAMP));
 }
+
+#[test]
+fn prefab_placement_stays_sparse_through_edits_undo_and_save() {
+    use crate::yard::{YARD, lamp_prefab};
+    use plana_world::components::Transform;
+    let mut yard = Yard::closed_with_prefabs();
+    let mut lamp = lamp_prefab();
+    lamp["entities"][0]["components"]["Transform"] =
+        json!({"rotation":[-64.0,0.0,0.0],"scale":[2.0,2.0,2.0]});
+    yard.write(LAMP, &lamp);
+    yard.open_paused();
+    let id = yard.make(
+        "prefab_spawn",
+        json!({"path":LAMP,"name":"TestLamp","position":[1.0,2.0,3.0]}),
+    );
+    let saved = |yard: &Yard| yard.read_entity(YARD, "TestLamp")["components"]["Transform"].clone();
+    yard.save();
+    let position = json!({"position":[1.0,2.0,3.0]});
+    assert_eq!(saved(&yard), position);
+    yard.patch(&id, json!({"Transform":{"scale":[1.0,1.0,1.0]}}));
+    yard.undo_cleanly();
+    yard.save();
+    assert_eq!(saved(&yard), position);
+    yard.redo_cleanly();
+    yard.save();
+    assert_eq!(saved(&yard)["scale"], json!([1.0, 1.0, 1.0]));
+    yard.undo_cleanly();
+    yard.save();
+    assert_eq!(saved(&yard), position);
+    yard.patch(&id, json!({"Transform":{"rotation":[0.0,0.0,0.0]}}));
+    yard.save();
+    assert_eq!(saved(&yard)["rotation"], json!([0.0, 0.0, 0.0]));
+    yard.load_again();
+    let t = yard.world().expect::<Transform>(yard.entity(&id));
+    assert_eq!(t.scale.x, 2.0);
+    assert_eq!(t.rotation, plana_core::math::Quat::IDENTITY);
+}

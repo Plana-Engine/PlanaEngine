@@ -148,13 +148,6 @@ pub fn is_instance_root_component(component: &str) -> bool {
     matches!(component, "Transform" | "ChildOf" | "Prefab")
 }
 
-/// The scene places an instance's root, not the prefab.
-pub(crate) fn erase_placement(transform: &mut Json) {
-    ["position", "rotation", "scale"]
-        .iter()
-        .for_each(|key| transform.remove(key));
-}
-
 pub(crate) fn take_scene_references(components: &mut Json) -> Json {
     let mut references = Json::object();
     components.members_mut().retain(|component, fields| {
@@ -261,6 +254,10 @@ impl World {
             root,
             Prefab {
                 path: prefab.clone(),
+                placement: super::PlacementOverrides {
+                    rotation: options.rotation.is_some(),
+                    scale: options.scale.is_some(),
+                },
             },
         );
         for setter in options.root_setters {
@@ -315,6 +312,7 @@ impl World {
         let Some(marker) = self.get::<Prefab>(root) else {
             bail!("entity has no Prefab component")
         };
+        let placement = marker.placement;
         let path = marker.path.clone();
         let root_uuid = self.entities().expect_uuid(root);
         let template = self.load_prefab(&path)?;
@@ -330,7 +328,7 @@ impl World {
         let root_components = &mut entities[0].components;
         root_components.remove("ChildOf");
         if let Some(transform) = root_components.get_mut("Transform") {
-            erase_placement(transform);
+            placement.keep_inherited(transform);
         }
         let context = format!("prefab '{}'", path.as_str());
         self.patch_components_json(root, &entities[0].components, FieldFilter::Saved)

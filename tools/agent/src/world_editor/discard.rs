@@ -60,6 +60,16 @@ impl WorldEditor<'_> {
                 .context(uuid)?;
         }
         for &uuid in &discarded {
+            let world = &mut self.runtime.world;
+            if let Some(original) = saved
+                .entities()
+                .find_by_uuid(uuid)
+                .and_then(|id| saved.get::<Prefab>(id))
+                && let Some(entity) = world.entities().find_by_uuid(uuid)
+                && let Some(prefab) = world.get_mut::<Prefab>(entity)
+            {
+                prefab.placement = original.placement;
+            }
             step.record_scene_edits(self.runtime, uuid);
             self.runtime.world_and_edits().1.discard_entity_edits(uuid);
         }

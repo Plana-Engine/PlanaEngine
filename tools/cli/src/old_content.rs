@@ -3,18 +3,18 @@
 //! A change that renames or removes what a content file holds adds its step to the end of `STEPS` in the same commit.
 //! The test `tests/all/old_content.rs` fails for a component or tuning whose old name no step converts.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use log::{info, warn};
-use plana_core::asset_path::{PREFAB_SUFFIX, SCENE_SUFFIX};
+use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath, SCENE_SUFFIX};
 use plana_core::error::{Result, ResultContext as _};
 use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::scene_files::{ENTITY_SUFFIX, divide_old_scene};
 use plana_core::{bail, json_object};
 use plana_platform::disk::{path_text, read_json_file, write_file_atomic};
-use plana_platform::file_system::{Access, FileSystem};
+use plana_platform::file_system::{Access, FileSystem, FileSystemConfig};
 use plana_platform::known_games::find_project_file;
 
 const ROOT: &str = "content://";
@@ -25,6 +25,7 @@ pub const VERSION_KEY: &str = "content_version";
 type Step = fn(&mut OldContent);
 
 struct OldContent {
+    project: Option<PathBuf>,
     files: FileSystem,
     /// The steps after the one that failed leave them alone.
     failed: BTreeSet<String>,
@@ -40,6 +41,7 @@ const STEPS: &[Step] = &[
     make_terrains_meshes,
     simplify_mesh_colliders,
     drop_weather,
+    keep_old_instance_placements,
 ];
 
 pub const fn current_content_version() -> usize {
@@ -61,7 +63,7 @@ pub fn convert_old_game(game: &Path) -> Result<()> {
     if passed == current_content_version() {
         return Ok(());
     }
-    if run_steps(&game.join("content"), &STEPS[passed..]) {
+    if run_steps(&game.join("content"), &STEPS[passed..], Some(game)) {
         project.set(VERSION_KEY, current_content_version());
         write_file_atomic(&project_file, project.to_canonical_text().as_bytes())?;
     }
@@ -71,15 +73,16 @@ pub fn convert_old_game(game: &Path) -> Result<()> {
 /// Of a folder outside Git in the engine's own content, which has no `.plana` file to remember the steps.
 pub fn convert_local_content(content: &Path) {
     if content.is_dir() {
-        run_steps(content, STEPS);
+        run_steps(content, STEPS, None);
     }
 }
 
 /// Whether nothing went wrong.
-fn run_steps(content: &Path, steps: &[Step]) -> bool {
+fn run_steps(content: &Path, steps: &[Step], project: Option<&Path>) -> bool {
     let mut files = FileSystem::default();
     files.mount_folder("content", content, 0, Access::ReadWrite);
     let mut old = OldContent {
+        project: project.map(Path::to_owned),
         files,
         failed: BTreeSet::new(),
     };
@@ -104,11 +107,11 @@ impl OldContent {
     fn convert_files(
         &mut self,
         suffix: &str,
-        convert: impl Fn(&FileSystem, &mut Json) -> Result<()>,
+        mut convert: impl FnMut(&FileSystem, &mut Json) -> Result<()>,
     ) {
         let paths = self.list(suffix);
         for (path, bytes) in paths.iter().zip(self.files.read_all(&paths)) {
-            let converted = convert_file(&self.files, path, bytes, &convert);
+            let converted = convert_file(&self.files, path, bytes, &mut convert);
             self.note_failure(path, converted);
         }
     }
@@ -134,7 +137,7 @@ fn convert_file(
     files: &FileSystem,
     path: &str,
     bytes: Result<Vec<u8>>,
-    convert: impl Fn(&FileSystem, &mut Json) -> Result<()>,
+    mut convert: impl FnMut(&FileSystem, &mut Json) -> Result<()>,
 ) -> Result<()> {
     let old = Json::parse(&bytes?)?;
     let mut json = old.clone();
@@ -393,4 +396,70 @@ fn drop_weather(old: &mut OldContent) {
         let removed = old.files.remove_file(&path);
         old.note_failure(&path, removed);
     }
+}
+
+/// Only versioned games can distinguish an old omission from a new request to inherit.
+fn keep_old_instance_placements(old: &mut OldContent) {
+    let Some(project) = &old.project else {
+        return;
+    };
+    let files = FileSystem::open(&FileSystemConfig {
+        game_folder: Some(project.clone()),
+        allows_disk_paths: false,
+        ..Default::default()
+    });
+    let world = plana_world::world::World::new(1);
+    let mut roots = BTreeMap::new();
+    let read_root = |path: &str| -> Option<Json> {
+        let file = files.read_json(path).ok()?;
+        let document = plana_world::prefab::variant::read_whole_prefab(
+            &world,
+            &files,
+            &PrefabPath::from_text(path),
+            &file,
+        )
+        .ok()?;
+        let root = document["entities"]
+            .elements()
+            .iter()
+            .find(|entry| !entry["components"]["ChildOf"].contains("parent"))?;
+        Some(root["components"]["Transform"].clone())
+    };
+    old.convert_files(ENTITY_SUFFIX, |_, file| {
+        let Some(Json::Array(entries)) = file.get_mut("entities") else {
+            return Ok(());
+        };
+        for entry in entries {
+            let Some(components) = entry.get_mut("components") else {
+                continue;
+            };
+            let Some(path) = components["Prefab"]["path"].as_str() else {
+                continue;
+            };
+            let root = roots
+                .entry(path.to_owned())
+                .or_insert_with(|| read_root(path));
+            // Some variants need the game's component types, which aren't loaded during conversion.
+            // If the prefab is unavailable, keep the old scene's effective values.
+            for (key, identity) in [("rotation", 0.0), ("scale", 1.0)] {
+                if components["Transform"].contains(key)
+                    || root.as_ref().is_some_and(|t| {
+                        t[key]
+                            .elements()
+                            .iter()
+                            .all(|v| v.as_f64() == Some(identity))
+                    })
+                {
+                    continue;
+                }
+                if components.contains("Transform") && !components["Transform"].is_object() {
+                    bail!("expected Transform to be an object");
+                }
+                components
+                    .entry_object("Transform")
+                    .set(key, vec![identity; 3]);
+            }
+        }
+        Ok(())
+    });
 }

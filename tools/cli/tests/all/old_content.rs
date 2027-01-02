@@ -318,3 +318,36 @@ fn every_name_that_content_could_hold_is_there_or_converted() {
         new.len()
     );
 }
+
+#[test]
+fn old_prefab_placement_preserves_the_pose_without_pinning_unaffected_fields() {
+    let folder = TempDir::new().unwrap();
+    let game = folder.path().join("court");
+    make(&game, None).unwrap();
+    let mut project = read(&game, "court.plana");
+    project.set("content_version", 8);
+    write(&game, "court.plana", &project.to_canonical_text());
+    let lens = "content/prefabs/lens.prefab.json";
+    write(
+        &game,
+        lens,
+        r#"{"schema_version":5,"entities":[{"name":"Lens","components":{"Transform":{"rotation":[-64,0,0]}}}]}"#,
+    );
+    let path = "content/scenes/main.scene/Lens.entity.json";
+    write(
+        &game,
+        path,
+        r#"{"entities":[{"name":"Lens","components":{"Prefab":{"path":"game://prefabs/lens.prefab.json"},"Transform":{"position":[0,16,8]}}}]}"#,
+    );
+    let open = || find_game(game.to_str().unwrap()).unwrap();
+    open();
+    let mut file = read(&game, path);
+    assert_eq!(
+        file["entities"][0]["components"]["Transform"],
+        json(r#"{"position":[0,16,8],"rotation":[0,0,0]}"#)
+    );
+    file["entities"][0]["components"]["Transform"].remove("rotation");
+    write(&game, path, &file.to_canonical_text());
+    open();
+    assert_eq!(read(&game, path), file);
+}

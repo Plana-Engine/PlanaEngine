@@ -236,7 +236,11 @@ impl Runtime {
     ) -> Result<()> {
         self.world
             .patch_components_json(entity, components, filter)?;
-        if components.contains("Transform") {
+        if let Some(transform) = components.get("Transform") {
+            if let Some(prefab) = self.world.get_mut::<plana_world::prefab::Prefab>(entity) {
+                prefab.placement.rotation |= transform.contains("rotation");
+                prefab.placement.scale |= transform.contains("scale");
+            }
             teleport_to_edited_transform(&mut self.world, entity);
         }
         self.world.sync_transforms();

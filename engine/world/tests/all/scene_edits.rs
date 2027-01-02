@@ -103,6 +103,7 @@ fn a_component_removed_from_a_new_instance_is_kept_as_a_removal() {
         root,
         Prefab {
             path: PrefabPath::new("game://prefabs/lamp.prefab.json"),
+            ..Default::default()
         },
     );
     edits.record_spawn(&world, root, None);

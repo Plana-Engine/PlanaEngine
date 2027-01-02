@@ -186,7 +186,11 @@ fn spawn_entry(
             scene_references: take_scene_references(&mut components),
         });
     }
-    apply_saved_components(world, created, &components)
+    apply_saved_components(world, created, &components)?;
+    if let Some(prefab) = world.get_mut::<Prefab>(created) {
+        prefab.placement = crate::prefab::PlacementOverrides::read(&components["Transform"]);
+    }
+    Ok(())
 }
 
 /// Returns what is missing. An instance whose prefab cannot be placed stays as its bare root: the scene file keeps its
@@ -350,9 +354,9 @@ pub(crate) fn make_scene_entry(world: &World, entity: EntityId) -> Json {
 
 /// Of a prefab instance's root, only where it is and the links that differ from the prefab's.
 pub(crate) fn scene_components_of(world: &World, entity: EntityId, serialized: &Json) -> Json {
-    if !world.has::<Prefab>(entity) {
+    let Some(prefab) = world.get::<Prefab>(entity) else {
         return serialized.clone();
-    }
+    };
     let from_prefab = prefab_root_components(world, entity);
     let is_unset = |value: &Json| match value {
         Json::Array(_) | Json::Object(_) => value.is_empty(),
@@ -361,7 +365,11 @@ pub(crate) fn scene_components_of(world: &World, entity: EntityId, serialized: &
     let mut kept = Json::object();
     for (component, fields) in serialized.members() {
         if is_instance_root_component(component) {
-            kept.set(component, fields.clone());
+            let mut fields = fields.clone();
+            if component == "Transform" {
+                prefab.placement.keep_explicit(&mut fields);
+            }
+            kept.set(component, fields);
             continue;
         }
         let prefab_fields = &from_prefab[component];

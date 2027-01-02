@@ -8,6 +8,7 @@ use plana_platform::file_system::FileSystem;
 use plana_runtime::runtime::Runtime;
 use plana_world::entity::EntityId;
 use plana_world::prefab::authoring::find_instance_of;
+use plana_world::prefab::{PlacementOverrides, Prefab};
 use plana_world::scene::edits::EntityEdits;
 use plana_world::world::World;
 
@@ -41,6 +42,7 @@ pub struct UndoStep {
 pub(super) struct EntityBefore {
     pub uuid: Uuid,
     pub done: Done,
+    pub placement: Option<PlacementOverrides>,
     /// Of a part of a prefab instance that the step spawned or removed.
     pub prefab_local_uuid: Option<Uuid>,
     pub name: Option<String>,
@@ -250,6 +252,12 @@ impl UndoStep {
             self.entities.push(EntityBefore {
                 uuid,
                 done: Done::Edited,
+                placement: runtime
+                    .world
+                    .entities()
+                    .find_by_uuid(uuid)
+                    .and_then(|id| runtime.world.get::<Prefab>(id))
+                    .map(|prefab| prefab.placement),
                 prefab_local_uuid: None,
                 name: None,
                 components: BTreeMap::new(),
@@ -363,6 +371,7 @@ impl UndoStep {
             self.entities.push(EntityBefore {
                 uuid,
                 done: Done::Spawned { at_runtime },
+                placement: None,
                 prefab_local_uuid: None,
                 name: None,
                 components: BTreeMap::new(),

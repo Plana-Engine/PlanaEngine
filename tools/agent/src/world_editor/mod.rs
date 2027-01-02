@@ -24,7 +24,7 @@ use plana_world::prefab::authoring::{
     EntityCopies, check_parts_can_go, duplicate_entities, is_instance_part, paste_entities,
     record_despawned_with,
 };
-use plana_world::prefab::{PendingSpawn, SpawnOptions};
+use plana_world::prefab::{PendingSpawn, Prefab, SpawnOptions};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::World;
 
@@ -252,6 +252,11 @@ impl<'a> WorldEditor<'a> {
         let root = find_entity(world, root)?;
         if let Some(target) = look_at_point {
             look_at(world, root, target);
+            world
+                .get_mut::<Prefab>(root)
+                .expect("spawned prefab")
+                .placement
+                .rotation = true;
         }
         world.sync_transforms();
         self.record_spawned(root);
@@ -410,9 +415,6 @@ fn options_like(world: &World, entity: EntityId) -> SpawnOptions {
     options.parent = child_of.and_then(|child_of| child_of.parent);
     if let Some(place) = place {
         options.position = place.position;
-        options = options
-            .with_rotation(place.rotation)
-            .with_scale(place.scale);
     }
     options
 }

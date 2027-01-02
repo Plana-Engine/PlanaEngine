@@ -114,7 +114,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `input`, `audio`, `gameplay`, `net`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `input`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
+| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기, 프리팹을 해석해 옛 씬 변환 | `core`, `platform`, `world`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
@@ -323,13 +323,19 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   컴포넌트와 튜닝의 이름은 테스트가 0.1.80부터의 목록과 비교하므로, 변환 없이 지우거나 바꾸면 CI가 실패합니다.
   게임의 Rust 코드와 플레이어의 세이브는 변환하지 않습니다.
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
+  프리팹 루트의 위치는 씬에서 정하고, 회전과 크기는 각각 씬에 적지 않으면 프리팹에서 상속합니다.
+  명시한 회전과 크기는 프리팹의 현재 값과 같거나 회전 0도·크기 1이어도 저장합니다.
+  나중에 프리팹을 바꿔도 그 값은 유지됩니다.
+  씬에서 해당 필드를 지우면 다시 상속합니다.
+  실행 중 움직인 값은 상속 여부를 바꾸지 않습니다.
   uuid는 이름에서 나오므로 같은 씬이나 파일의 엔티티는 이름으로, 다른 씬이나 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
   이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
 - **프리팹 변형**: 값만 조금 다른 종류(체력이나 색이 다른 적)는 프리팹을 복사하지 않고, 원본(`base_prefab`)과 다른 것만 적은 프리팹 파일로 만듭니다(`prefab_create_variant`).
   엔티티는 원본에서의 이름으로 가리키고, 적은 필드는 통째로 바뀌며, 빼는 것은 `removed_entities`와 `removed_components`에 적습니다.
   원본에 없는 것을 가리키면 오타와 구별할 수 없으므로 오류입니다.
   변형은 읽을 때 온전한 프리팹으로 채워지므로 스폰, 씬, 세이브는 변형을 따로 알지 못합니다.
-  프리팹 안에 다른 프리팹을 넣거나 씬의 인스턴스마다 값을 바꾸는 기능은 없습니다: 값이 다르면 변형을 만듭니다.
+  프리팹 안에 다른 프리팹을 넣을 수 없습니다.
+  씬에서 정하는 루트의 배치와 외부 엔티티 참조 외에 값이 다르면 변형을 만듭니다.
 - **대규모 좌표계** (AGENTS.md 규칙 `world-position-float64`): 월드와 물리는 `f64`이고 렌더링·오디오 직전에만 카메라·리스너 기준 `f32`가 됩니다.
   셰이더의 월드 좌표 무늬는 `WorldPatternPeriodM`마다 되풀이되는 값을 받고, 내비게이션 메시는 가까운 격자 원점에서 잰 `f32`입니다.
 - **축** (AGENTS.md 규칙 `axis-convention`): 외부 모델은 쿠커가 한 번만 돌리고, 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
